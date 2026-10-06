@@ -1,72 +1,12 @@
-/// Factory-style HTTP helper module for issuing secure/non-secure GET and POST requests
-/// with optional mTLS identity loading, proxy support, configurable timeouts, and
-/// synchronous wrappers for non-async callers.
-///
-/// # Overview
-/// This module centralizes outbound HTTP behavior and converts responses into
-/// `SecureHttpResponse`.
-///
-/// It supports:
-/// - `GET` and `POST` requests
-/// - Optional Basic authentication (`user:password` or `user`)
-/// - Optional custom headers in `"Name: Value"` format
-/// - URL-encoded POST body construction from inline values and file references
-/// - Optional proxy routing
-/// - Optional acceptance of invalid/self-signed TLS certificates
-/// - Optional client certificate authentication (PEM key/cert converted to PKCS#12)
-/// - Runtime-safe async and sync entry points
-///
-/// # TLS / Client Identity
-/// When `issecured` is `true` and `phrase` is not empty, the client identity is loaded from:
-/// - `{path}/key.pem`
-/// - `{path}/cert.pem`
-///
-/// The private key is parsed as passphrase-protected PEM first, then plain PEM as fallback.
-///
-/// # Timeout behavior
-/// - Connect timeout:
-///   - For `Post`, parsed from the `timeout` argument (seconds, `0` disables).
-///   - For `Get`, defaults to `DEFAULT_CONNECT_TIMEOUT_SECS`.
-/// - Request timeout:
-///   - Read from `SECURE_HTTP_REQUEST_TIMEOUT_SECS`.
-///   - Empty/unset -> `DEFAULT_REQUEST_TIMEOUT_SECS`.
-///   - `"0"` disables request timeout.
-///   - Ensured to be at least connect timeout when both are enabled.
-///
-/// # Header behavior
-/// - `header` and `auth_header` must be in `"Name: Value"` format.
-/// - `Authorization` values are marked sensitive.
-/// - For POST, `Content-Type: application/x-www-form-urlencoded` is injected unless
-///   explicitly present in either raw header argument.
-///
-/// # URL-encoded POST input format
-/// Each item in `url_encoded_data` may be:
-/// - `"name=value"`: value is URL-encoded
-/// - `"@file"`: entire file content URL-encoded as a standalone segment
-/// - `"name@file"`: file content URL-encoded and emitted as `name=<encoded>`
-/// - any other text: URL-encoded as-is
-///
-/// # Runtime rules
-/// - `Get`/`Post` require an active Tokio runtime and return `None` if missing.
-/// - `GetWithTokioRuntime`/`PostWithTokioRuntime` create a current-thread Tokio runtime,
-///   and return `None` if called from within an already-running Tokio runtime.
-///
-/// # Return value
-/// All public request methods return `Option<SecureHttpResponse>`:
-/// - `Some(...)` on success
-/// - `None` on validation/runtime/network/parsing errors (with error logging)
-///
-/// # Public API
-/// - `Get(...)`
-///   - Async GET request entry point.
-/// - `Post(...)`
-///   - Async POST request entry point with URL-encoded body support.
-/// - `GetWithTokioRuntime(...)`
-///   - Synchronous wrapper for `Get(...)`.
-/// - `PostWithTokioRuntime(...)`
-///   - Synchronous wrapper for `Post(...)`.
+//! Outbound HTTP support used by the UserApi authentication boundary.
+//!
+//! This module contains only the HTTP functionality that is actually consumed by
+//! the OIDC request guards: asynchronous GET/POST requests, raw headers, basic auth,
+//! request timeouts and optional client-certificate authentication.
+
 #[allow(non_snake_case)]
-pub mod SecureHttpFactory {
+pub(crate) mod SecureHttpFactory {
+
     use http::{ StatusCode, Version };
     use openssl::pkcs12::Pkcs12;
     use openssl::pkey::{ PKey, Private };
@@ -74,11 +14,10 @@ pub mod SecureHttpFactory {
     use openssl::x509::X509;
     use reqwest::header::{ HeaderName, HeaderValue, AUTHORIZATION, CONTENT_TYPE };
     use reqwest::{ Client, ClientBuilder, Method, RequestBuilder };
-    use std::future::Future;
     use std::path::Path;
     use std::time::Duration;
 
-    use crate::Net::{ Proxy, SecureHttpResponse };
+    use super::SecureHttpResponse;
 
     const DEFAULT_CONNECT_TIMEOUT_SECS: f64 = 10.0;
     const DEFAULT_REQUEST_TIMEOUT_SECS: f64 = 60.0;
@@ -91,8 +30,7 @@ pub mod SecureHttpFactory {
         header: &str,
         auth: &str,
         phrase: &'static str,
-        selfsignedcert: bool,
-        proxy: Option<&Proxy>
+        selfsignedcert: bool
     ) -> Result<SecureHttpResponse, String> {
         execute_request(
             Method::GET,
@@ -105,8 +43,7 @@ pub mod SecureHttpFactory {
             None,
             auth,
             phrase,
-            selfsignedcert,
-            proxy
+            selfsignedcert
         ).await
     }
 
@@ -120,8 +57,7 @@ pub mod SecureHttpFactory {
         timeout: &str,
         auth: &str,
         phrase: &'static str,
-        selfsignedcert: bool,
-        proxy: Option<&Proxy>
+        selfsignedcert: bool
     ) -> Result<SecureHttpResponse, String> {
         execute_request(
             Method::POST,
@@ -134,55 +70,8 @@ pub mod SecureHttpFactory {
             Some(timeout),
             auth,
             phrase,
-            selfsignedcert,
-            proxy
+            selfsignedcert
         ).await
-    }
-
-    pub fn GetWithTokioRuntime(
-        path: &str,
-        endpoint: &str,
-        issecured: bool,
-        auth_header: &str,
-        header: &str,
-        auth: &str,
-        phrase: &'static str,
-        selfsignedcert: bool,
-        proxy: Option<&Proxy>
-    ) -> Result<SecureHttpResponse, String> {
-        run_with_tokio_runtime(
-            Get(path, endpoint, issecured, auth_header, header, auth, phrase, selfsignedcert, proxy)
-        )
-    }
-
-    pub fn PostWithTokioRuntime(
-        path: &str,
-        endpoint: &str,
-        url_encoded_data: &[String],
-        issecured: bool,
-        auth_header: &str,
-        header: &str,
-        timeout: &str,
-        auth: &str,
-        phrase: &'static str,
-        selfsignedcert: bool,
-        proxy: Option<&Proxy>
-    ) -> Result<SecureHttpResponse, String> {
-        run_with_tokio_runtime(
-            Post(
-                path,
-                endpoint,
-                url_encoded_data,
-                issecured,
-                auth_header,
-                header,
-                timeout,
-                auth,
-                phrase,
-                selfsignedcert,
-                proxy
-            )
-        )
     }
 
     async fn execute_request(
@@ -196,13 +85,12 @@ pub mod SecureHttpFactory {
         timeout: Option<&str>,
         auth: &str,
         phrase: &str,
-        selfsignedcert: bool,
-        proxy: Option<&Proxy>
+        selfsignedcert: bool
     ) -> Result<SecureHttpResponse, String> {
         if tokio::runtime::Handle::try_current().is_err() {
             log_http_error(
                 "Tokio runtime missing",
-                "SecureHttpTokio::Get/Post must be awaited inside a Tokio runtime. Use GetWithTokioRuntime/PostWithTokioRuntime for synchronous callers."
+                "Secure HTTP GET/POST must be awaited inside a Tokio runtime."
             );
             return Err("Tokio runtime missing".to_string());
         }
@@ -229,7 +117,6 @@ pub mod SecureHttpFactory {
                 issecured,
                 phrase,
                 selfsignedcert,
-                proxy,
                 connect_timeout,
                 request_timeout
             ).await
@@ -318,7 +205,6 @@ pub mod SecureHttpFactory {
         issecured: bool,
         phrase: &str,
         selfsignedcert: bool,
-        proxy: Option<&Proxy>,
         connect_timeout: Option<Duration>,
         request_timeout: Option<Duration>
     ) -> Result<Client, String> {
@@ -336,13 +222,6 @@ pub mod SecureHttpFactory {
             builder = builder
                 .danger_accept_invalid_certs(true)
                 .danger_accept_invalid_hostnames(true);
-        }
-
-        if let Some(proxy_ref) = proxy {
-            let proxy = reqwest::Proxy
-                ::all(&proxy_ref.url)
-                .map_err(|error| format!("invalid proxy '{}': {}", proxy_ref.url, error))?;
-            builder = builder.proxy(proxy);
         }
 
         if issecured && !phrase.is_empty() {
@@ -608,34 +487,35 @@ pub mod SecureHttpFactory {
         }
     }
 
-    fn run_with_tokio_runtime<F>(future: F) -> Result<SecureHttpResponse, String>
-        where F: Future<Output = Result<SecureHttpResponse, String>>
-    {
-        if tokio::runtime::Handle::try_current().is_ok() {
-            log_http_error(
-                "Tokio runtime already active",
-                "Do not call GetWithTokioRuntime/PostWithTokioRuntime inside Tokio. Use Get(...).await or Post(...).await instead."
-            );
-            return Err("Tokio runtime already active".to_string());
-        }
-
-        let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
-            Ok(runtime) => runtime,
-            Err(error) => {
-                log_http_error("Failed to create Tokio runtime", &error.to_string());
-                return Err(error.to_string());
-            }
-        };
-
-        runtime.block_on(future)
-    }
-
     fn log_http_error(message: &'static str, detail: &str) {
-        crate::Logging::Logger::Log::Dump(
-            "{}: {}",
-            crate::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Error,
-            &[message, detail]
-        );
+        log::error!(target: crate::LOGGER_TARGET, "{}: {}", message, detail);
     }
 }
+
+use http::StatusCode;
+
+#[derive(Debug, Clone)]
+pub(crate) struct SecureHttpResponse {
+    pub(crate) result: String,
+    pub(crate) header: String,
+    pub(crate) httpresultline: String,
+    pub(crate) httpstatuscode: StatusCode,
+    pub(crate) issuccessstatuscode: bool,
+}
+
+impl SecureHttpResponse {
+    fn new() -> Self {
+        Self {
+            result: String::new(),
+            header: String::new(),
+            httpresultline: String::new(),
+            httpstatuscode: StatusCode::NOT_FOUND,
+            issuccessstatuscode: false,
+        }
+    }
+}
+
+pub(crate) const JSON_HEADER: &str = "Content-Type: application/json";
+pub(crate) const FORM_HEADER: &str = "Content-Type: application/x-www-form-urlencoded";
+pub(crate) const AUTHORIZATION_BASIC_HEADER: &str = "Authorization: Basic {}";
+pub(crate) const AUTHORIZATION_BEARER_HEADER: &str = "Authorization: Bearer {}";

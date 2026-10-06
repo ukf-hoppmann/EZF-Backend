@@ -14,7 +14,6 @@ members = [
 	"welds",
 	"welds-connections",
 	"odbc-rs",
-	"Common",
 	"UserApi",
 	"UseCases",
 	"BackendSrv",

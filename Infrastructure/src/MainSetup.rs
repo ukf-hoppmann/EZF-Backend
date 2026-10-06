@@ -5,10 +5,7 @@
 /// The main configuration is application/infrastructure data and is loaded
 /// directly from the deployment configuration file.
 use ApplicationConfig::MainConfigFactory;
-use Common::{
-    Helper::Functions::readfiletostring,
-    Logging::{ Logger::Log, LogConstants },
-};
+use crate::Logging::register_logger as initialize_logging;
 use ApplicationConfig::home_dir;
 use ApplicationConfig::MainConfig;
 use std::{ io, io::ErrorKind, path::PathBuf };
@@ -23,7 +20,7 @@ pub fn prepare_startup() -> Result<(), io::Error> {
         .join("deployment")
         .join(crate::Datasource::PLUGIN_CONFIGFILE);
 
-    let json = readfiletostring(&config_path).map_err(|error| {
+    let json = std::fs::read_to_string(&config_path).map_err(|error| {
         io::Error::new(
             ErrorKind::NotFound,
             format!("main configuration load failed ({}): {}", config_path.display(), error)
@@ -42,14 +39,14 @@ pub fn prepare_startup() -> Result<(), io::Error> {
     let loglevel = config.loglevel.clone();
     MainConfigFactory::create_instance(&config);
 
-    if register_logger(&loglevel) {
+    if register_logging(&loglevel) {
         Ok(())
     } else {
         Err(io::Error::new(ErrorKind::Other, "logger registration failed"))
     }
 }
 
-fn register_logger(loglevel: &str) -> bool {
+fn register_logging(loglevel: &str) -> bool {
     const LOGGER_CONFIG: &str = "srvlog4rs.yml";
     const OUTPUT_PATH: &str = "log";
 
@@ -57,19 +54,14 @@ fn register_logger(loglevel: &str) -> bool {
     let log_config = format!("{root}/{LOGGER_CONFIG}");
     let log_output_path = format!("{root}/{OUTPUT_PATH}");
 
-    let registered = Common::Helper::Functions::RegisterLogger(
-        LogConstants::VALUE_DEF_LOGFILENAME,
+    let registered = initialize_logging(
+        "backend",
         &log_config,
         &log_output_path,
         loglevel
     );
 
-    Log::Dump(
-        "{} invoked ... [{}]",
-        LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &["register_logger", &registered.to_string()]
-    );
+    log::debug!(target: crate::LOGGER_TARGET, "{} invoked ... [{}]", "register_logger", registered);
 
     registered
 }

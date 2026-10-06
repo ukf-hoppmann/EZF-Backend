@@ -4,7 +4,7 @@
 //! usable RSA signing JWK into a reusable [`DecodingKey`], and stores the key
 //! by its `kid`. Verification therefore uses an actual cached public key and
 //! does not rely on an unimplemented helper method.
-use Common::Net::JSON_HEADER;
+use crate::ApiHelper::Http::JSON_HEADER;
 use jsonwebtoken::{
     decode,
     decode_header,

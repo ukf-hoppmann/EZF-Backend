@@ -44,10 +44,8 @@ use crate::ApiHelper::{
         ResponseBody,
     },
 };
-use Common::{
-    Net::{ AUTHORIZATION_BEARER_HEADER, JSON_HEADER },
-    User::SID_TOKEN,
-};
+use crate::ApiHelper::Http::{AUTHORIZATION_BEARER_HEADER, JSON_HEADER};
+use crate::ApiHelper::RequestGuards::SID_TOKEN;
 use ApplicationConfig::MainConfig;
 use ApplicationConfig::home_dir;
 use ApplicationConfig::MainConfigFactory;
@@ -174,12 +172,7 @@ fn build_authenticate_token(
         &main_config.oiuserkeys
     );
 
-    Common::Logging::Logger::Log::Dump(
-        "Validation of user {} successfully done.",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", &username)]
-    );
+    log::debug!(target: crate::LOGGER_TARGET, "Validation of user {} successfully done.", format!("\x1b[31m{}\x1b[0m", &username));
 
     let session_key = opaque_session_id(session_token);
     AuthenticateToken {

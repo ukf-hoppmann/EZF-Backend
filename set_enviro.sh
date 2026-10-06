@@ -6,10 +6,10 @@ IFS=$'\n\t'
 usage() {
   cat <<'USAGE'
 Usage:
-  ./set_versions.sh <version> <login_feature> <docker_feature> <swagger_feature>
+  ./set_enviro.sh <version> <login_feature> <swagger_feature>
 
 Example:
-  ./set_versions.sh 1.2.3 login_required docker swagger
+  ./set_enviro.sh 1.2.3 login_required swagger
 
 Notes:
   - Package versions below ./Plugins are never changed by this script.
@@ -17,15 +17,14 @@ Notes:
 USAGE
 }
 
-if (( $# != 4 )); then
+if (( $# != 3 )); then
   usage >&2
   exit 1
 fi
 
 NEW_VERSION="$1"
 LOGIN_REQUIRED="$2"
-DOCKERIZATION="$3"
-SWAGGER="$4"
+SWAGGER="$3"
 
 readonly PLUGIN_ROOT="./Plugins"
 
@@ -110,19 +109,6 @@ set_login_in_toml() {
   fi
 }
 
-set_dockerization_in_toml() {
-  local toml_file="$1"
-
-  if [[ -f "$toml_file" ]]; then
-    sed -i.bak -E \
-      '/^Common[[:space:]]*=/{s/(\[)"[^"]*"/\1"'"$DOCKERIZATION"'"/;}' \
-      "$toml_file"
-    echo "Updated dockerization requirement: $toml_file"
-  else
-    echo "File not found: $toml_file" >&2
-  fi
-}
-
 set_swagger_in_toml() {
   local toml_file="$1"
 
@@ -152,20 +138,6 @@ done < <(
     -name 'Cargo*.toml' \
     ! -path './target/*' \
     ! -path './Plugins/*' \
-    -print0
-)
-
-# Keep the previous environment behavior: dockerization settings are still
-# adjusted in every Cargo.toml, including plugin manifests. Only plugin package
-# versions are excluded from automatic changes.
-while IFS= read -r -d '' file; do
-  [[ "$file" == "./Cargo.toml" ]] && continue
-  set_dockerization_in_toml "$file"
-done < <(
-  find . \
-    -type f \
-    -name 'Cargo.toml' \
-    ! -path './target/*' \
     -print0
 )
 

@@ -4,7 +4,7 @@ sequenceDiagram
     participant RocketApp as Rocket (API)
     participant JwTokenFactory
     participant JwTokenManager
-    participant UserAuthManager
+    participant AuthenticateManager
     participant Logger
 
     U->>RocketApp: HTTP Request /logout (mit JWT im Header/Cookie)
@@ -15,8 +15,8 @@ sequenceDiagram
     JwTokenManager->>RocketApp: cookies.remove("session_id")
 
     Note right of JwTokenManager: 2. JWT dekodieren
-    JwTokenManager->>UserAuthManager: decoder(token, audienceId, oipublickey)
-    UserAuthManager-->>JwTokenManager: jwtResult
+    JwTokenManager->>AuthenticateManager: decoder(token, audienceId, oipublickey)
+    AuthenticateManager-->>JwTokenManager: jwtResult
 
     alt JWT gültig
         Note right of JwTokenManager: 3. Session-ID aus Claims extrahieren

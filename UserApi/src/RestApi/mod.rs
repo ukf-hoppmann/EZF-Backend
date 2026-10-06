@@ -23,7 +23,7 @@
 ///
 /// # Note
 ///
-/// All logging functions utilize the Common logging infrastructure with Debug and Info/Warn level filters.
+/// Logging is emitted through the process-wide `log` facade and configured by the infrastructure startup layer.
 /// User information in logs is formatted with ANSI escape codes for terminal color output.
 #[allow(non_snake_case)]
 pub(crate) mod auth;
@@ -47,17 +47,7 @@ pub struct LogFromUx {
 
 #[allow(non_snake_case)]
 pub(crate) fn LogAuthorizedUser<'r>(function: &'r str, user: &AuthenticateToken) {
-    Common::Logging::Logger::Log::Dump(
-        "User identifier {} for api function '{}' determined ...",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Debug,
-        &[&format!("\x1b[31m{}\x1b[0m", user.user_id), function]
-    );
+    log::debug!(target: crate::LOGGER_TARGET, "User identifier {} for api function '{}' determined ...", format!("\x1b[31m{}\x1b[0m", user.user_id), function);
 
-    Common::Logging::Logger::Log::Dump(
-        "Authorized for user: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Info,
-        &[&format!("\x1b[31m{} ({} {})\x1b[0m", user.username, user.given_name, user.family_name)]
-    );
+    log::info!(target: crate::LOGGER_TARGET, "Authorized for user: {}", format!("\x1b[31m{} ({} {})\x1b[0m", user.username, user.given_name, user.family_name));
 }

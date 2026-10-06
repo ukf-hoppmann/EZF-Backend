@@ -5,7 +5,7 @@ sequenceDiagram
     participant JwTokenManager
     participant MainConfigFactory
     participant SecureHttpFactory
-    participant UserAuthManager
+    participant AuthenticateManager
     participant PatientManagerService
     participant CookieJar
 
@@ -21,8 +21,8 @@ sequenceDiagram
     JwTokenManager->>SecureHttpFactory: saveOiPublicKey(keys)
     SecureHttpFactory-->>JwTokenManager: Public Key (x5c)
     
-    JwTokenManager->>UserAuthManager: decoder(token, audienceId, publicKey)
-    UserAuthManager-->>JwTokenManager: JWT TokenData
+    JwTokenManager->>AuthenticateManager: decoder(token, audienceId, publicKey)
+    AuthenticateManager-->>JwTokenManager: JWT TokenData
 
     JwTokenManager->>JwTokenManager: GetSid(jwt, sidkey)
     JwTokenManager->>JwTokenManager: CreateUser(jwt, userkeys)

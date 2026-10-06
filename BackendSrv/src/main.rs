@@ -89,6 +89,13 @@ use Infrastructure::MainSetup::prepare_startup;
 use UserApi::ApiHelper::ApiStartUp;
 use Infrastructure::PatientManager;
 
+#[cfg(target_os = "linux")]
+const LOGGER_TARGET: &str = "unix";
+#[cfg(target_os = "macos")]
+const LOGGER_TARGET: &str = "macos";
+#[cfg(target_os = "windows")]
+const LOGGER_TARGET: &str = "windows";
+
 mod args;
 mod cli_auth;
 mod functions;

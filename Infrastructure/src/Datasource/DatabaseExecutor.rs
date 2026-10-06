@@ -11,12 +11,14 @@ use DatabaseContracts::{ DatabaseRequest, DatabaseResponse, ExecutionResult, Res
 use PluginContracts::ApiContract::PluginCancellation;
 
 fn log_request(level: log::LevelFilter, operation: &str, message: &str) {
-    Common::Logging::Logger::Log::Dump(
-        "DatabaseExecutor {} -> {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        level,
-        &[operation, message]
-    );
+    match level {
+        log::LevelFilter::Error => log::error!(target: crate::LOGGER_TARGET, "DatabaseExecutor {} -> {}", operation, message),
+        log::LevelFilter::Warn => log::warn!(target: crate::LOGGER_TARGET, "DatabaseExecutor {} -> {}", operation, message),
+        log::LevelFilter::Info => log::info!(target: crate::LOGGER_TARGET, "DatabaseExecutor {} -> {}", operation, message),
+        log::LevelFilter::Debug => log::debug!(target: crate::LOGGER_TARGET, "DatabaseExecutor {} -> {}", operation, message),
+        log::LevelFilter::Trace => log::trace!(target: crate::LOGGER_TARGET, "DatabaseExecutor {} -> {}", operation, message),
+        log::LevelFilter::Off => {}
+    }
 }
 
 fn ensure_database_plugin_loaded(operation: &str) -> Result<(), String> {

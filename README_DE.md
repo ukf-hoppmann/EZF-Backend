@@ -116,7 +116,6 @@ flowchart LR
 | `ProcessTracker` | Prozess/Form/View/Dataset-Services plus endpoint-basierter REST-Dispatch |
 | `VariantFilter` | sessionbezogenes SNV-Loading, Cache-Lesen und Filtern |
 | `ApplicationConfig` | Application-/Runtime-Konfigurationsverträge und initialer Konfigurationszustand |
-| `Common` | gemeinsames Logging sowie Netzwerk- und Utility-Infrastruktur ohne Domain-/Konfigurationsmodelle |
 
 ## Plugin-Architektur
 
@@ -1580,7 +1579,7 @@ Live-Datenbanktests benötigen eine disposable Nicht-Produktionsumgebung mit pas
 
 ### Logging
 
-Das Backend verwendet die gemeinsame `Common`-Logging-Infrastruktur. Datenbank- und Pluginzugriffe sind im Quellcode instrumentiert. In produktiven Umgebungen sollten Log-Level und Log-Ziel an Betriebs- und Datenschutzanforderungen angepasst werden.
+Die Logging-Konfiguration liegt in `Infrastructure`; Laufzeitkomponenten verwenden direkt die prozessweite `log`-Fassade. Datenbank- und Pluginzugriffe sind weiterhin im Quellcode instrumentiert. In produktiven Umgebungen sollten Log-Level und Log-Ziel an Betriebs- und Datenschutzanforderungen angepasst werden.
 
 ## Projektstruktur
 
@@ -1591,7 +1590,6 @@ EZF-Backend/
 ├── UseCases/                   # Application Services und Ports
 ├── Infrastructure/             # Composition Root und konkrete Adapter
 ├── ApplicationConfig/          # Application-/Runtime-Konfiguration
-├── Common/                     # Logging, Netzwerk und Utility-Infrastruktur
 ├── DatabaseContracts/          # neutraler DB-Request/Response-Vertrag
 ├── PluginAbi/                  # C-kompatible ABI V2
 ├── PluginContracts/            # Plugin-SDK, Catalog, Endpoint-Vertrag

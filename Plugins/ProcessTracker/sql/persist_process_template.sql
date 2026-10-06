@@ -133,8 +133,8 @@ BEGIN TRY
     END;
 
     /* Reusable JSON work queues. Table variables are declared once because
-       T-SQL variable scope is the complete batch, even when a declaration
-       appears inside a loop. Each queue is cleared before reuse. */
+        T-SQL variable scope is the complete batch, even when a declaration
+        appears inside a loop. Each queue is cleared before reuse. */
     DECLARE @RootForms TABLE (
         form_index INT NOT NULL PRIMARY KEY,
         form_json NVARCHAR(MAX) NOT NULL
@@ -176,8 +176,8 @@ BEGIN TRY
     );
 
     /* Resolved IDs mirror the fact that legacy mutates Form/Field IDs in
-       memory after name-based lookup. CHILD_FORMVALUE_LABEL processing later
-       consumes those resolved IDs, not the original JSON IDs. */
+        memory after name-based lookup. CHILD_FORMVALUE_LABEL processing later
+        consumes those resolved IDs, not the original JSON IDs. */
     DECLARE @ResolvedFields TABLE (
         form_id UNIQUEIDENTIFIER NOT NULL,
         field_index INT NOT NULL,
@@ -194,33 +194,32 @@ BEGIN TRY
     );
 
     /* -------------------------------------------------------------
-       Process queue: preserve Vec<Process> order from the JSON array.
-       ------------------------------------------------------------- */
+        Process queue: preserve Vec<Process> order from the JSON array.
+        ------------------------------------------------------------- */
     DECLARE @ProcessQueue TABLE (
         process_index INT NOT NULL PRIMARY KEY,
         process_json NVARCHAR(MAX) NOT NULL
     );
 
-DECLARE @Tasks TABLE (
-    stack_order BIGINT NOT NULL PRIMARY KEY,
-    task_type TINYINT NOT NULL,
-    process_id UNIQUEIDENTIFIER NULL,
-    form_json NVARCHAR(MAX) NULL,
-    field_json NVARCHAR(MAX) NULL,
-    form_id UNIQUEIDENTIFIER NULL,
-    field_id UNIQUEIDENTIFIER NULL,
-    field_position INT NULL,
-    parent_field_id UNIQUEIDENTIFIER NULL,
-    parent_form_id UNIQUEIDENTIFIER NULL,
-    form_index INT NULL
-);
+    DECLARE @Tasks TABLE (
+        stack_order BIGINT NOT NULL PRIMARY KEY,
+        task_type TINYINT NOT NULL,
+        process_id UNIQUEIDENTIFIER NULL,
+        form_json NVARCHAR(MAX) NULL,
+        field_json NVARCHAR(MAX) NULL,
+        form_id UNIQUEIDENTIFIER NULL,
+        field_id UNIQUEIDENTIFIER NULL,
+        field_position INT NULL,
+        parent_field_id UNIQUEIDENTIFIER NULL,
+        parent_form_id UNIQUEIDENTIFIER NULL,
+        form_index INT NULL
+    );
 
     INSERT INTO @ProcessQueue (process_index, process_json)
     SELECT
         TRY_CONVERT(INT, j.[key]),
         j.[value]
     FROM OPENJSON(@templatesJson) AS j;
-
 
     WHILE EXISTS (SELECT 1 FROM @ProcessQueue)
     BEGIN
@@ -258,11 +257,11 @@ DECLARE @Tasks TABLE (
             @existingProcessId = p.id
         FROM processes AS p
         WHERE p.process_name = @processName
-          AND p.active = 1;
+            AND p.active = 1;
 
         IF @existingProcessId IS NOT NULL
-           AND @inputProcessId IS NOT NULL
-           AND @existingProcessId <> @inputProcessId
+            AND @inputProcessId IS NOT NULL
+            AND @existingProcessId <> @inputProcessId
         BEGIN
             THROW 51065, 'Process name already exists with a different ID.', 1;
         END;
@@ -276,8 +275,8 @@ DECLARE @Tasks TABLE (
                 SELECT 1
                 FROM processes AS p
                 WHERE p.id = @effectiveProcessId
-                  AND p.process_name = @processName
-                  AND p.active = 1
+                    AND p.process_name = @processName
+                    AND p.active = 1
             )
             BEGIN
                 INSERT INTO processes (
@@ -299,7 +298,7 @@ DECLARE @Tasks TABLE (
                 @effectiveProcessId = p.id
             FROM processes AS p
             WHERE p.process_name = @processName
-              AND p.active = 1;
+                AND p.active = 1;
         END
         ELSE
         BEGIN
@@ -318,13 +317,13 @@ DECLARE @Tasks TABLE (
         END;
 
         /* -------------------------------------------------------------
-           Stack for forms/fields. Task type:
-             1 = FORM_BEGIN
-             2 = FIELD_BEGIN
-             3 = FIELD_FINALIZE
-           A monotonically increasing stack_order gives deterministic LIFO
-           semantics without any procedure or dynamic SQL.
-           ------------------------------------------------------------- */
+            Stack for forms/fields. Task type:
+                1 = FORM_BEGIN
+                2 = FIELD_BEGIN
+                3 = FIELD_FINALIZE
+            A monotonically increasing stack_order gives deterministic LIFO
+            semantics without any procedure or dynamic SQL.
+            ------------------------------------------------------------- */
 
         DELETE FROM @Tasks;
         DELETE FROM @ResolvedFields;
@@ -332,7 +331,7 @@ DECLARE @Tasks TABLE (
         SET @StackOrder = 0;
 
         /* Push root forms in reverse array order so the first JSON form is
-           processed first by the LIFO stack. */
+            processed first by the LIFO stack. */
         DELETE FROM @RootForms;
         INSERT INTO @RootForms (form_index, form_json)
         SELECT
@@ -373,9 +372,6 @@ DECLARE @Tasks TABLE (
             );
         END;
 
-
-
-
         WHILE EXISTS (SELECT 1 FROM @Tasks)
         BEGIN
             SELECT TOP (1)
@@ -397,10 +393,10 @@ DECLARE @Tasks TABLE (
             WHERE stack_order = @taskOrder;
 
             /* =========================================================
-               FORM_BEGIN
-               Mirrors upsert_form() and, for root forms,
-               insert_forms_for_process().
-               ========================================================= */
+                FORM_BEGIN
+                Mirrors upsert_form() and, for root forms,
+                insert_forms_for_process().
+                ========================================================= */
             IF @taskType = 1
             BEGIN
                 SET @formName = JSON_VALUE(@taskFormJson, '$.form_name');
@@ -442,7 +438,7 @@ DECLARE @Tasks TABLE (
                     @existingFormId = f.id
                 FROM forms AS f
                 WHERE f.form_name = @formName
-                  AND f.active = 1;
+                    AND f.active = 1;
 
                 SET @effectiveFormId = COALESCE(@existingFormId, @inputFormId, NEWID());
 
@@ -483,7 +479,7 @@ DECLARE @Tasks TABLE (
                 END;
 
                 /* Child form: exact insert_form_form_fields() relation.
-                   Direction is CHILD FORM -> PARENT FORM field. */
+                    Direction is CHILD FORM -> PARENT FORM field. */
                 IF @taskParentFieldId IS NOT NULL
                 BEGIN
                     IF NOT EXISTS (
@@ -596,8 +592,8 @@ DECLARE @Tasks TABLE (
                 BEGIN
                     DELETE FROM @ResolvedChildForms
                     WHERE parent_form_id = @taskParentFormId
-                      AND parent_field_id = @taskParentFieldId
-                      AND child_index = @taskFormIndex;
+                        AND parent_field_id = @taskParentFieldId
+                        AND child_index = @taskFormIndex;
 
                     INSERT INTO @ResolvedChildForms (
                         parent_form_id,
@@ -659,10 +655,10 @@ DECLARE @Tasks TABLE (
             END
 
             /* =========================================================
-               FIELD_BEGIN
-               Mirrors insert_fields() up to (but not including) its
-               form_fields + apply_form_field_options calls.
-               ========================================================= */
+                FIELD_BEGIN
+                Mirrors insert_fields() up to (but not including) its
+                form_fields + apply_form_field_options calls.
+                ========================================================= */
             ELSE IF @taskType = 2
             BEGIN
                 SET @fieldName = JSON_VALUE(@taskFieldJson, '$.field_name');
@@ -716,7 +712,7 @@ DECLARE @Tasks TABLE (
 
                 DELETE FROM @ResolvedFields
                 WHERE form_id = @taskFormId
-                  AND field_index = @taskFieldPosition;
+                    AND field_index = @taskFieldPosition;
 
                 INSERT INTO @ResolvedFields (form_id, field_index, field_id)
                 VALUES (@taskFormId, @taskFieldPosition, @effectiveFieldId);
@@ -762,8 +758,8 @@ DECLARE @Tasks TABLE (
                 END;
 
                 /* ---------------------------------------------------------
-                   import_field_options_and_values()
-                   --------------------------------------------------------- */
+                    import_field_options_and_values()
+                    --------------------------------------------------------- */
                 DELETE FROM @FieldOptions;
                 INSERT INTO @FieldOptions (option_index, option_json)
                 SELECT
@@ -910,8 +906,8 @@ DECLARE @Tasks TABLE (
                 END;
 
                 /* ---------------------------------------------------------
-                   ENUM -> import_enum_options()
-                   --------------------------------------------------------- */
+                    ENUM -> import_enum_options()
+                    --------------------------------------------------------- */
                 IF UPPER(@fieldType) = 'ENUM'
                 BEGIN
                     DELETE FROM @EnumOptions;
@@ -965,8 +961,8 @@ DECLARE @Tasks TABLE (
                         SET @effectiveEnumOptionId = NULL;
 
                         /* Exact QueryEnumOptionsResultData matching semantics:
-                           active enum option with matching id for the current
-                           field/form relation. */
+                            active enum option with matching id for the current
+                            field/form relation. */
                         IF @inputEnumOptionId IS NOT NULL
                         BEGIN
                             SELECT TOP (1)
@@ -974,8 +970,8 @@ DECLARE @Tasks TABLE (
                             FROM enum_options AS eo
                             INNER JOIN form_fields AS ff
                                 ON ff.field_id = eo.field_id
-                               AND ff.form_id = @taskFormId
-                               AND ff.active = 1
+                                AND ff.form_id = @taskFormId
+                                AND ff.active = 1
                             WHERE
                                 eo.field_id = @effectiveFieldId
                                 AND eo.id = @inputEnumOptionId
@@ -991,7 +987,7 @@ DECLARE @Tasks TABLE (
                         END;
 
                         /* Exact insertenumoption.sql semantics:
-                           active is forced to 1 on INSERT. */
+                            active is forced to 1 on INSERT. */
                         IF NOT EXISTS (
                             SELECT 1
                             FROM enum_options AS eo
@@ -1039,11 +1035,11 @@ DECLARE @Tasks TABLE (
                 END;
 
                 /* ---------------------------------------------------------
-                   FORM -> insert_child_forms() recursively. FIELD_FINALIZE
-                   must remain below all child-form tasks so that the legacy
-                   parent-field option application runs after children and
-                   their fields have been persisted.
-                   --------------------------------------------------------- */
+                    FORM -> insert_child_forms() recursively. FIELD_FINALIZE
+                    must remain below all child-form tasks so that the legacy
+                    parent-field option application runs after children and
+                    their fields have been persisted.
+                    --------------------------------------------------------- */
                 SET @StackOrder += 1;
                 INSERT INTO @Tasks (
                     stack_order,
@@ -1071,7 +1067,7 @@ DECLARE @Tasks TABLE (
                 );
 
                 IF UPPER(@fieldType) = 'FORM'
-                   AND JSON_QUERY(@taskFieldJson, '$.child_forms') IS NOT NULL
+                    AND JSON_QUERY(@taskFieldJson, '$.child_forms') IS NOT NULL
                 BEGIN
                     DELETE FROM @ChildForms;
                     INSERT INTO @ChildForms (form_index, form_json)
@@ -1116,10 +1112,10 @@ DECLARE @Tasks TABLE (
             END
 
             /* =========================================================
-               FIELD_FINALIZE
-               Mirrors insert_form_field() and apply_form_field_options()
-               after all recursive child forms have been imported.
-               ========================================================= */
+                FIELD_FINALIZE
+                Mirrors insert_form_field() and apply_form_field_options()
+                after all recursive child forms have been imported.
+                ========================================================= */
             ELSE IF @taskType = 3
             BEGIN
                 SET @fieldActive = CASE
@@ -1167,7 +1163,7 @@ DECLARE @Tasks TABLE (
                 END;
 
                 /* Exact apply_form_field_options() semantics with loading=false:
-                   SetFormFieldOptions is always chosen. */
+                    SetFormFieldOptions is always chosen. */
                 DELETE FROM @FinalizeFieldOptions;
                 INSERT INTO @FinalizeFieldOptions (option_index, option_json)
                 SELECT
@@ -1460,7 +1456,8 @@ DECLARE @Tasks TABLE (
                 END;
             END;
         END;
-    END TRY
-    BEGIN CATCH
-        THROW;
-    END CATCH;
+    END;
+END TRY
+BEGIN CATCH
+    THROW;
+END CATCH;

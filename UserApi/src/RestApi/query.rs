@@ -23,7 +23,14 @@
 /// * `mark_parameter_as_multiline` - Marks a single parameter as multiline and validates its schema
 /// * `mark_schema_as_multiline` - Modifies a schema object to indicate multiline format
 use crate::ApiHelper::RequestGuards::NetworkResponse::NetworkResponse;
-use Common::Net::get_url_query_value_by_key;
+use form_urlencoded;
+
+pub(crate) fn get_url_query_value_by_key(query: &str, key: &str) -> Option<String> {
+    form_urlencoded::parse(query.as_bytes())
+        .find(|(k, _)| k.eq_ignore_ascii_case(key))
+        .map(|(_, v)| v.into_owned())
+}
+
 use rocket_okapi::okapi::{
     openapi3::{ OpenApi, Operation, Parameter, ParameterValue, RefOr },
     schemars::schema::{ InstanceType, SchemaObject, SingleOrVec },

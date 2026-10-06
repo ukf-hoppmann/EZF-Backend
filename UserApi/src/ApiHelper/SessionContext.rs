@@ -31,16 +31,7 @@ pub(crate) fn notify_plugins_session_closed(session_token: &str) {
     let report = Factory::notify_session_closed(&context);
 
     for failure in report.failures {
-        Common::Logging::Logger::Log::Dump(
-            "Plugin '{}' failed to release state for a closed session ({}): {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Warn,
-            &[
-                &failure.plugin_name,
-                &failure.error.code,
-                &failure.error.message,
-            ]
-        );
+        log::warn!(target: crate::LOGGER_TARGET, "Plugin '{}' failed to release state for a closed session ({}): {}", failure.plugin_name, failure.error.code, failure.error.message, );
     }
 }
 

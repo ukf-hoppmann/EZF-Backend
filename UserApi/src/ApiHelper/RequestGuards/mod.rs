@@ -28,9 +28,7 @@
 /// # Functions
 ///
 /// - `post_oi_endpoint`: Async POST request to OpenID endpoint with deserialization
-/// - `sync_post_oi_endpoint`: Synchronous wrapper for POST endpoint requests
 /// - `get_oi_endpoint`: Async GET request to OpenID endpoint with deserialization
-/// - `sync_get_oi_endpoint`: Synchronous wrapper for GET endpoint requests
 /// - `log_oidc_endpoint_failure`: Logs OIDC endpoint call failures
 ///
 /// All endpoint functions return `Option<T>` where T implements `Deserialize`, with `None` on failure.
@@ -42,8 +40,10 @@ pub(crate) mod OidcVerifier;
 pub(crate) mod AuthHelper;
 pub(crate) mod AuthorizeToken;
 
+pub(crate) const SID_TOKEN: &str = "sid_token";
+
 use std::{ env, path::PathBuf };
-use Common::Net::NonBlockingSecureHttp::SecureHttpFactory;
+use crate::ApiHelper::Http::SecureHttpFactory;
 use ApplicationConfig::MainConfigFactory;
 use serde::Deserialize;
 
@@ -138,12 +138,7 @@ pub(crate) mod Urls {
 }
 
 fn log_oidc_endpoint_failure(endpoint: &str, reason: &str) {
-    Common::Logging::Logger::Log::Dump(
-        "OIDC endpoint call failed for {}: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Warn,
-        &[endpoint, reason]
-    );
+    log::warn!(target: crate::LOGGER_TARGET, "OIDC endpoint call failed for {}: {}", endpoint, reason);
 }
 
 fn bool_from_env(value: &str) -> Option<bool> {
@@ -175,8 +170,6 @@ pub(crate) async fn post_oi_endpoint<T>(
     let timeout = "10";
     let phrase = "";
     let selfsignedcert = oidc_allow_insecure_tls();
-    let proxy = None;
-
     let path = path.to_string_lossy().into_owned();
     let response = SecureHttpFactory::Post(
         &path,
@@ -188,8 +181,7 @@ pub(crate) async fn post_oi_endpoint<T>(
         timeout,
         auth,
         phrase,
-        selfsignedcert,
-        proxy
+        selfsignedcert
     ).await?;
 
     if !response.issuccessstatuscode {
@@ -205,24 +197,6 @@ pub(crate) async fn post_oi_endpoint<T>(
             Err(error.to_string())
         }
     }
-}
-
-#[allow(dead_code)]
-pub(crate) fn sync_post_oi_endpoint<T>(
-    path: &PathBuf,
-    url_encoded_data: &[String],
-    header: &str,
-    auth_header: &str,
-    auth: &str,
-    endpoint: &str
-) -> Result<T, String>
-    where T: for<'a> Deserialize<'a> + std::fmt::Debug
-{
-    let responseResult = async_std::task::block_on(async {
-        post_oi_endpoint::<T>(path, url_encoded_data, header, auth_header, auth, endpoint).await
-    });
-
-    responseResult
 }
 
 pub(crate) async fn get_oi_endpoint<T>(
@@ -237,8 +211,6 @@ pub(crate) async fn get_oi_endpoint<T>(
     let auth = "";
     let phrase = "";
     let selfsignedcert = oidc_allow_insecure_tls();
-    let proxy = None;
-
     let path = path.to_string_lossy().into_owned();
     let response = SecureHttpFactory::Get(
         &path,
@@ -248,8 +220,7 @@ pub(crate) async fn get_oi_endpoint<T>(
         header,
         auth,
         phrase,
-        selfsignedcert,
-        proxy
+        selfsignedcert
     ).await?;
 
     if !response.issuccessstatuscode {
@@ -265,20 +236,4 @@ pub(crate) async fn get_oi_endpoint<T>(
             Err(error.to_string())
         }
     }
-}
-
-#[allow(dead_code)]
-pub(crate) fn sync_get_oi_endpoint<T>(
-    path: &PathBuf,
-    header: &str,
-    auth_header: &str,
-    endpoint: &str
-) -> Result<T, String>
-    where T: for<'a> Deserialize<'a> + std::fmt::Debug
-{
-    let responseResult = async_std::task::block_on(async {
-        get_oi_endpoint::<T>(path, header, auth_header, endpoint).await
-    });
-
-    responseResult
 }

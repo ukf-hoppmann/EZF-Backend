@@ -35,10 +35,8 @@
 /// - Keycloak permission check fails
 ///
 use std::collections::HashMap;
-use Common::{
-    Net::{ AUTHORIZATION_BASIC_HEADER, FORM_HEADER },
-    User::SID_TOKEN,
-};
+use crate::ApiHelper::Http::{AUTHORIZATION_BASIC_HEADER, FORM_HEADER};
+use crate::ApiHelper::RequestGuards::SID_TOKEN;
 use ApplicationConfig::{ MappingKey, find_keys_for_value };
 use crate::ApiHelper::ApiError::ApiError;
 use ApplicationConfig::MainConfigFactory;
@@ -438,12 +436,7 @@ impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
         let user = match request.guard::<&AuthenticateToken>().await {
             Outcome::Success(user) => user,
             Outcome::Error((_status, error)) => {
-                Common::Logging::Logger::Log::Dump(
-                    "Authentication guard rejected resource {}: {:?}",
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Warn,
-                    &[&resource, &format!("{:?}", error)]
-                );
+                log::warn!(target: crate::LOGGER_TARGET, "Authentication guard rejected resource {}: {:?}", resource, error);
                 let (status, response) = auth_error_response(error);
                 return Outcome::Error((status, response));
             }
@@ -457,41 +450,26 @@ impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
         match check_permission_with_keycloak(user, &resource, &queries, scope).await {
             Ok(true) => Outcome::Success(AuthorizeToken { user, permission: true }),
             Ok(false) => {
-                Common::Logging::Logger::Log::Dump(
-                    "Authorization denied for user {} on resource {}.",
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Warn,
-                    &[
-                        &format!(
-                            "\x1b[31m{} ({} {})\x1b[0m",
-                            user.username,
-                            user.given_name,
-                            user.family_name
-                        ),
-                        &resource,
-                    ]
+                let user_label = format!(
+                    "\x1b[31m{} ({} {})\x1b[0m",
+                    user.username,
+                    user.given_name,
+                    user.family_name
                 );
+                log::warn!(target: crate::LOGGER_TARGET, "Authorization denied for user {} on resource {}.", user_label, resource);
                 Outcome::Error((
                     Status::Forbidden,
                     NetworkResponse::Forbidden("Access denied".to_string()),
                 ))
             }
             Err(error) => {
-                Common::Logging::Logger::Log::Dump(
-                    "Authorization check failed for user {} on resource {}: {:?}",
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Warn,
-                    &[
-                        &format!(
-                            "\x1b[31m{} ({} {})\x1b[0m",
-                            user.username,
-                            user.given_name,
-                            user.family_name
-                        ),
-                        &resource,
-                        &format!("{:?}", error),
-                    ]
+                let user_label = format!(
+                    "\x1b[31m{} ({} {})\x1b[0m",
+                    user.username,
+                    user.given_name,
+                    user.family_name
                 );
+                log::warn!(target: crate::LOGGER_TARGET, "Authorization check failed for user {} on resource {}: {:?}", user_label, resource, error);
                 let (status, response) = auth_error_response(error);
                 Outcome::Error((status, response))
             }

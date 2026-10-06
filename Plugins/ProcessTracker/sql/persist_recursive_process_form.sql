@@ -1081,451 +1081,384 @@ BEGIN TRY
             SET @ParentFormId = @TaskParentFormId;
             SET @PivotFieldId = @TaskPivotFieldId;
 
-        DECLARE @ChildFormValueId UNIQUEIDENTIFIER = TRY_CONVERT(
-            UNIQUEIDENTIFIER,
-            JSON_VALUE(@FormJson, '$.form_value_id')
-        );
-        DECLARE @ExplicitParentFormValueId UNIQUEIDENTIFIER = TRY_CONVERT(
-            UNIQUEIDENTIFIER,
-            JSON_VALUE(@FormJson, '$.parent_form_value_id')
-        );
+            DECLARE @ChildFormValueId UNIQUEIDENTIFIER = TRY_CONVERT(
+                UNIQUEIDENTIFIER,
+                JSON_VALUE(@FormJson, '$.form_value_id')
+            );
+            DECLARE @ExplicitParentFormValueId UNIQUEIDENTIFIER = TRY_CONVERT(
+                UNIQUEIDENTIFIER,
+                JSON_VALUE(@FormJson, '$.parent_form_value_id')
+            );
 
-        DECLARE @EffectiveParentFormValueId UNIQUEIDENTIFIER =
-            CASE
-                WHEN @IsRoot = 1 THEN @InheritedParentFormValueId
-                ELSE COALESCE(@ExplicitParentFormValueId, @InheritedParentFormValueId)
-            END;
-        DECLARE @ActiveFormValueId UNIQUEIDENTIFIER = COALESCE(
-            @ChildFormValueId,
-            @EffectiveParentFormValueId
-        );
+            DECLARE @EffectiveParentFormValueId UNIQUEIDENTIFIER =
+                CASE
+                    WHEN @IsRoot = 1 THEN @InheritedParentFormValueId
+                    ELSE COALESCE(@ExplicitParentFormValueId, @InheritedParentFormValueId)
+                END;
+            DECLARE @ActiveFormValueId UNIQUEIDENTIFIER = COALESCE(
+                @ChildFormValueId,
+                @EffectiveParentFormValueId
+            );
 
-        IF @ChildFormValueId IS NOT NULL
-        BEGIN
-            IF @ParentFormId IS NULL
-                THROW 51120, 'Missing pivot parent form ID for recursive form value.', 1;
-
-            IF @PivotFieldId IS NULL
-                THROW 51121, 'Missing pivot field ID for recursive form value.', 1;
-
-            IF NOT EXISTS (
-                SELECT 1
-                FROM form_values
-                WHERE
-                    id = @EffectiveParentFormValueId
-                    AND process_value_id = @ProcessValueIdParam
-                    AND form_id = @ParentFormId
-                    AND patient_id = @PatientIdParam
-                    AND active = 1
-            )
+            IF @ChildFormValueId IS NOT NULL
             BEGIN
-                INSERT INTO form_values (
-                    id,
-                    process_value_id,
-                    form_id,
-                    patient_id,
-                    created_by,
-                    active
-                )
-                VALUES (
-                    @EffectiveParentFormValueId,
-                    @ProcessValueIdParam,
-                    @ParentFormId,
-                    @PatientIdParam,
-                    @UserIdParam,
-                    1
-                );
-            END;
+                IF @ParentFormId IS NULL
+                    THROW 51120, 'Missing pivot parent form ID for recursive form value.', 1;
 
-            DECLARE @ConfirmedParentFormId UNIQUEIDENTIFIER;
-            SELECT TOP (1)
-                @ConfirmedParentFormId = fv.form_id
-            FROM form_values AS fv
-            WHERE
-                fv.id = @EffectiveParentFormValueId
-                AND fv.active = 1;
+                IF @PivotFieldId IS NULL
+                    THROW 51121, 'Missing pivot field ID for recursive form value.', 1;
 
-            IF @ConfirmedParentFormId IS NULL
-                THROW 51122, 'Parent form value is not active.', 1;
-
-            IF @ConfirmedParentFormId <> @ParentFormId
-                THROW 51123, 'Parent form value belongs to a different form.', 1;
-
-            IF NOT EXISTS (
-                SELECT 1
-                FROM form_values
-                WHERE
-                    id = @ChildFormValueId
-                    AND process_value_id = @ProcessValueIdParam
-                    AND form_id = @CurrentFormId
-                    AND patient_id = @PatientIdParam
-                    AND active = 1
-            )
-            BEGIN
-                INSERT INTO form_values (
-                    id,
-                    process_value_id,
-                    form_id,
-                    patient_id,
-                    created_by,
-                    active
-                )
-                VALUES (
-                    @ChildFormValueId,
-                    @ProcessValueIdParam,
-                    @CurrentFormId,
-                    @PatientIdParam,
-                    @UserIdParam,
-                    1
-                );
-            END;
-
-            IF EXISTS (
-                SELECT 1
-                FROM form_values
-                WHERE id = @EffectiveParentFormValueId AND active = 1
-            )
-            AND EXISTS (
-                SELECT 1
-                FROM form_values
-                WHERE id = @ChildFormValueId AND active = 1
-            )
-            BEGIN
                 IF NOT EXISTS (
                     SELECT 1
-                    FROM form_form_values
+                    FROM form_values
                     WHERE
-                        form_value_id = @EffectiveParentFormValueId
-                        AND child_form_value_id = @ChildFormValueId
-                        AND field_id = @PivotFieldId
+                        id = @EffectiveParentFormValueId
+                        AND process_value_id = @ProcessValueIdParam
+                        AND form_id = @ParentFormId
+                        AND patient_id = @PatientIdParam
                         AND active = 1
                 )
                 BEGIN
-                    INSERT INTO form_form_values (
-                        form_value_id,
-                        child_form_value_id,
-                        field_id,
+                    INSERT INTO form_values (
+                        id,
+                        process_value_id,
+                        form_id,
+                        patient_id,
                         created_by,
                         active
                     )
                     VALUES (
                         @EffectiveParentFormValueId,
-                        @ChildFormValueId,
-                        @PivotFieldId,
+                        @ProcessValueIdParam,
+                        @ParentFormId,
+                        @PatientIdParam,
                         @UserIdParam,
                         1
                     );
-                END
-                ELSE
-                BEGIN
-                    UPDATE form_form_values
-                    SET
-                        active = 0,
-                        created_by = @UserIdParam,
-                        changed_at = SYSDATETIME()
-                    WHERE
-                        form_value_id = @EffectiveParentFormValueId
-                        AND child_form_value_id = @ChildFormValueId
-                        AND field_id = @PivotFieldId
-                        AND active = 1;
+                END;
 
-                    INSERT INTO form_form_values (
+                DECLARE @ConfirmedParentFormId UNIQUEIDENTIFIER;
+                SELECT TOP (1)
+                    @ConfirmedParentFormId = fv.form_id
+                FROM form_values AS fv
+                WHERE
+                    fv.id = @EffectiveParentFormValueId
+                    AND fv.active = 1;
+
+                IF @ConfirmedParentFormId IS NULL
+                    THROW 51122, 'Parent form value is not active.', 1;
+
+                IF @ConfirmedParentFormId <> @ParentFormId
+                    THROW 51123, 'Parent form value belongs to a different form.', 1;
+
+                IF NOT EXISTS (
+                    SELECT 1
+                    FROM form_values
+                    WHERE
+                        id = @ChildFormValueId
+                        AND process_value_id = @ProcessValueIdParam
+                        AND form_id = @CurrentFormId
+                        AND patient_id = @PatientIdParam
+                        AND active = 1
+                )
+                BEGIN
+                    INSERT INTO form_values (
                         id,
-                        form_value_id,
-                        child_form_value_id,
-                        field_id,
+                        process_value_id,
+                        form_id,
+                        patient_id,
                         created_by,
-                        active,
-                        created_at,
-                        changed_at
+                        active
                     )
                     VALUES (
-                        NEWID(),
-                        @EffectiveParentFormValueId,
                         @ChildFormValueId,
-                        @PivotFieldId,
+                        @ProcessValueIdParam,
+                        @CurrentFormId,
+                        @PatientIdParam,
                         @UserIdParam,
-                        1,
-                        SYSDATETIME(),
-                        SYSDATETIME()
+                        1
                     );
                 END;
-            END;
-        END;
-
-        IF @ActiveFormValueId IS NULL
-            THROW 51124, 'No active form value available for recursive field values.', 1;
-
-        DECLARE @ValueFieldId UNIQUEIDENTIFIER;
-        DECLARE @ValueFieldType NVARCHAR(64);
-        DECLARE @ValueFieldJson NVARCHAR(MAX);
-        DECLARE @ValueFieldValue NVARCHAR(MAX);
-        DECLARE @ValueFieldValueType INT;
-        DECLARE @UniqueConflict BIT;
-
-        DECLARE value_cursor CURSOR LOCAL FAST_FORWARD FOR
-            SELECT value
-            FROM OPENJSON(@FormJson, '$.form_fields')
-            ORDER BY TRY_CONVERT(INT, [key]);
-
-        OPEN value_cursor;
-        FETCH NEXT FROM value_cursor INTO @ValueFieldJson;
-
-        WHILE @@FETCH_STATUS = 0
-        BEGIN
-            SET @ValueFieldId = TRY_CONVERT(
-                UNIQUEIDENTIFIER,
-                JSON_VALUE(@ValueFieldJson, '$.field_id')
-            );
-            SET @ValueFieldType = UPPER(
-                COALESCE(JSON_VALUE(@ValueFieldJson, '$.field_type'), '')
-            );
-            SET @ValueFieldValue = JSON_VALUE(@ValueFieldJson, '$.field_value');
-            SET @ValueFieldValueType = NULL;
-
-            SELECT TOP (1)
-                @ValueFieldValueType = [type]
-            FROM OPENJSON(@ValueFieldJson)
-            WHERE [key] = 'field_value';
-
-            IF @ValueFieldId IS NOT NULL
-            BEGIN
-                SET @UniqueConflict = 0;
 
                 IF EXISTS (
                     SELECT 1
-                    FROM OPENJSON(@ValueFieldJson, '$.field_options') AS fo
-                    WHERE LOWER(JSON_VALUE(fo.value, '$.option')) = 'uniquefieldvalue'
+                    FROM form_values
+                    WHERE id = @EffectiveParentFormValueId AND active = 1
                 )
-                AND @ValueFieldValueType IS NOT NULL
-                AND @ValueFieldValueType <> 0
-                AND NOT (
-                    @ValueFieldType = 'STR'
-                    AND LTRIM(RTRIM(COALESCE(@ValueFieldValue, ''))) = ''
+                AND EXISTS (
+                    SELECT 1
+                    FROM form_values
+                    WHERE id = @ChildFormValueId AND active = 1
                 )
                 BEGIN
-                    IF @ValueFieldType = 'ENUM'
+                    IF NOT EXISTS (
+                        SELECT 1
+                        FROM form_form_values
+                        WHERE
+                            form_value_id = @EffectiveParentFormValueId
+                            AND child_form_value_id = @ChildFormValueId
+                            AND field_id = @PivotFieldId
+                            AND active = 1
+                    )
                     BEGIN
-                        IF EXISTS (
-                            SELECT 1
-                            FROM enum_values AS ev
-                            INNER JOIN form_values AS fv
-                                ON fv.id = ev.form_value_id
-                            INNER JOIN form_fields AS ff
-                                ON ff.form_id = fv.form_id
-                                AND ff.field_id = @ValueFieldId
-                                AND ff.active = 1
-                            WHERE
-                                fv.form_id = @CurrentFormId
-                                AND fv.active = 1
-                                AND ev.active = 1
-                                AND ev.form_value_id <> @ActiveFormValueId
-                                AND CONVERT(NVARCHAR(36), ev.enum_id) = @ValueFieldValue
+                        INSERT INTO form_form_values (
+                            form_value_id,
+                            child_form_value_id,
+                            field_id,
+                            created_by,
+                            active
                         )
-                            SET @UniqueConflict = 1;
+                        VALUES (
+                            @EffectiveParentFormValueId,
+                            @ChildFormValueId,
+                            @PivotFieldId,
+                            @UserIdParam,
+                            1
+                        );
                     END
-                    ELSE IF @ValueFieldType = 'STR'
+                    ELSE
                     BEGIN
-                        IF EXISTS (
-                            SELECT 1
-                            FROM text_values AS tv
-                            INNER JOIN form_values AS fv
-                                ON fv.id = tv.form_value_id
-                            INNER JOIN form_fields AS ff
-                                ON ff.form_id = fv.form_id
-                                AND ff.field_id = @ValueFieldId
-                                AND ff.active = 1
-                            WHERE
-                                fv.form_id = @CurrentFormId
-                                AND fv.active = 1
-                                AND tv.active = 1
-                                AND tv.form_value_id <> @ActiveFormValueId
-                                AND tv.[value] = @ValueFieldValue
-                        )
-                            SET @UniqueConflict = 1;
-                    END
-                    ELSE IF @ValueFieldType = 'BOOL'
-                    BEGIN
-                        DECLARE @UniqueBool BIT = CASE
-                            WHEN LOWER(@ValueFieldValue) = 'true' THEN 1
-                            WHEN LOWER(@ValueFieldValue) = 'false' THEN 0
-                            ELSE NULL
-                        END;
+                        UPDATE form_form_values
+                        SET
+                            active = 0,
+                            created_by = @UserIdParam,
+                            changed_at = SYSDATETIME()
+                        WHERE
+                            form_value_id = @EffectiveParentFormValueId
+                            AND child_form_value_id = @ChildFormValueId
+                            AND field_id = @PivotFieldId
+                            AND active = 1;
 
-                        IF @UniqueBool IS NOT NULL
-                        AND EXISTS (
-                            SELECT 1
-                            FROM boolean_values AS bv
-                            INNER JOIN form_values AS fv
-                                ON fv.id = bv.form_value_id
-                            INNER JOIN form_fields AS ff
-                                ON ff.form_id = fv.form_id
-                                AND ff.field_id = @ValueFieldId
-                                AND ff.active = 1
-                            WHERE
-                                fv.form_id = @CurrentFormId
-                                AND fv.active = 1
-                                AND bv.active = 1
-                                AND bv.form_value_id <> @ActiveFormValueId
-                                AND bv.[value] = @UniqueBool
+                        INSERT INTO form_form_values (
+                            id,
+                            form_value_id,
+                            child_form_value_id,
+                            field_id,
+                            created_by,
+                            active,
+                            created_at,
+                            changed_at
                         )
-                            SET @UniqueConflict = 1;
-                    END
-                    ELSE IF @ValueFieldType = 'INTEGER'
-                    BEGIN
-                        DECLARE @UniqueInteger BIGINT = TRY_CONVERT(BIGINT, @ValueFieldValue);
-
-                        IF @UniqueInteger IS NOT NULL
-                        AND EXISTS (
-                            SELECT 1
-                            FROM number_values AS nv
-                            INNER JOIN form_values AS fv
-                                ON fv.id = nv.form_value_id
-                            INNER JOIN form_fields AS ff
-                                ON ff.form_id = fv.form_id
-                                AND ff.field_id = @ValueFieldId
-                                AND ff.active = 1
-                            WHERE
-                                fv.form_id = @CurrentFormId
-                                AND fv.active = 1
-                                AND nv.active = 1
-                                AND nv.form_value_id <> @ActiveFormValueId
-                                AND nv.[value] = @UniqueInteger
-                        )
-                            SET @UniqueConflict = 1;
-                    END
-                    ELSE IF @ValueFieldType = 'FLOAT'
-                    BEGIN
-                        DECLARE @UniqueFloat FLOAT = TRY_CONVERT(FLOAT, @ValueFieldValue);
-
-                        IF @UniqueFloat IS NOT NULL
-                        AND EXISTS (
-                            SELECT 1
-                            FROM number_values AS nv
-                            INNER JOIN form_values AS fv
-                                ON fv.id = nv.form_value_id
-                            INNER JOIN form_fields AS ff
-                                ON ff.form_id = fv.form_id
-                                AND ff.field_id = @ValueFieldId
-                                AND ff.active = 1
-                            WHERE
-                                fv.form_id = @CurrentFormId
-                                AND fv.active = 1
-                                AND nv.active = 1
-                                AND nv.form_value_id <> @ActiveFormValueId
-                                AND nv.[value] = @UniqueFloat
-                        )
-                            SET @UniqueConflict = 1;
-                    END
-                    ELSE IF @ValueFieldType = 'DATE'
-                    BEGIN
-                        IF EXISTS (
-                            SELECT 1
-                            FROM datetime_values AS dv
-                            INNER JOIN form_values AS fv
-                                ON fv.id = dv.form_value_id
-                            INNER JOIN form_fields AS ff
-                                ON ff.form_id = fv.form_id
-                                AND ff.field_id = @ValueFieldId
-                                AND ff.active = 1
-                            WHERE
-                                fv.form_id = @CurrentFormId
-                                AND fv.active = 1
-                                AND dv.active = 1
-                                AND dv.form_value_id <> @ActiveFormValueId
-                                AND CONVERT(NVARCHAR(10), dv.[start], 121) = @ValueFieldValue
-                        )
-                            SET @UniqueConflict = 1;
+                        VALUES (
+                            NEWID(),
+                            @EffectiveParentFormValueId,
+                            @ChildFormValueId,
+                            @PivotFieldId,
+                            @UserIdParam,
+                            1,
+                            SYSDATETIME(),
+                            SYSDATETIME()
+                        );
                     END;
                 END;
+            END;
 
-                IF @UniqueConflict = 1
-                    THROW 51125, 'The submitted field value violates UNIQUE_FIELDVALUE.', 1;
+            IF @ActiveFormValueId IS NULL
+                THROW 51124, 'No active form value available for recursive field values.', 1;
 
-                IF @ValueFieldType = 'ENUM'
+            DECLARE @ValueFieldId UNIQUEIDENTIFIER;
+            DECLARE @ValueFieldType NVARCHAR(64);
+            DECLARE @ValueFieldJson NVARCHAR(MAX);
+            DECLARE @ValueFieldValue NVARCHAR(MAX);
+            DECLARE @ValueFieldValueType INT;
+            DECLARE @UniqueConflict BIT;
+
+            DECLARE value_cursor CURSOR LOCAL FAST_FORWARD FOR
+                SELECT value
+                FROM OPENJSON(@FormJson, '$.form_fields')
+                ORDER BY TRY_CONVERT(INT, [key]);
+
+            OPEN value_cursor;
+            FETCH NEXT FROM value_cursor INTO @ValueFieldJson;
+
+            WHILE @@FETCH_STATUS = 0
+            BEGIN
+                SET @ValueFieldId = TRY_CONVERT(
+                    UNIQUEIDENTIFIER,
+                    JSON_VALUE(@ValueFieldJson, '$.field_id')
+                );
+                SET @ValueFieldType = UPPER(
+                    COALESCE(JSON_VALUE(@ValueFieldJson, '$.field_type'), '')
+                );
+                SET @ValueFieldValue = JSON_VALUE(@ValueFieldJson, '$.field_value');
+                SET @ValueFieldValueType = NULL;
+
+                SELECT TOP (1)
+                    @ValueFieldValueType = [type]
+                FROM OPENJSON(@ValueFieldJson)
+                WHERE [key] = 'field_value';
+
+                IF @ValueFieldId IS NOT NULL
                 BEGIN
-                    IF @ValueFieldValueType = 1
+                    SET @UniqueConflict = 0;
+
+                    IF EXISTS (
+                        SELECT 1
+                        FROM OPENJSON(@ValueFieldJson, '$.field_options') AS fo
+                        WHERE LOWER(JSON_VALUE(fo.value, '$.option')) = 'uniquefieldvalue'
+                    )
+                    AND @ValueFieldValueType IS NOT NULL
+                    AND @ValueFieldValueType <> 0
+                    AND NOT (
+                        @ValueFieldType = 'STR'
+                        AND LTRIM(RTRIM(COALESCE(@ValueFieldValue, ''))) = ''
+                    )
                     BEGIN
-                        DECLARE @ChangedEnumId UNIQUEIDENTIFIER;
-                        DECLARE @SavedEnumId UNIQUEIDENTIFIER;
-
-                        SELECT TOP (1)
-                            @ChangedEnumId = eo.id
-                        FROM enum_options AS eo
-                        WHERE
-                            eo.field_id = @ValueFieldId
-                            AND eo.id = TRY_CONVERT(UNIQUEIDENTIFIER, @ValueFieldValue)
-                            AND eo.active = 1;
-
-                        SELECT TOP (1)
-                            @SavedEnumId = ev.enum_id
-                        FROM enum_values AS ev
-                        INNER JOIN enum_options AS eo
-                            ON eo.id = ev.enum_id
-                            AND eo.active = 1
-                        WHERE
-                            ev.form_value_id = @ActiveFormValueId
-                            AND eo.field_id = @ValueFieldId
-                            AND ev.active = 1;
-
-                        IF @SavedEnumId IS NULL AND @ChangedEnumId IS NOT NULL
+                        IF @ValueFieldType = 'ENUM'
                         BEGIN
-                            INSERT INTO enum_values (
-                                form_value_id,
-                                enum_id,
-                                created_by,
-                                active
+                            IF EXISTS (
+                                SELECT 1
+                                FROM enum_values AS ev
+                                INNER JOIN form_values AS fv
+                                    ON fv.id = ev.form_value_id
+                                INNER JOIN form_fields AS ff
+                                    ON ff.form_id = fv.form_id
+                                    AND ff.field_id = @ValueFieldId
+                                    AND ff.active = 1
+                                WHERE
+                                    fv.form_id = @CurrentFormId
+                                    AND fv.active = 1
+                                    AND ev.active = 1
+                                    AND ev.form_value_id <> @ActiveFormValueId
+                                    AND CONVERT(NVARCHAR(36), ev.enum_id) = @ValueFieldValue
                             )
-                            VALUES (
-                                @ActiveFormValueId,
-                                @ChangedEnumId,
-                                @UserIdParam,
-                                1
-                            );
+                                SET @UniqueConflict = 1;
                         END
-                        ELSE IF @SavedEnumId <> @ChangedEnumId
+                        ELSE IF @ValueFieldType = 'STR'
                         BEGIN
-                            UPDATE enum_values
-                            SET
-                                active = 0,
-                                created_by = @UserIdParam,
-                                changed_at = SYSDATETIME()
-                            WHERE
-                                form_value_id = @ActiveFormValueId
-                                AND enum_id = @SavedEnumId
-                                AND active = 1;
-
-                            INSERT INTO enum_values (
-                                id,
-                                form_value_id,
-                                enum_id,
-                                created_by,
-                                active,
-                                created_at,
-                                changed_at
+                            IF EXISTS (
+                                SELECT 1
+                                FROM text_values AS tv
+                                INNER JOIN form_values AS fv
+                                    ON fv.id = tv.form_value_id
+                                INNER JOIN form_fields AS ff
+                                    ON ff.form_id = fv.form_id
+                                    AND ff.field_id = @ValueFieldId
+                                    AND ff.active = 1
+                                WHERE
+                                    fv.form_id = @CurrentFormId
+                                    AND fv.active = 1
+                                    AND tv.active = 1
+                                    AND tv.form_value_id <> @ActiveFormValueId
+                                    AND tv.[value] = @ValueFieldValue
                             )
-                            VALUES (
-                                NEWID(),
-                                @ActiveFormValueId,
-                                @ChangedEnumId,
-                                @UserIdParam,
-                                1,
-                                SYSDATETIME(),
-                                SYSDATETIME()
-                            );
-                        END;
-                    END
-                    ELSE IF @ValueFieldValueType = 0 OR @ValueFieldValueType IS NULL
-                    BEGIN
-                        IF EXISTS (
-                            SELECT 1
-                            FROM form_values
-                            WHERE id = @ActiveFormValueId AND active = 1
-                        )
+                                SET @UniqueConflict = 1;
+                        END
+                        ELSE IF @ValueFieldType = 'BOOL'
                         BEGIN
-                            DECLARE @ExistingEnumId UNIQUEIDENTIFIER;
+                            DECLARE @UniqueBool BIT = CASE
+                                WHEN LOWER(@ValueFieldValue) = 'true' THEN 1
+                                WHEN LOWER(@ValueFieldValue) = 'false' THEN 0
+                                ELSE NULL
+                            END;
+
+                            IF @UniqueBool IS NOT NULL
+                            AND EXISTS (
+                                SELECT 1
+                                FROM boolean_values AS bv
+                                INNER JOIN form_values AS fv
+                                    ON fv.id = bv.form_value_id
+                                INNER JOIN form_fields AS ff
+                                    ON ff.form_id = fv.form_id
+                                    AND ff.field_id = @ValueFieldId
+                                    AND ff.active = 1
+                                WHERE
+                                    fv.form_id = @CurrentFormId
+                                    AND fv.active = 1
+                                    AND bv.active = 1
+                                    AND bv.form_value_id <> @ActiveFormValueId
+                                    AND bv.[value] = @UniqueBool
+                            )
+                                SET @UniqueConflict = 1;
+                        END
+                        ELSE IF @ValueFieldType = 'INTEGER'
+                        BEGIN
+                            DECLARE @UniqueInteger BIGINT = TRY_CONVERT(BIGINT, @ValueFieldValue);
+
+                            IF @UniqueInteger IS NOT NULL
+                            AND EXISTS (
+                                SELECT 1
+                                FROM number_values AS nv
+                                INNER JOIN form_values AS fv
+                                    ON fv.id = nv.form_value_id
+                                INNER JOIN form_fields AS ff
+                                    ON ff.form_id = fv.form_id
+                                    AND ff.field_id = @ValueFieldId
+                                    AND ff.active = 1
+                                WHERE
+                                    fv.form_id = @CurrentFormId
+                                    AND fv.active = 1
+                                    AND nv.active = 1
+                                    AND nv.form_value_id <> @ActiveFormValueId
+                                    AND nv.[value] = @UniqueInteger
+                            )
+                                SET @UniqueConflict = 1;
+                        END
+                        ELSE IF @ValueFieldType = 'FLOAT'
+                        BEGIN
+                            DECLARE @UniqueFloat FLOAT = TRY_CONVERT(FLOAT, @ValueFieldValue);
+
+                            IF @UniqueFloat IS NOT NULL
+                            AND EXISTS (
+                                SELECT 1
+                                FROM number_values AS nv
+                                INNER JOIN form_values AS fv
+                                    ON fv.id = nv.form_value_id
+                                INNER JOIN form_fields AS ff
+                                    ON ff.form_id = fv.form_id
+                                    AND ff.field_id = @ValueFieldId
+                                    AND ff.active = 1
+                                WHERE
+                                    fv.form_id = @CurrentFormId
+                                    AND fv.active = 1
+                                    AND nv.active = 1
+                                    AND nv.form_value_id <> @ActiveFormValueId
+                                    AND nv.[value] = @UniqueFloat
+                            )
+                                SET @UniqueConflict = 1;
+                        END
+                        ELSE IF @ValueFieldType = 'DATE'
+                        BEGIN
+                            IF EXISTS (
+                                SELECT 1
+                                FROM datetime_values AS dv
+                                INNER JOIN form_values AS fv
+                                    ON fv.id = dv.form_value_id
+                                INNER JOIN form_fields AS ff
+                                    ON ff.form_id = fv.form_id
+                                    AND ff.field_id = @ValueFieldId
+                                    AND ff.active = 1
+                                WHERE
+                                    fv.form_id = @CurrentFormId
+                                    AND fv.active = 1
+                                    AND dv.active = 1
+                                    AND dv.form_value_id <> @ActiveFormValueId
+                                    AND CONVERT(NVARCHAR(10), dv.[start], 121) = @ValueFieldValue
+                            )
+                                SET @UniqueConflict = 1;
+                        END;
+                    END;
+
+                    IF @UniqueConflict = 1
+                        THROW 51125, 'The submitted field value violates UNIQUE_FIELDVALUE.', 1;
+
+                    IF @ValueFieldType = 'ENUM'
+                    BEGIN
+                        IF @ValueFieldValueType = 1
+                        BEGIN
+                            DECLARE @ChangedEnumId UNIQUEIDENTIFIER;
+                            DECLARE @SavedEnumId UNIQUEIDENTIFIER;
+
                             SELECT TOP (1)
-                                @ExistingEnumId = ev.enum_id
+                                @ChangedEnumId = eo.id
+                            FROM enum_options AS eo
+                            WHERE
+                                eo.field_id = @ValueFieldId
+                                AND eo.id = TRY_CONVERT(UNIQUEIDENTIFIER, @ValueFieldValue)
+                                AND eo.active = 1;
+
+                            SELECT TOP (1)
+                                @SavedEnumId = ev.enum_id
                             FROM enum_values AS ev
                             INNER JOIN enum_options AS eo
                                 ON eo.id = ev.enum_id
@@ -1535,260 +1468,289 @@ BEGIN TRY
                                 AND eo.field_id = @ValueFieldId
                                 AND ev.active = 1;
 
-                            UPDATE enum_values
-                            SET
-                                active = 0,
-                                created_by = @UserIdParam,
-                                changed_at = SYSDATETIME()
-                            WHERE
-                                form_value_id = @ActiveFormValueId
-                                AND enum_id = @ExistingEnumId
-                                AND active = 1;
-                        END;
-                    END;
-                END
-                ELSE IF @ValueFieldType = 'STR'
-                BEGIN
-                    IF @ValueFieldValueType = 0
-                       OR @ValueFieldValueType IS NULL
-                       OR LTRIM(RTRIM(COALESCE(@ValueFieldValue, ''))) = ''
-                    BEGIN
-                        IF EXISTS (
-                            SELECT 1 FROM form_values WHERE id = @ActiveFormValueId AND active = 1
-                        )
-                        BEGIN
-                            UPDATE text_values
-                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
-                            WHERE
-                                form_value_id = @ActiveFormValueId
-                                AND field_id = @ValueFieldId
-                                AND active = 1;
-                        END;
-                    END
-                    ELSE IF @ValueFieldValueType = 1
-                    BEGIN
-                        DECLARE @ExistingTextValue NVARCHAR(MAX);
-                        SELECT TOP (1)
-                            @ExistingTextValue = tv.[value]
-                        FROM text_values AS tv
-                        WHERE
-                            tv.form_value_id = @ActiveFormValueId
-                            AND tv.field_id = @ValueFieldId
-                            AND tv.active = 1;
-
-                        IF @ExistingTextValue IS NULL
-                        BEGIN
-                            INSERT INTO text_values (
-                                form_value_id, field_id, [value], created_by, active
-                            )
-                            VALUES (
-                                @ActiveFormValueId, @ValueFieldId, @ValueFieldValue, @UserIdParam, 1
-                            );
-                        END
-                        ELSE IF @ExistingTextValue <> @ValueFieldValue
-                        BEGIN
-                            UPDATE text_values
-                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
-                            WHERE
-                                form_value_id = @ActiveFormValueId
-                                AND field_id = @ValueFieldId
-                                AND active = 1;
-
-                            INSERT INTO text_values (
-                                id, form_value_id, field_id, [value], created_by,
-                                active, created_at, changed_at
-                            )
-                            VALUES (
-                                NEWID(), @ActiveFormValueId, @ValueFieldId, @ValueFieldValue,
-                                @UserIdParam, 1, SYSDATETIME(), SYSDATETIME()
-                            );
-                        END;
-                    END
-                    ELSE
-                    BEGIN
-                        THROW 51126, 'String field value has an invalid JSON type.', 1;
-                    END;
-                END
-                ELSE IF @ValueFieldType = 'DATE'
-                BEGIN
-                    IF @ValueFieldValueType = 0 OR @ValueFieldValueType IS NULL
-                    BEGIN
-                        IF EXISTS (
-                            SELECT 1 FROM form_values WHERE id = @ActiveFormValueId AND active = 1
-                        )
-                        BEGIN
-                            UPDATE datetime_values
-                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
-                            WHERE
-                                form_value_id = @ActiveFormValueId
-                                AND field_id = @ValueFieldId
-                                AND active = 1;
-                        END;
-                    END
-                    ELSE IF @ValueFieldValueType = 1
-                    BEGIN
-                        DECLARE @DateValue DATE;
-                        SET @DateValue = TRY_CONVERT(DATE, @ValueFieldValue, 23);
-
-                        IF @DateValue IS NULL
-                            THROW 51127, 'Date field value must use YYYY-MM-DD.', 1;
-
-                        DECLARE @ExistingDateTimeValue DATETIME;
-                        SELECT TOP (1)
-                            @ExistingDateTimeValue = dv.[start]
-                        FROM datetime_values AS dv
-                        WHERE
-                            dv.form_value_id = @ActiveFormValueId
-                            AND dv.field_id = @ValueFieldId
-                            AND dv.active = 1;
-
-                        IF @ExistingDateTimeValue IS NULL
-                        BEGIN
-                            INSERT INTO datetime_values (
-                                form_value_id, field_id, [start], created_by, active
-                            )
-                            VALUES (
-                                @ActiveFormValueId, @ValueFieldId, @DateValue, @UserIdParam, 1
-                            );
-                        END
-                        ELSE IF CONVERT(DATE, @ExistingDateTimeValue) <> @DateValue
-                        BEGIN
-                            UPDATE datetime_values
-                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
-                            WHERE
-                                form_value_id = @ActiveFormValueId
-                                AND field_id = @ValueFieldId
-                                AND active = 1;
-
-                            INSERT INTO datetime_values (
-                                id, form_value_id, field_id, [start], created_by,
-                                active, created_at, changed_at
-                            )
-                            VALUES (
-                                NEWID(), @ActiveFormValueId, @ValueFieldId, @DateValue,
-                                @UserIdParam, 1, SYSDATETIME(), SYSDATETIME()
-                            );
-                        END;
-                    END
-                    ELSE
-                    BEGIN
-                        THROW 51128, 'Date field value has an invalid JSON type.', 1;
-                    END;
-                END
-                ELSE IF @ValueFieldType = 'DATETIME'
-                BEGIN
-                    IF @ValueFieldValueType = 0 OR @ValueFieldValueType IS NULL
-                    BEGIN
-                        IF EXISTS (
-                            SELECT 1 FROM form_values WHERE id = @ActiveFormValueId AND active = 1
-                        )
-                        BEGIN
-                            UPDATE datetime_values
-                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
-                            WHERE
-                                form_value_id = @ActiveFormValueId
-                                AND field_id = @ValueFieldId
-                                AND active = 1;
-                        END;
-                    END
-                    ELSE IF @ValueFieldValueType = 1
-                    BEGIN
-                        IF LEN(@ValueFieldValue) <> 16
-                            THROW 51129, 'Datetime field value must use YYYY-MM-DDTHH:MM.', 1;
-
-                        DECLARE @DatetimeValue DATETIME;
-                        SET @DatetimeValue = TRY_CONVERT(DATETIME, @ValueFieldValue, 126);
-
-                        IF @DatetimeValue IS NULL
-                            THROW 51130, 'Datetime field value has an invalid format.', 1;
-
-                        DECLARE @ExistingDatetimeValue2 DATETIME;
-                        SELECT TOP (1)
-                            @ExistingDatetimeValue2 = dv.[start]
-                        FROM datetime_values AS dv
-                        WHERE
-                            dv.form_value_id = @ActiveFormValueId
-                            AND dv.field_id = @ValueFieldId
-                            AND dv.active = 1;
-
-                        IF @ExistingDatetimeValue2 IS NULL
-                        BEGIN
-                            INSERT INTO datetime_values (
-                                form_value_id, field_id, [start], created_by, active
-                            )
-                            VALUES (
-                                @ActiveFormValueId, @ValueFieldId, @DatetimeValue, @UserIdParam, 1
-                            );
-                        END
-                        ELSE IF @ExistingDatetimeValue2 <> @DatetimeValue
-                        BEGIN
-                            UPDATE datetime_values
-                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
-                            WHERE
-                                form_value_id = @ActiveFormValueId
-                                AND field_id = @ValueFieldId
-                                AND active = 1;
-
-                            INSERT INTO datetime_values (
-                                id, form_value_id, field_id, [start], created_by,
-                                active, created_at, changed_at
-                            )
-                            VALUES (
-                                NEWID(), @ActiveFormValueId, @ValueFieldId, @DatetimeValue,
-                                @UserIdParam, 1, SYSDATETIME(), SYSDATETIME()
-                            );
-                        END;
-                    END
-                    ELSE
-                    BEGIN
-                        THROW 51131, 'Datetime field value has an invalid JSON type.', 1;
-                    END;
-                END
-                ELSE IF @ValueFieldType = 'BOOL'
-                BEGIN
-                    IF @ValueFieldValueType = 0 OR @ValueFieldValueType IS NULL
-                    BEGIN
-                        IF EXISTS (
-                            SELECT 1 FROM form_values WHERE id = @ActiveFormValueId AND active = 1
-                        )
-                        BEGIN
-                            UPDATE boolean_values
-                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
-                            WHERE
-                                form_value_id = @ActiveFormValueId
-                                AND field_id = @ValueFieldId
-                                AND active = 1;
-                        END;
-                    END
-                    ELSE IF @ValueFieldValueType = 3
-                    BEGIN
-                        DECLARE @BoolValue BIT = CASE
-                            WHEN LOWER(@ValueFieldValue) = 'true' THEN 1
-                            WHEN LOWER(@ValueFieldValue) = 'false' THEN 0
-                            ELSE NULL
-                        END;
-
-                        IF @BoolValue IS NOT NULL
-                        BEGIN
-                            DECLARE @ExistingBoolValue BIT;
-                            SELECT TOP (1)
-                                @ExistingBoolValue = bv.[value]
-                            FROM boolean_values AS bv
-                            WHERE
-                                bv.form_value_id = @ActiveFormValueId
-                                AND bv.field_id = @ValueFieldId
-                                AND bv.active = 1;
-
-                            IF @ExistingBoolValue IS NULL
+                            IF @SavedEnumId IS NULL AND @ChangedEnumId IS NOT NULL
                             BEGIN
-                                INSERT INTO boolean_values (
+                                INSERT INTO enum_values (
+                                    form_value_id,
+                                    enum_id,
+                                    created_by,
+                                    active
+                                )
+                                VALUES (
+                                    @ActiveFormValueId,
+                                    @ChangedEnumId,
+                                    @UserIdParam,
+                                    1
+                                );
+                            END
+                            ELSE IF @SavedEnumId <> @ChangedEnumId
+                            BEGIN
+                                UPDATE enum_values
+                                SET
+                                    active = 0,
+                                    created_by = @UserIdParam,
+                                    changed_at = SYSDATETIME()
+                                WHERE
+                                    form_value_id = @ActiveFormValueId
+                                    AND enum_id = @SavedEnumId
+                                    AND active = 1;
+
+                                INSERT INTO enum_values (
+                                    id,
+                                    form_value_id,
+                                    enum_id,
+                                    created_by,
+                                    active,
+                                    created_at,
+                                    changed_at
+                                )
+                                VALUES (
+                                    NEWID(),
+                                    @ActiveFormValueId,
+                                    @ChangedEnumId,
+                                    @UserIdParam,
+                                    1,
+                                    SYSDATETIME(),
+                                    SYSDATETIME()
+                                );
+                            END;
+                        END
+                        ELSE IF @ValueFieldValueType = 0 OR @ValueFieldValueType IS NULL
+                        BEGIN
+                            IF EXISTS (
+                                SELECT 1
+                                FROM form_values
+                                WHERE id = @ActiveFormValueId AND active = 1
+                            )
+                            BEGIN
+                                DECLARE @ExistingEnumId UNIQUEIDENTIFIER;
+                                SELECT TOP (1)
+                                    @ExistingEnumId = ev.enum_id
+                                FROM enum_values AS ev
+                                INNER JOIN enum_options AS eo
+                                    ON eo.id = ev.enum_id
+                                    AND eo.active = 1
+                                WHERE
+                                    ev.form_value_id = @ActiveFormValueId
+                                    AND eo.field_id = @ValueFieldId
+                                    AND ev.active = 1;
+
+                                UPDATE enum_values
+                                SET
+                                    active = 0,
+                                    created_by = @UserIdParam,
+                                    changed_at = SYSDATETIME()
+                                WHERE
+                                    form_value_id = @ActiveFormValueId
+                                    AND enum_id = @ExistingEnumId
+                                    AND active = 1;
+                            END;
+                        END;
+                    END
+                    ELSE IF @ValueFieldType = 'STR'
+                    BEGIN
+                        IF @ValueFieldValueType = 0
+                        OR @ValueFieldValueType IS NULL
+                        OR LTRIM(RTRIM(COALESCE(@ValueFieldValue, ''))) = ''
+                        BEGIN
+                            IF EXISTS (
+                                SELECT 1 FROM form_values WHERE id = @ActiveFormValueId AND active = 1
+                            )
+                            BEGIN
+                                UPDATE text_values
+                                SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
+                                WHERE
+                                    form_value_id = @ActiveFormValueId
+                                    AND field_id = @ValueFieldId
+                                    AND active = 1;
+                            END;
+                        END
+                        ELSE IF @ValueFieldValueType = 1
+                        BEGIN
+                            DECLARE @ExistingTextValue NVARCHAR(MAX);
+                            SELECT TOP (1)
+                                @ExistingTextValue = tv.[value]
+                            FROM text_values AS tv
+                            WHERE
+                                tv.form_value_id = @ActiveFormValueId
+                                AND tv.field_id = @ValueFieldId
+                                AND tv.active = 1;
+
+                            IF @ExistingTextValue IS NULL
+                            BEGIN
+                                INSERT INTO text_values (
                                     form_value_id, field_id, [value], created_by, active
                                 )
                                 VALUES (
-                                    @ActiveFormValueId, @ValueFieldId, @BoolValue, @UserIdParam, 1
+                                    @ActiveFormValueId, @ValueFieldId, @ValueFieldValue, @UserIdParam, 1
                                 );
                             END
-                            ELSE IF @ExistingBoolValue <> @BoolValue
+                            ELSE IF @ExistingTextValue <> @ValueFieldValue
+                            BEGIN
+                                UPDATE text_values
+                                SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
+                                WHERE
+                                    form_value_id = @ActiveFormValueId
+                                    AND field_id = @ValueFieldId
+                                    AND active = 1;
+
+                                INSERT INTO text_values (
+                                    id, form_value_id, field_id, [value], created_by,
+                                    active, created_at, changed_at
+                                )
+                                VALUES (
+                                    NEWID(), @ActiveFormValueId, @ValueFieldId, @ValueFieldValue,
+                                    @UserIdParam, 1, SYSDATETIME(), SYSDATETIME()
+                                );
+                            END;
+                        END
+                        ELSE
+                        BEGIN
+                            THROW 51126, 'String field value has an invalid JSON type.', 1;
+                        END;
+                    END
+                    ELSE IF @ValueFieldType = 'DATE'
+                    BEGIN
+                        IF @ValueFieldValueType = 0 OR @ValueFieldValueType IS NULL
+                        BEGIN
+                            IF EXISTS (
+                                SELECT 1 FROM form_values WHERE id = @ActiveFormValueId AND active = 1
+                            )
+                            BEGIN
+                                UPDATE datetime_values
+                                SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
+                                WHERE
+                                    form_value_id = @ActiveFormValueId
+                                    AND field_id = @ValueFieldId
+                                    AND active = 1;
+                            END;
+                        END
+                        ELSE IF @ValueFieldValueType = 1
+                        BEGIN
+                            DECLARE @DateValue DATE;
+                            SET @DateValue = TRY_CONVERT(DATE, @ValueFieldValue, 23);
+
+                            IF @DateValue IS NULL
+                                THROW 51127, 'Date field value must use YYYY-MM-DD.', 1;
+
+                            DECLARE @ExistingDateTimeValue DATETIME;
+                            SELECT TOP (1)
+                                @ExistingDateTimeValue = dv.[start]
+                            FROM datetime_values AS dv
+                            WHERE
+                                dv.form_value_id = @ActiveFormValueId
+                                AND dv.field_id = @ValueFieldId
+                                AND dv.active = 1;
+
+                            IF @ExistingDateTimeValue IS NULL
+                            BEGIN
+                                INSERT INTO datetime_values (
+                                    form_value_id, field_id, [start], created_by, active
+                                )
+                                VALUES (
+                                    @ActiveFormValueId, @ValueFieldId, @DateValue, @UserIdParam, 1
+                                );
+                            END
+                            ELSE IF CONVERT(DATE, @ExistingDateTimeValue) <> @DateValue
+                            BEGIN
+                                UPDATE datetime_values
+                                SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
+                                WHERE
+                                    form_value_id = @ActiveFormValueId
+                                    AND field_id = @ValueFieldId
+                                    AND active = 1;
+
+                                INSERT INTO datetime_values (
+                                    id, form_value_id, field_id, [start], created_by,
+                                    active, created_at, changed_at
+                                )
+                                VALUES (
+                                    NEWID(), @ActiveFormValueId, @ValueFieldId, @DateValue,
+                                    @UserIdParam, 1, SYSDATETIME(), SYSDATETIME()
+                                );
+                            END;
+                        END
+                        ELSE
+                        BEGIN
+                            THROW 51128, 'Date field value has an invalid JSON type.', 1;
+                        END;
+                    END
+                    ELSE IF @ValueFieldType = 'DATETIME'
+                    BEGIN
+                        IF @ValueFieldValueType = 0 OR @ValueFieldValueType IS NULL
+                        BEGIN
+                            IF EXISTS (
+                                SELECT 1 FROM form_values WHERE id = @ActiveFormValueId AND active = 1
+                            )
+                            BEGIN
+                                UPDATE datetime_values
+                                SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
+                                WHERE
+                                    form_value_id = @ActiveFormValueId
+                                    AND field_id = @ValueFieldId
+                                    AND active = 1;
+                            END;
+                        END
+                        ELSE IF @ValueFieldValueType = 1
+                        BEGIN
+                            IF LEN(@ValueFieldValue) <> 16
+                                THROW 51129, 'Datetime field value must use YYYY-MM-DDTHH:MM.', 1;
+
+                            DECLARE @DatetimeValue DATETIME;
+                            SET @DatetimeValue = TRY_CONVERT(DATETIME, @ValueFieldValue, 126);
+
+                            IF @DatetimeValue IS NULL
+                                THROW 51130, 'Datetime field value has an invalid format.', 1;
+
+                            DECLARE @ExistingDatetimeValue2 DATETIME;
+                            SELECT TOP (1)
+                                @ExistingDatetimeValue2 = dv.[start]
+                            FROM datetime_values AS dv
+                            WHERE
+                                dv.form_value_id = @ActiveFormValueId
+                                AND dv.field_id = @ValueFieldId
+                                AND dv.active = 1;
+
+                            IF @ExistingDatetimeValue2 IS NULL
+                            BEGIN
+                                INSERT INTO datetime_values (
+                                    form_value_id, field_id, [start], created_by, active
+                                )
+                                VALUES (
+                                    @ActiveFormValueId, @ValueFieldId, @DatetimeValue, @UserIdParam, 1
+                                );
+                            END
+                            ELSE IF @ExistingDatetimeValue2 <> @DatetimeValue
+                            BEGIN
+                                UPDATE datetime_values
+                                SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
+                                WHERE
+                                    form_value_id = @ActiveFormValueId
+                                    AND field_id = @ValueFieldId
+                                    AND active = 1;
+
+                                INSERT INTO datetime_values (
+                                    id, form_value_id, field_id, [start], created_by,
+                                    active, created_at, changed_at
+                                )
+                                VALUES (
+                                    NEWID(), @ActiveFormValueId, @ValueFieldId, @DatetimeValue,
+                                    @UserIdParam, 1, SYSDATETIME(), SYSDATETIME()
+                                );
+                            END;
+                        END
+                        ELSE
+                        BEGIN
+                            THROW 51131, 'Datetime field value has an invalid JSON type.', 1;
+                        END;
+                    END
+                    ELSE IF @ValueFieldType = 'BOOL'
+                    BEGIN
+                        IF @ValueFieldValueType = 0 OR @ValueFieldValueType IS NULL
+                        BEGIN
+                            IF EXISTS (
+                                SELECT 1 FROM form_values WHERE id = @ActiveFormValueId AND active = 1
+                            )
                             BEGIN
                                 UPDATE boolean_values
                                 SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
@@ -1796,159 +1758,197 @@ BEGIN TRY
                                     form_value_id = @ActiveFormValueId
                                     AND field_id = @ValueFieldId
                                     AND active = 1;
+                            END;
+                        END
+                        ELSE IF @ValueFieldValueType = 3
+                        BEGIN
+                            DECLARE @BoolValue BIT = CASE
+                                WHEN LOWER(@ValueFieldValue) = 'true' THEN 1
+                                WHEN LOWER(@ValueFieldValue) = 'false' THEN 0
+                                ELSE NULL
+                            END;
 
-                                INSERT INTO boolean_values (
+                            IF @BoolValue IS NOT NULL
+                            BEGIN
+                                DECLARE @ExistingBoolValue BIT;
+                                SELECT TOP (1)
+                                    @ExistingBoolValue = bv.[value]
+                                FROM boolean_values AS bv
+                                WHERE
+                                    bv.form_value_id = @ActiveFormValueId
+                                    AND bv.field_id = @ValueFieldId
+                                    AND bv.active = 1;
+
+                                IF @ExistingBoolValue IS NULL
+                                BEGIN
+                                    INSERT INTO boolean_values (
+                                        form_value_id, field_id, [value], created_by, active
+                                    )
+                                    VALUES (
+                                        @ActiveFormValueId, @ValueFieldId, @BoolValue, @UserIdParam, 1
+                                    );
+                                END
+                                ELSE IF @ExistingBoolValue <> @BoolValue
+                                BEGIN
+                                    UPDATE boolean_values
+                                    SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
+                                    WHERE
+                                        form_value_id = @ActiveFormValueId
+                                        AND field_id = @ValueFieldId
+                                        AND active = 1;
+
+                                    INSERT INTO boolean_values (
+                                        id, form_value_id, field_id, [value], created_by,
+                                        active, created_at, changed_at
+                                    )
+                                    VALUES (
+                                        NEWID(), @ActiveFormValueId, @ValueFieldId, @BoolValue,
+                                        @UserIdParam, 1, SYSDATETIME(), SYSDATETIME()
+                                    );
+                                END;
+                            END;
+                        END;
+                    END
+                    ELSE IF @ValueFieldType = 'INTEGER'
+                    BEGIN
+                        IF @ValueFieldValueType = 0 OR @ValueFieldValueType IS NULL
+                        BEGIN
+                            IF EXISTS (
+                                SELECT 1 FROM form_values WHERE id = @ActiveFormValueId AND active = 1
+                            )
+                            BEGIN
+                                UPDATE number_values
+                                SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
+                                WHERE
+                                    form_value_id = @ActiveFormValueId
+                                    AND field_id = @ValueFieldId
+                                    AND active = 1;
+                            END;
+                        END
+                        ELSE IF @ValueFieldValueType = 2
+                        BEGIN
+                            DECLARE @IntegerValue BIGINT = TRY_CONVERT(BIGINT, @ValueFieldValue);
+                            DECLARE @IntegerDecimal DECIMAL(38, 10) = TRY_CONVERT(DECIMAL(38, 10), @ValueFieldValue);
+
+                            IF @IntegerValue IS NULL
+                            OR @IntegerDecimal IS NULL
+                            OR @IntegerDecimal <> CONVERT(DECIMAL(38, 10), @IntegerValue)
+                                THROW 51132, 'Integer field value is invalid.', 1;
+
+                            DECLARE @ExistingNumberValue FLOAT;
+                            SELECT TOP (1)
+                                @ExistingNumberValue = nv.[value]
+                            FROM number_values AS nv
+                            WHERE
+                                nv.form_value_id = @ActiveFormValueId
+                                AND nv.field_id = @ValueFieldId
+                                AND nv.active = 1;
+
+                            IF @ExistingNumberValue IS NULL
+                            BEGIN
+                                INSERT INTO number_values (
+                                    form_value_id, field_id, [value], created_by, active
+                                )
+                                VALUES (
+                                    @ActiveFormValueId, @ValueFieldId, @IntegerValue, @UserIdParam, 1
+                                );
+                            END
+                            ELSE IF @ExistingNumberValue <> @IntegerValue
+                            BEGIN
+                                UPDATE number_values
+                                SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
+                                WHERE
+                                    form_value_id = @ActiveFormValueId
+                                    AND field_id = @ValueFieldId
+                                    AND active = 1;
+
+                                INSERT INTO number_values (
                                     id, form_value_id, field_id, [value], created_by,
                                     active, created_at, changed_at
                                 )
                                 VALUES (
-                                    NEWID(), @ActiveFormValueId, @ValueFieldId, @BoolValue,
+                                    NEWID(), @ActiveFormValueId, @ValueFieldId, @IntegerValue,
                                     @UserIdParam, 1, SYSDATETIME(), SYSDATETIME()
                                 );
                             END;
-                        END;
-                    END;
-                END
-                ELSE IF @ValueFieldType = 'INTEGER'
-                BEGIN
-                    IF @ValueFieldValueType = 0 OR @ValueFieldValueType IS NULL
-                    BEGIN
-                        IF EXISTS (
-                            SELECT 1 FROM form_values WHERE id = @ActiveFormValueId AND active = 1
-                        )
-                        BEGIN
-                            UPDATE number_values
-                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
-                            WHERE
-                                form_value_id = @ActiveFormValueId
-                                AND field_id = @ValueFieldId
-                                AND active = 1;
-                        END;
-                    END
-                    ELSE IF @ValueFieldValueType = 2
-                    BEGIN
-                        DECLARE @IntegerValue BIGINT = TRY_CONVERT(BIGINT, @ValueFieldValue);
-                        DECLARE @IntegerDecimal DECIMAL(38, 10) = TRY_CONVERT(DECIMAL(38, 10), @ValueFieldValue);
-
-                        IF @IntegerValue IS NULL
-                           OR @IntegerDecimal IS NULL
-                           OR @IntegerDecimal <> CONVERT(DECIMAL(38, 10), @IntegerValue)
-                            THROW 51132, 'Integer field value is invalid.', 1;
-
-                        DECLARE @ExistingNumberValue FLOAT;
-                        SELECT TOP (1)
-                            @ExistingNumberValue = nv.[value]
-                        FROM number_values AS nv
-                        WHERE
-                            nv.form_value_id = @ActiveFormValueId
-                            AND nv.field_id = @ValueFieldId
-                            AND nv.active = 1;
-
-                        IF @ExistingNumberValue IS NULL
-                        BEGIN
-                            INSERT INTO number_values (
-                                form_value_id, field_id, [value], created_by, active
-                            )
-                            VALUES (
-                                @ActiveFormValueId, @ValueFieldId, @IntegerValue, @UserIdParam, 1
-                            );
                         END
-                        ELSE IF @ExistingNumberValue <> @IntegerValue
+                        ELSE
                         BEGIN
-                            UPDATE number_values
-                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
-                            WHERE
-                                form_value_id = @ActiveFormValueId
-                                AND field_id = @ValueFieldId
-                                AND active = 1;
-
-                            INSERT INTO number_values (
-                                id, form_value_id, field_id, [value], created_by,
-                                active, created_at, changed_at
-                            )
-                            VALUES (
-                                NEWID(), @ActiveFormValueId, @ValueFieldId, @IntegerValue,
-                                @UserIdParam, 1, SYSDATETIME(), SYSDATETIME()
-                            );
+                            THROW 51133, 'Integer field value has an invalid JSON type.', 1;
                         END;
                     END
-                    ELSE
+                    ELSE IF @ValueFieldType = 'FLOAT'
                     BEGIN
-                        THROW 51133, 'Integer field value has an invalid JSON type.', 1;
-                    END;
-                END
-                ELSE IF @ValueFieldType = 'FLOAT'
-                BEGIN
-                    IF @ValueFieldValueType = 0 OR @ValueFieldValueType IS NULL
-                    BEGIN
-                        IF EXISTS (
-                            SELECT 1 FROM form_values WHERE id = @ActiveFormValueId AND active = 1
-                        )
+                        IF @ValueFieldValueType = 0 OR @ValueFieldValueType IS NULL
                         BEGIN
-                            UPDATE number_values
-                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
-                            WHERE
-                                form_value_id = @ActiveFormValueId
-                                AND field_id = @ValueFieldId
-                                AND active = 1;
-                        END;
-                    END
-                    ELSE IF @ValueFieldValueType = 2
-                    BEGIN
-                        DECLARE @FloatValue FLOAT = TRY_CONVERT(FLOAT, @ValueFieldValue);
-
-                        IF @FloatValue IS NULL
-                            THROW 51134, 'Float field value is invalid.', 1;
-
-                        DECLARE @ExistingFloatValue FLOAT;
-                        SELECT TOP (1)
-                            @ExistingFloatValue = nv.[value]
-                        FROM number_values AS nv
-                        WHERE
-                            nv.form_value_id = @ActiveFormValueId
-                            AND nv.field_id = @ValueFieldId
-                            AND nv.active = 1;
-
-                        IF @ExistingFloatValue IS NULL
-                        BEGIN
-                            INSERT INTO number_values (
-                                form_value_id, field_id, [value], created_by, active
+                            IF EXISTS (
+                                SELECT 1 FROM form_values WHERE id = @ActiveFormValueId AND active = 1
                             )
-                            VALUES (
-                                @ActiveFormValueId, @ValueFieldId, @FloatValue, @UserIdParam, 1
-                            );
+                            BEGIN
+                                UPDATE number_values
+                                SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
+                                WHERE
+                                    form_value_id = @ActiveFormValueId
+                                    AND field_id = @ValueFieldId
+                                    AND active = 1;
+                            END;
                         END
-                        ELSE IF @ExistingFloatValue <> @FloatValue
+                        ELSE IF @ValueFieldValueType = 2
                         BEGIN
-                            UPDATE number_values
-                            SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
-                            WHERE
-                                form_value_id = @ActiveFormValueId
-                                AND field_id = @ValueFieldId
-                                AND active = 1;
+                            DECLARE @FloatValue FLOAT = TRY_CONVERT(FLOAT, @ValueFieldValue);
 
-                            INSERT INTO number_values (
-                                id, form_value_id, field_id, [value], created_by,
-                                active, created_at, changed_at
-                            )
-                            VALUES (
-                                NEWID(), @ActiveFormValueId, @ValueFieldId, @FloatValue,
-                                @UserIdParam, 1, SYSDATETIME(), SYSDATETIME()
-                            );
+                            IF @FloatValue IS NULL
+                                THROW 51134, 'Float field value is invalid.', 1;
+
+                            DECLARE @ExistingFloatValue FLOAT;
+                            SELECT TOP (1)
+                                @ExistingFloatValue = nv.[value]
+                            FROM number_values AS nv
+                            WHERE
+                                nv.form_value_id = @ActiveFormValueId
+                                AND nv.field_id = @ValueFieldId
+                                AND nv.active = 1;
+
+                            IF @ExistingFloatValue IS NULL
+                            BEGIN
+                                INSERT INTO number_values (
+                                    form_value_id, field_id, [value], created_by, active
+                                )
+                                VALUES (
+                                    @ActiveFormValueId, @ValueFieldId, @FloatValue, @UserIdParam, 1
+                                );
+                            END
+                            ELSE IF @ExistingFloatValue <> @FloatValue
+                            BEGIN
+                                UPDATE number_values
+                                SET active = 0, created_by = @UserIdParam, changed_at = SYSDATETIME()
+                                WHERE
+                                    form_value_id = @ActiveFormValueId
+                                    AND field_id = @ValueFieldId
+                                    AND active = 1;
+
+                                INSERT INTO number_values (
+                                    id, form_value_id, field_id, [value], created_by,
+                                    active, created_at, changed_at
+                                )
+                                VALUES (
+                                    NEWID(), @ActiveFormValueId, @ValueFieldId, @FloatValue,
+                                    @UserIdParam, 1, SYSDATETIME(), SYSDATETIME()
+                                );
+                            END;
+                        END
+                        ELSE
+                        BEGIN
+                            THROW 51135, 'Float field value has an invalid JSON type.', 1;
                         END;
-                    END
-                    ELSE
-                    BEGIN
-                        THROW 51135, 'Float field value has an invalid JSON type.', 1;
                     END;
                 END;
+
+                FETCH NEXT FROM value_cursor INTO @ValueFieldJson;
             END;
 
-            FETCH NEXT FROM value_cursor INTO @ValueFieldJson;
-        END;
-
-        CLOSE value_cursor;
-        DEALLOCATE value_cursor;
+            CLOSE value_cursor;
+            DEALLOCATE value_cursor;
         END;
     END;
 END TRY

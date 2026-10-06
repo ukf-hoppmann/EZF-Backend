@@ -36,7 +36,7 @@ pub(crate) mod AuthHelper {
         Urls::OIUrlType,
         post_oi_endpoint,
     };
-    use Common::Net::FORM_HEADER;
+    use crate::ApiHelper::Http::FORM_HEADER;
     use dyn_fmt::AsStrFormatExt;
     use reqwest::Url;
     use serde::Deserialize;

@@ -192,12 +192,7 @@ pub fn prepareRocketRoutes(
 
     let multiline_parameter_count = mark_query_parameters_as_multiline(&mut openapi_spec, "query")?;
 
-    Common::Logging::Logger::Log::Dump(
-        "Marked {} OpenAPI query parameters as multiline",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Info,
-        &[&multiline_parameter_count.to_string()]
-    );
+    log::info!(target: crate::LOGGER_TARGET, "Marked {} OpenAPI query parameters as multiline", multiline_parameter_count);
 
     openapi_spec.info.title = "Backend API".to_owned();
     openapi_spec.info.description = Some(
@@ -255,12 +250,7 @@ pub fn startApi(
     Factory::check_readiness().map_err(ApiStartupError::PluginReadiness)?;
     let plugin_runtime_config = PluginRuntimeConfig::from_environment();
 
-    Common::Logging::Logger::Log::Dump(
-        "{}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Info,
-        &[
-            &format!(
+    log::info!(target: crate::LOGGER_TARGET, "{}", format!(
                 "Plugin startup completed: loaded={}, skipped={}, optional failures={}, readiness=ready, call_timeout={:?}, unload_timeout={:?}, max_concurrent_calls={}",
                 plugin_report.loaded_count(),
                 plugin_report.skipped_already_loaded.len(),
@@ -268,9 +258,7 @@ pub fn startApi(
                 plugin_runtime_config.call_timeout,
                 plugin_runtime_config.unload_timeout,
                 plugin_runtime_config.max_concurrent_calls
-            ),
-        ]
-    );
+            ), );
 
     let base_url_extension = main_config.baseUrlExtension.clone().unwrap_or_else(|| "/".to_owned());
 
@@ -303,19 +291,9 @@ pub fn startApi(
     });
 
     if swagger {
-        Common::Logging::Logger::Log::Dump(
-            "BACKEND IS RUNNING WITH SWAGGER UI !!!",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Warn,
-            &[]
-        );
+        log::warn!(target: crate::LOGGER_TARGET, "BACKEND IS RUNNING WITH SWAGGER UI !!!");
     } else {
-        Common::Logging::Logger::Log::Dump(
-            "BACKEND IS RUNNING WITHOUT SWAGGER UI !!!",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Warn,
-            &[]
-        );
+        log::warn!(target: crate::LOGGER_TARGET, "BACKEND IS RUNNING WITHOUT SWAGGER UI !!!");
     }
 
     return Ok(apiThread);
@@ -380,12 +358,7 @@ pub fn preapreRocketRestApi(
 
         let removed_route_count = route_count_before - swagger_routes.len();
         if removed_route_count != 2 {
-            Common::Logging::Logger::Log::Dump(
-                "Expected exactly one Swagger /index.css and /swagger-initializer.js route, removed {}",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Warn,
-                &[&removed_route_count.to_string()]
-            );
+            log::warn!(target: crate::LOGGER_TARGET, "Expected exactly one Swagger /index.css and /swagger-initializer.js route, removed {}", removed_route_count);
         }
 
         swagger_routes.extend(

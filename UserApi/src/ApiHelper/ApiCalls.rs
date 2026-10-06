@@ -127,7 +127,7 @@ use anyhow::Result;
 use base64::{ engine::general_purpose, Engine };
 use serde_json::Value;
 use FilterContracts::FilterRoot;
-use Common::Net::get_url_query_value_by_key;
+use crate::RestApi::query::get_url_query_value_by_key;
 use std::path::PathBuf;
 use crate::ApiHelper::ApiError::ApiError;
 use UseCases::PatientManager::Domain::{PatientCore::PatientCore, UserCore::UserCore};

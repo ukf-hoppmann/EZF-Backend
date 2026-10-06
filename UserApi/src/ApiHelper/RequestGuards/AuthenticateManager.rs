@@ -65,11 +65,8 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::{ collections::HashMap, env, path::PathBuf };
 use uuid::Uuid;
-use Common::{
-    Interfaces::IAuthorize::IAuthorize,
-    Net::AUTHORIZATION_BEARER_HEADER,
-    User::SID_TOKEN,
-};
+use crate::ApiHelper::Http::AUTHORIZATION_BEARER_HEADER;
+use crate::ApiHelper::RequestGuards::SID_TOKEN;
 use UseCases::PatientManager::Domain::UserCore::UserCore;
 use ApplicationConfig::MainConfigFactory;
 use rand::TryRngCore;
@@ -184,15 +181,6 @@ fn claim_as_string_with_default(
     claim_as_string(jwt, key)
 }
 
-fn sid_from_claim(jwt: &TokenData<HashMap<String, Value>>, sidkey: &str) -> Option<String> {
-    let sid = claim_as_string(jwt, sidkey);
-    if sid.is_empty() {
-        None
-    } else {
-        Some(sid)
-    }
-}
-
 fn create_session_id() -> Result<String, rand::rand_core::OsError> {
     let mut bytes = [0u8; 32];
     let mut rnd = rand::rngs::OsRng;
@@ -250,11 +238,7 @@ impl AuthenticateManager {
     }
 }
 
-impl IAuthorize for AuthenticateManager {
-    fn GetSid(&self, jwt: &TokenData<HashMap<String, serde_json::Value>>, sidkey: &str) -> String {
-        sid_from_claim(jwt, sidkey).unwrap_or_default()
-    }
-
+impl AuthenticateManager {
     fn CreateUserObject(
         &self,
         jwt: &TokenData<HashMap<String, serde_json::Value>>,
@@ -282,12 +266,7 @@ impl IAuthorize for AuthenticateManager {
         match serde_json::to_string(&user) {
             Ok(serialized) => serialized,
             Err(error) => {
-                Common::Logging::Logger::Log::Dump(
-                    "Unable to serialize authenticated user: {}",
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Error,
-                    &[&error.to_string()]
-                );
+                log::error!(target: crate::LOGGER_TARGET, "Unable to serialize authenticated user: {}", error.to_string());
                 String::new()
             }
         }
@@ -354,12 +333,7 @@ impl AuthenticateManager {
         match self.keycloak_verifier.verify(kc_token, &audience) {
             Ok(token_data) => Some(token_data),
             Err(error) => {
-                Common::Logging::Logger::Log::Dump(
-                    "Keycloak access token validation failed: {}",
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Error,
-                    &[&format!("{:?}", error)]
-                );
+                log::error!(target: crate::LOGGER_TARGET, "Keycloak access token validation failed: {}", format!("{:?}", error));
                 None
             }
         }
@@ -396,12 +370,7 @@ impl AuthenticateManager {
                 true
             }
             Err(error) => {
-                Common::Logging::Logger::Log::Dump(
-                    "Unable to initialize Keycloak token verification: {}",
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Error,
-                    &[&error]
-                );
+                log::error!(target: crate::LOGGER_TARGET, "Unable to initialize Keycloak token verification: {}", error);
                 false
             }
         }
@@ -415,12 +384,7 @@ impl AuthenticateManager {
                 true
             }
             Err(error) => {
-                Common::Logging::Logger::Log::Dump(
-                    "Unable to initialize LDAP-boundary token verification: {}",
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Error,
-                    &[&error]
-                );
+                log::error!(target: crate::LOGGER_TARGET, "Unable to initialize LDAP-boundary token verification: {}", error);
                 false
             }
         }
@@ -440,12 +404,7 @@ impl AuthenticateManager {
             IdentitySource::LdapBoundary => self.load_ldap_verifier(path).await,
             IdentitySource::Auto => {
                 if !self.load_ldap_verifier(path).await {
-                    Common::Logging::Logger::Log::Dump(
-                        "LDAP verifier unavailable; auto mode will use direct Keycloak identity.",
-                        Common::Logging::LogConstants::LOGGERDEF,
-                        log::LevelFilter::Warn,
-                        &[]
-                    );
+                    log::warn!(target: crate::LOGGER_TARGET, "LDAP verifier unavailable; auto mode will use direct Keycloak identity.");
                 }
                 true
             }
@@ -478,12 +437,7 @@ impl AuthenticateManager {
 
         if !self.HasValidUserGroup(&keycloak_token_data, &main_config.oiusergroupkeys) {
             let err_msg = "No valid user group found".to_string();
-            Common::Logging::Logger::Log::Dump(
-                "Authentication error: {}",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Error,
-                &[&err_msg]
-            );
+            log::error!(target: crate::LOGGER_TARGET, "Authentication error: {}", err_msg);
             return Err(NetworkResponse::Unauthorized(err_msg));
         }
 
@@ -491,12 +445,7 @@ impl AuthenticateManager {
             Ok(session_token) => session_token,
             Err(error) => {
                 let err_msg = error.to_string();
-                Common::Logging::Logger::Log::Dump(
-                    "Unable to create a random session id: {}",
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Error,
-                    &[&err_msg]
-                );
+                log::error!(target: crate::LOGGER_TARGET, "Unable to create a random session id: {}", err_msg);
                 return Err(NetworkResponse::Unauthorized(err_msg));
             }
         };
@@ -522,29 +471,21 @@ impl AuthenticateManager {
             Ok(user) => user,
             Err(error) => {
                 let err_msg = format!("Failed to parse user data: {error}");
-                Common::Logging::Logger::Log::Dump(
-                    "Authentication error: {}",
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Error,
-                    &[&err_msg]
-                );
+                log::error!(target: crate::LOGGER_TARGET, "Authentication error: {}", err_msg);
                 return Err(NetworkResponse::Unauthorized(err_msg));
             }
         };
 
-        if let Err(err) = patient_manager.persist_user(
-            &userident,
-            false,
-            main_config.systemuser.as_str(),
-            user
-        ) {
+        if
+            let Err(err) = patient_manager.persist_user(
+                &userident,
+                false,
+                main_config.systemuser.as_str(),
+                user
+            )
+        {
             let err_msg = err.to_string();
-            Common::Logging::Logger::Log::Dump(
-                "Authentication error: {}",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Error,
-                &[&err_msg]
-            );
+            log::error!(target: crate::LOGGER_TARGET, "Authentication error: {}", err_msg);
             return Err(NetworkResponse::Unauthorized(err_msg));
         }
 
@@ -565,12 +506,7 @@ impl AuthenticateManager {
             );
         }
 
-        Common::Logging::Logger::Log::Dump(
-            "Logged-in user: {}",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Info,
-            &[&format!("\x1b[31m{}\x1b[0m", userident)]
-        );
+        log::info!(target: crate::LOGGER_TARGET, "Logged-in user: {}", format!("\x1b[31m{}\x1b[0m", userident));
 
         let expire = Utc::now() + Duration::seconds(main_config.cookieExpireSeconds);
         let d_offset = OffsetDateTime::from_unix_timestamp(expire.timestamp()).ok();
@@ -638,12 +574,7 @@ impl AuthenticateManager {
                 ),
             Err(err) => {
                 let err_msg = format!("JWT decode error from LDAP boundary token: {:?}", err);
-                Common::Logging::Logger::Log::Dump(
-                    &err_msg,
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Error,
-                    &[]
-                );
+                log::error!(target: crate::LOGGER_TARGET, "{}", err_msg);
                 Err(NetworkResponse::Unauthorized(err_msg))
             }
         }
@@ -695,12 +626,7 @@ impl AuthenticateManager {
             Err(error) => {
                 let err_msg = format!("Keycloak identity token validation has failed: {:?}", error);
 
-                Common::Logging::Logger::Log::Dump(
-                    &err_msg,
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Error,
-                    &[]
-                );
+                log::error!(target: crate::LOGGER_TARGET, "{}", err_msg);
                 Err(NetworkResponse::Unauthorized(err_msg))
             }
         }
@@ -765,12 +691,7 @@ impl AuthenticateManager {
                             "LDAP boundary authentication has failed: {:?}. Falling back to direct Keycloak identity mode.",
                             e
                         );
-                        Common::Logging::Logger::Log::Dump(
-                            &err_msg,
-                            Common::Logging::LogConstants::LOGGERDEF,
-                            log::LevelFilter::Warn,
-                            &[]
-                        );
+                        log::warn!(target: crate::LOGGER_TARGET, "{}", err_msg);
                         self.authenticate_with_keycloak_identity(
                             patient_manager,
                             kc_token,
@@ -903,11 +824,8 @@ pub(crate) mod AuthenticateTokenFactory {
     use jsonwebtoken::{ errors::ErrorKind, TokenData };
     use rocket::{ http::{ Cookie, CookieJar }, tokio::sync::Mutex as AsyncMutex };
     use std::{ collections::HashMap, path::PathBuf, sync::{ Arc, Mutex, MutexGuard, OnceLock } };
-    use Common::{
-        Interfaces::IAuthorize::IAuthorize,
-        Net::AUTHORIZATION_BEARER_HEADER,
-        User::SID_TOKEN,
-    };
+    use crate::ApiHelper::Http::AUTHORIZATION_BEARER_HEADER;
+    use crate::ApiHelper::RequestGuards::SID_TOKEN;
     use ApplicationConfig::MainConfigFactory;
 
     pub(crate) struct SingletonReader {

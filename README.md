@@ -117,7 +117,6 @@ flowchart LR
 | `ProcessTracker` | process/form/view/dataset domain application services exposed through endpoint contracts |
 | `VariantFilter` | session-scoped SNV loading, cache retrieval and filtering |
 | `ApplicationConfig` | application/runtime configuration contracts and startup configuration state |
-| `Common` | shared logging, network and utility infrastructure without domain/configuration models |
 
 ## Plugin architecture
 
@@ -1581,7 +1580,7 @@ Live database integration requires a disposable, non-production SQL Server envir
 
 ### Logging
 
-The service uses the shared `Common` logging infrastructure. Database and plugin-related operations are instrumented in the source; production deployments should keep the log level and log destination aligned with the environment's operational and privacy requirements.
+Logging is configured by `Infrastructure` during application startup and consumed directly through the process-wide `log` facade. Database and plugin-related operations remain instrumented in the source; production deployments should keep the log level and log destination aligned with operational and privacy requirements.
 
 ## Project structure
 
@@ -1592,7 +1591,6 @@ EZF-Backend/
 ├── UseCases/                   # application services and ports
 ├── Infrastructure/             # composition root and concrete adapters
 ├── ApplicationConfig/          # application/runtime configuration contracts
-├── Common/                     # logging, network and utility infrastructure
 ├── DatabaseContracts/          # neutral DB request/response contract
 ├── PluginAbi/                  # C-compatible ABI V2
 ├── PluginContracts/            # plugin SDK, catalog, endpoint contract

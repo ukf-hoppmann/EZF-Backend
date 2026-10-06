@@ -30,7 +30,6 @@ use crate::ApiHelper::{
     EntityWrapper::WrapupPatient::WrapupPatient,
     RequestGuards::NetworkResponse::NetworkResponse,
 };
-use Common::Logging::Logger::Log;
 use crate::ApiHelper::ApiError::ApiError;
 use FilterContracts::FilterRoot;
 use UseCases::PatientManager::Domain::PatientCore::PatientCore;
@@ -77,10 +76,6 @@ pub struct RedirectQuery {
 
 const OIDC_STATE_COOKIE: &str = "OIDC_STATE";
 
-fn log_query(message: &str, query: &str) {
-    Log::Dump(message, Common::Logging::LogConstants::LOGGERDEF, log::LevelFilter::Debug, &[query]);
-}
-
 fn read_backend_version() -> Result<String, NetworkResponse> {
     let main_config = MainConfigFactory::get_config();
     let backend_service = format!("{}{}BackendSrv", home_dir(), main_config.servicelocation);
@@ -102,7 +97,7 @@ fn parse_patient_filter(query_value: Option<&String>) -> Result<FilterRoot, ApiE
         return Ok(FilterRoot::default());
     };
 
-    let Some(encoded) = Common::Net::get_url_query_value_by_key(query_value, "filter") else {
+    let Some(encoded) = query::get_url_query_value_by_key(query_value, "filter") else {
         return Ok(FilterRoot::default());
     };
 
@@ -132,7 +127,7 @@ fn get_table_row_count(
 ) -> Result<Json<Option<u32>>, NetworkResponse> {
     if let Some(query_text) = query_value.as_ref() {
         query::table_validation(query_text)?;
-        log_query("Table row count parameter setting: {}", query_text);
+        log::debug!(target: crate::LOGGER_TARGET, "Table row count parameter setting: {}", query_text);
     }
 
     let filter = parse_patient_filter(query_value.as_ref()).map_err(|error|
@@ -149,7 +144,7 @@ fn get_patient_list(
 ) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
     if let Some(query_text) = query_value.as_ref() {
         query::table_validation(query_text)?;
-        log_query("Patient list parameter setting: {}", query_text);
+        log::debug!(target: crate::LOGGER_TARGET, "Patient list parameter setting: {}", query_text);
     }
 
     let filter = parse_patient_filter(query_value.as_ref()).map_err(|error|
@@ -174,19 +169,19 @@ fn persist_patient(
 }
 
 fn resolve_log_level(log_level: &str) -> Option<log::LevelFilter> {
-    match Log::GetLevel(&log_level.to_lowercase()) {
-        Some(log::LevelFilter::Off) | None => None,
-        Some(level) => Some(level),
+    match log_level.trim().to_ascii_lowercase().as_str() {
+        "debug" => Some(log::LevelFilter::Debug),
+        "info" => Some(log::LevelFilter::Info),
+        "warn" => Some(log::LevelFilter::Warn),
+        "error" => Some(log::LevelFilter::Error),
+        "trace" => Some(log::LevelFilter::Trace),
+        "off" => None,
+        _ => None,
     }
 }
 
 fn log_invalid_level(log_level: &str) {
-    Log::Dump(
-        "{}",
-        Common::Logging::LogConstants::USERINTERFACELOGGERDEF,
-        log::LevelFilter::Error,
-        &[&format!("Wrong log level: {}", log_level)]
-    );
+    log::error!(target: crate::USERINTERFACE_LOGGER_TARGET, "Wrong log level: {}", log_level);
 }
 
 fn log_ux_part(level: log::LevelFilter, label: &str, value: &str, user_prefix: Option<&str>) {
@@ -201,7 +196,14 @@ fn log_ux_part(level: log::LevelFilter, label: &str, value: &str, user_prefix: O
         None => format!("{}: \x1b[33m{}\x1b[0m", label, value),
     };
 
-    Log::Dump("{}", Common::Logging::LogConstants::USERINTERFACELOGGERDEF, level, &[&message]);
+    match level {
+        log::LevelFilter::Error => log::error!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
+        log::LevelFilter::Warn => log::warn!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
+        log::LevelFilter::Info => log::info!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
+        log::LevelFilter::Debug => log::debug!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
+        log::LevelFilter::Trace => log::trace!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
+        log::LevelFilter::Off => {}
+    }
 }
 
 fn persist_log_from_ui(
@@ -298,12 +300,7 @@ pub fn readyz() -> (Status, Json<ReadinessResponse>) {
         match PluginHost::Factory::check_database_readiness() {
             Ok(()) => "ok".to_owned(),
             Err(error) => {
-                Log::Dump(
-                    "Readiness database probe failed: {}",
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Warn,
-                    &[&error]
-                );
+                log::warn!(target: crate::LOGGER_TARGET, "Readiness database probe failed: {}", error);
                 "unavailable".to_owned()
             }
         }
@@ -377,19 +374,13 @@ pub fn getLogout(
             cookies
         )
     {
-        Common::Logging::Logger::Log::Dump(
-            "Authorized user {} logged out successfully.",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Info,
-            &[
-                &format!(
-                    "\x1b[31m{} ({} {})\x1b[0m",
-                    authorized.user.username,
-                    authorized.user.given_name,
-                    authorized.user.family_name
-                ),
-            ]
+        let user_label = format!(
+            "\x1b[31m{} ({} {})\x1b[0m",
+            authorized.user.username,
+            authorized.user.given_name,
+            authorized.user.family_name
         );
+        log::info!(target: crate::LOGGER_TARGET, "Authorized user {} logged out successfully.", user_label);
     }
 
     Ok(())

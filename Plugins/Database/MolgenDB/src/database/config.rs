@@ -94,7 +94,7 @@ impl ConfigBuilder {
 /// Resolves a single `{TOKEN}` placeholder from the plugin-local INI file.
 ///
 /// The database plugin owns this configuration convention; it must not depend on
-/// host-wide `Common` helper code for credential/server substitution.
+/// host-wide helper code for credential/server substitution.
 pub(crate) fn resolve_placeholder(
     ini_path: &std::path::Path,
     token: &str,

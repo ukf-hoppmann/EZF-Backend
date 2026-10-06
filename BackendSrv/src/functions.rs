@@ -10,7 +10,7 @@
 /// Creates (or ensures) the configured system user exists in the target system.
 ///
 /// The user name is derived from `main_config.systemuser` using `<first>_<last>` semantics,
-/// with a fallback to `Common::User::SYSSUSER` and finally `("test", "generator")` if parsing fails.
+/// with a fallback to the local default system user and finally `("test", "generator")` if parsing fails.
 ///
 /// Returns the resolved username on success, or a human-readable error string on failure.
 
@@ -67,10 +67,6 @@
 
 /// Returns the current UTC timestamp formatted as `YYYY-MM-DDTHH:MM:SS UTC`.
 use crate::args::Args;
-use Common::{
-    Helper::Functions::readfiletostring,
-    Logging::{ LogConstants::LOGGERDEF, Logger::Log },
-};
 use UseCases::PatientManager::Domain::UserCore::UserCore;
 use UseCases::DataTransfer::Application::service::DatasetTransferService;
 use ApplicationConfig::MainConfigFactory;
@@ -95,7 +91,8 @@ impl CliError {
 
 pub(crate) fn create_system_user() -> Result<String, String> {
     let main_config = MainConfigFactory::get_config();
-    let fallback_user = Common::User::SYSSUSER.split_once('_').unwrap_or(("test", "generator"));
+    const DEFAULT_SYSTEM_USER: &str = "test_generator";
+    let fallback_user = DEFAULT_SYSTEM_USER.split_once('_').unwrap_or(("test", "generator"));
     let (given_name, family_name) = main_config.systemuser.split_once('_').unwrap_or(fallback_user);
 
     let username = format!("{}_{}", given_name, family_name);
@@ -132,12 +129,7 @@ pub(crate) fn export_files(args: &Args, username: &str) -> Option<CliError> {
     )
         .map(|_| ())
         .map_err(|error| {
-            Common::Logging::Logger::Log::Dump(
-                "Failed to load plugins from '{}': {}",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Error,
-                &[&plugin_path, &error.to_string()]
-            );
+            log::error!(target: crate::LOGGER_TARGET, "Failed to load plugins from '{}': {}", plugin_path, error);
         })
         .unwrap_or(());
 
@@ -158,7 +150,7 @@ pub(crate) fn import_files(args: &Args, username: &str) -> Result<(), CliError> 
     let files = import_file_list(args)?;
 
     if files.is_empty() {
-        Log::Dump("No import files found.", LOGGERDEF, log::LevelFilter::Warn, &[]);
+        log::warn!(target: crate::LOGGER_TARGET, "No import files found.");
         return Ok(());
     }
 
@@ -176,21 +168,11 @@ pub(crate) fn import_files(args: &Args, username: &str) -> Result<(), CliError> 
 pub(crate) fn test_database_connection() -> bool {
     match Infrastructure::Datasource::DatabaseExecutor::test_connection() {
         Ok(()) => {
-            Log::Dump(
-                "Database capability connectivity test succeeded",
-                LOGGERDEF,
-                log::LevelFilter::Info,
-                &[]
-            );
+            log::info!(target: crate::LOGGER_TARGET, "Database capability connectivity test succeeded");
             true
         }
         Err(error) => {
-            Log::Dump(
-                "Database capability connectivity test failed: {}",
-                LOGGERDEF,
-                log::LevelFilter::Error,
-                &[&error]
-            );
+            log::error!(target: crate::LOGGER_TARGET, "Database capability connectivity test failed: {}", error);
             false
         }
     }
@@ -282,7 +264,7 @@ fn import_one_file(
     username: &str,
     template: bool
 ) -> Result<(), CliError> {
-    let json = readfiletostring(filename).map_err(|error| {
+    let json = std::fs::read_to_string(filename).map_err(|error| {
         make_error(
             &format!("Failed to read file '{}' for import on {}.", filename, timestamp_utc()),
             Some(&error.to_string())
@@ -305,12 +287,7 @@ fn import_one_file(
     )
         .map(|_| ())
         .map_err(|error| {
-            Common::Logging::Logger::Log::Dump(
-                "Failed to load plugins from '{}': {}",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Error,
-                &[&plugin_path, &error.to_string()]
-            );
+            log::error!(target: crate::LOGGER_TARGET, "Failed to load plugins from '{}': {}", plugin_path, error);
         })
         .unwrap_or(());
 
@@ -329,7 +306,7 @@ fn log_import_result(index: usize, filename: &str, template: bool, error: Option
     match error {
         None => {
             let message = format!("{}Imported {} '{}' successfully.", prefix, kind, filename);
-            Log::Dump("{}", LOGGERDEF, log::LevelFilter::Info, &[&message]);
+            log::info!(target: crate::LOGGER_TARGET, "{}", message);
         }
         Some(error) => {
             let details = error.details.as_deref().unwrap_or_default();
@@ -340,7 +317,7 @@ fn log_import_result(index: usize, filename: &str, template: bool, error: Option
                 filename,
                 details
             );
-            Log::Dump("{}", LOGGERDEF, log::LevelFilter::Error, &[&message]);
+            log::error!(target: crate::LOGGER_TARGET, "{}", message);
         }
     }
 }
