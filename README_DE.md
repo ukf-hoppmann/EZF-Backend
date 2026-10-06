@@ -106,7 +106,7 @@ flowchart LR
 | --- | --- |
 | `BackendSrv` | Startup, Konfigurations-Bootstrap, CLI-Dispatch, Plugin-Preload, Import/Export und Verbindungstest |
 | `UserApi` | Rocket-Routen, Auth-/Authorization-Guards, Sessions, CORS, statische API, Dynamic-API-Bridge, OpenAPI/Swagger |
-| `UseCases` | Applikationsservices und Ports; aktuell insbesondere `PatientManagerService` |
+| `UseCases` | Applikationsservices und Ports; `PatientManagerService` und `DatasetTransferService` |
 | `Infrastructure` | Composition Root und konkrete Adapter für Application-/DB-Ports |
 | `PluginContracts` | Rust-seitiges Plugin-SDK, Manifest, Endpoint-Modell, Catalog, Database-Capability und Session-Kontext |
 | `PluginAbi` | stabile C-kompatible ABI V2, Buffer-Ownership, Cancellation und Host-Services |
@@ -1171,6 +1171,10 @@ Patientenoperationen laufen jetzt über applikationsseitige Services statt über
 Der `BackendSrv`-Composition-Root injiziert den `PatientManagerService` aus `Infrastructure::PatientManager::build_service()` samt konkreten Adaptern. `UserApi` kennt nur den Service und nicht den konkreten Datenbankadapter.
 
 Das ist die beabsichtigte Trennung: **Applikationsverhalten in `UseCases`, datenbankspezifisches SQL/Mapping in `Infrastructure`, technische DB-Ausführung in `MolgenDB`.**
+
+### DatasetTransfer
+
+Dataset-Import/-Export ist jetzt über `UseCases::DataTransfer::Application::DatasetTransferService` gekapselt. `BackendSrv` verwendet den Application Service direkt; Aufbau und Ausführung der Plugin-Endpoint-Requests liegen im Adapter `Infrastructure::DataTransfer`. `UserApi` ist nicht mehr Teil des CLI-Pfades.
 
 ### ProcessTracker-Migrationsstand
 

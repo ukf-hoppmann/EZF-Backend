@@ -5,7 +5,7 @@
 //! It is consumed by the composition root, API, and infrastructure layers without creating
 //! dependencies from shared infrastructure helpers back into domain-specific layers.
 
-use serde::{Deserialize, Serialize};
+use serde::{ Deserialize, Serialize };
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -61,7 +61,7 @@ pub struct MappingKey {
 /// Finds the configuration key associated with a value, ignoring ASCII case.
 pub fn find_key_from_mapping<'a>(
     value: &str,
-    searchmap: &'a HashMap<MappingKey, String>,
+    searchmap: &'a HashMap<MappingKey, String>
 ) -> Option<&'a str> {
     searchmap
         .iter()
@@ -69,19 +69,14 @@ pub fn find_key_from_mapping<'a>(
 }
 
 /// Finds a configuration value by key.
-pub fn find_value<'a>(
-    key: &str,
-    searchmap: &'a HashMap<MappingKey, String>,
-) -> Option<&'a str> {
-    searchmap
-        .iter()
-        .find_map(|(candidate, value)| (candidate.key == key).then_some(value.as_str()))
+pub fn find_value<'a>(key: &str, searchmap: &'a HashMap<MappingKey, String>) -> Option<&'a str> {
+    searchmap.iter().find_map(|(candidate, value)| (candidate.key == key).then_some(value.as_str()))
 }
 
 /// Finds all mapping keys associated with a value, ignoring ASCII case.
 pub fn find_keys_for_value<'a>(
     map: &'a HashMap<MappingKey, String>,
-    value: &str,
+    value: &str
 ) -> Vec<&'a MappingKey> {
     map.iter()
         .filter_map(|(key, val)| val.eq_ignore_ascii_case(value).then_some(key))
@@ -90,19 +85,13 @@ pub fn find_keys_for_value<'a>(
 
 /// Owned-value wrapper retained for callers that need allocation.
 #[allow(non_snake_case)]
-pub fn findKeyfromMapping(
-    value: &str,
-    searchmap: &HashMap<MappingKey, String>,
-) -> Option<String> {
+pub fn findKeyfromMapping(value: &str, searchmap: &HashMap<MappingKey, String>) -> Option<String> {
     find_key_from_mapping(value, searchmap).map(ToOwned::to_owned)
 }
 
 /// Owned-value wrapper retained for callers that need allocation.
 #[allow(non_snake_case)]
-pub fn findValue(
-    key: &str,
-    searchmap: &HashMap<MappingKey, String>,
-) -> Option<String> {
+pub fn findValue(key: &str, searchmap: &HashMap<MappingKey, String>) -> Option<String> {
     find_value(key, searchmap).map(ToOwned::to_owned)
 }
 
@@ -146,26 +135,26 @@ pub fn plugin_root_dir() -> String {
 }
 
 mod vectorize {
-    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use serde::{ Deserialize, Deserializer, Serialize, Serializer };
     use std::iter::FromIterator;
 
     pub fn serialize<'a, T, K, V, S>(target: T, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-        T: IntoIterator<Item = (&'a K, &'a V)>,
-        K: Serialize + 'a,
-        V: Serialize + 'a,
+        where
+            S: Serializer,
+            T: IntoIterator<Item = (&'a K, &'a V)>,
+            K: Serialize + 'a,
+            V: Serialize + 'a
     {
         let container: Vec<_> = target.into_iter().collect();
         serde::Serialize::serialize(&container, serializer)
     }
 
     pub fn deserialize<'de, T, K, V, D>(deserializer: D) -> Result<T, D::Error>
-    where
-        D: Deserializer<'de>,
-        T: FromIterator<(K, V)>,
-        K: Deserialize<'de>,
-        V: Deserialize<'de>,
+        where
+            D: Deserializer<'de>,
+            T: FromIterator<(K, V)>,
+            K: Deserialize<'de>,
+            V: Deserialize<'de>
     {
         let container = Vec::<(K, V)>::deserialize(deserializer)?;
         Ok(T::from_iter(container))
@@ -181,11 +170,13 @@ mod tests {
         let mut config = MainConfig::default();
         config.authorization_lists.insert(
             MappingKey { key: "/getPatientList".to_owned() },
-            "WhiteList".to_owned(),
+            "WhiteList".to_owned()
         );
 
         let json = config.to_json().expect("configuration must serialize");
-        let decoded: MainConfig = serde_json::from_str(&json).expect("configuration must deserialize");
+        let decoded: MainConfig = serde_json
+            ::from_str(&json)
+            .expect("configuration must deserialize");
 
         assert_eq!(decoded, config);
     }
@@ -193,6 +184,9 @@ mod tests {
     #[test]
     fn plugin_root_dir_has_expected_deployment_segments() {
         let path = plugin_root_dir();
-        assert!(path.ends_with("deployment/debug/plugins") || path.ends_with("deployment/release/plugins"));
+        assert!(
+            path.ends_with("deployment/debug/plugins") ||
+                path.ends_with("deployment/release/plugins")
+        );
     }
 }

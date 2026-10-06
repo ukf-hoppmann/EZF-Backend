@@ -1,5 +1,7 @@
+use std::fmt;
+
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::{ Deserialize, Serialize };
 
 /// API-layer error payload used for legacy-compatible JSON responses.
 ///
@@ -11,6 +13,12 @@ pub struct ApiError {
     pub userMessage: String,
     #[serde(rename = "detailedMessage")]
     pub detailedMessage: Option<String>,
+}
+
+impl fmt::Display for ApiError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} - {}", self.userMessage, self.detailedMessage.as_deref().unwrap_or(""))
+    }
 }
 
 impl ApiError {

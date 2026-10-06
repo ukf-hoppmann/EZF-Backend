@@ -107,7 +107,7 @@ flowchart LR
 | --- | --- |
 | `BackendSrv` | startup, configuration bootstrap, CLI dispatch, plugin preload, import/export and connection-test commands |
 | `UserApi` | Rocket routes, authentication/authorization guards, session handling, CORS, static API, dynamic route bridge, OpenAPI/Swagger |
-| `UseCases` | application-level patient operations and ports; currently `PatientManagerService` |
+| `UseCases` | application services and ports; `PatientManagerService` and `DatasetTransferService` |
 | `Infrastructure` | composition root and concrete adapters implementing application/database ports |
 | `PluginContracts` | Rust-side plugin SDK, logical plugin manifest, endpoint model, catalog, database capability and session context |
 | `PluginAbi` | stable C-compatible ABI V2, buffer ownership, cancellation callbacks, host services and plugin vtable |
@@ -1174,6 +1174,10 @@ Patient operations are now application-facing services rather than MolgenDB-spec
 The `BackendSrv` composition root builds `Infrastructure::PatientManager::build_service()` and injects the resulting service into `UserApi`; `UserApi` does not know which database adapter implements it.
 
 This is the intended separation: **application behavior in `UseCases`, database-specific SQL/mapping in `Infrastructure`, and technical database execution in `MolgenDB`.**
+
+### DatasetTransfer
+
+Dataset import/export is now exposed through `UseCases::DataTransfer::Application::DatasetTransferService`. `BackendSrv` uses the application service directly; PluginHost endpoint construction and response handling live in the `Infrastructure::DataTransfer` adapter. `UserApi` is no longer part of the CLI command path.
 
 ### ProcessTracker migration status
 

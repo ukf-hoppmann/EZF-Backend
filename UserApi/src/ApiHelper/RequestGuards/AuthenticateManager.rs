@@ -518,16 +518,27 @@ impl AuthenticateManager {
         *firstname = given_name;
         *lastname = family_name;
 
-        let persistingResult = crate::ApiHelper::ApiCalls::processPersistUser(
-            patient_manager,
-            &userident,
-            &userAsJson,
-            false,
-            main_config.systemuser.as_str()
-        );
+        let user = match serde_json::from_str::<UserCore>(&userAsJson) {
+            Ok(user) => user,
+            Err(error) => {
+                let err_msg = format!("Failed to parse user data: {error}");
+                Common::Logging::Logger::Log::Dump(
+                    "Authentication error: {}",
+                    Common::Logging::LogConstants::LOGGERDEF,
+                    log::LevelFilter::Error,
+                    &[&err_msg]
+                );
+                return Err(NetworkResponse::Unauthorized(err_msg));
+            }
+        };
 
-        if let Err(err) = persistingResult {
-            let err_msg = err.userMessage;
+        if let Err(err) = patient_manager.persist_user(
+            &userident,
+            false,
+            main_config.systemuser.as_str(),
+            user
+        ) {
+            let err_msg = err.to_string();
             Common::Logging::Logger::Log::Dump(
                 "Authentication error: {}",
                 Common::Logging::LogConstants::LOGGERDEF,

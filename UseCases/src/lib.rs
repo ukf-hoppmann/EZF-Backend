@@ -9,6 +9,7 @@
 /// # Modules
 ///
 /// - `PatientManager`: Application ports and patient-related use cases
+/// - `DataTransfer`: Dataset import/export application service and port
 ///
 /// # Main Functions
 /// # Thread Safety
@@ -21,3 +22,5 @@
 /// or persistence errors.
 
 pub mod PatientManager;
+
+pub mod DataTransfer;

@@ -115,9 +115,9 @@ As required, master data continues to use the existing static path:
 
 | Method | Path                | Implementation                                                                                      |
 | ------ | ------------------- | --------------------------------------------------------------------------------------------------- |
-| `GET`  | `/getTableRowCount` | `StaticApi::getTableRowCount` → private validation helper → `ApiCalls` / existing patient-data path |
-| `GET`  | `/getPatientList`   | `StaticApi::getPatientList` → private validation helper → `ApiCalls` / existing patient-data path   |
-| `POST` | `/persistPatient`   | `StaticApi::persistPatient` → private helper → `ApiCalls`                                           |
+| `GET`  | `/getTableRowCount` | `StaticApi::getTableRowCount` → private validation helper → `PatientManagerService` |
+| `GET`  | `/getPatientList`   | `StaticApi::getPatientList` → private validation helper → `PatientManagerService`   |
+| `POST` | `/persistPatient`   | `StaticApi::persistPatient` → private helper → `PatientManagerService`                                           |
 | `POST` | `/persistLogFromUi` | `StaticApi::persistLogFromUi` → private logging helper                                              |
 
 These paths are reserved by the plugin contract so that no plugin can override them.
@@ -219,18 +219,15 @@ sequenceDiagram
     participant Rocket
     participant Guard as AuthorizeToken
     participant Static as StaticApi handler
-    participant Calls as ApiCalls
-    participant UseCase as UseCases / PatientManager
+    participant Application as PatientManagerService
 
     Client->>Rocket: HTTP request
     Rocket->>Guard: Validate session and permission
     Guard-->>Rocket: Authenticated user
     Rocket->>Static: Pass typed parameters and JSON
     Static->>Static: Validate query/body and map transport errors
-    Static->>Calls: Call existing application helper
-    Calls->>UseCase: Execute master-data operation
-    UseCase-->>Calls: Result or ErrorData
-    Calls-->>Static: Domain result
+    Static->>Application: Call the application service
+    Application-->>Static: Application result
     Static-->>Client: Rocket Json / NetworkResponse
 ```
 
@@ -519,7 +516,7 @@ pub struct ExampleQuery {
 
 ### Step 2: Move domain logic out of the Rocket handler
 
-The route should handle only transport, authentication, and type conversion. Small transport helpers can remain private in `StaticApi`; reusable application and domain logic belongs in `ApiCalls`, `UseCases`, or the appropriate domain layer.
+The route should handle only transport, authentication, and type conversion. Small transport helpers can remain private in `StaticApi`; reusable application and domain logic belongs in the appropriate `UseCases` application service or domain layer.
 
 ### Step 3: Define the route in `StaticApi/mod.rs`
 

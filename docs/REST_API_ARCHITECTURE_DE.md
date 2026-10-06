@@ -115,9 +115,9 @@ Wie vorgegeben werden die Stammdaten weiterhin statisch geladen:
 
 | Methode | Pfad                | Implementierung                                                                                            |
 | ------- | ------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `GET`   | `/getTableRowCount` | `StaticApi::getTableRowCount` → privater Validierungs-Helper → `ApiCalls` / bestehender Patientendatenpfad |
-| `GET`   | `/getPatientList`   | `StaticApi::getPatientList` → privater Validierungs-Helper → `ApiCalls` / bestehender Patientendatenpfad   |
-| `POST`  | `/persistPatient`   | `StaticApi::persistPatient` → privater Helper → `ApiCalls`                                                 |
+| `GET`   | `/getTableRowCount` | `StaticApi::getTableRowCount` → privater Validierungs-Helper → `PatientManagerService` |
+| `GET`   | `/getPatientList`   | `StaticApi::getPatientList` → privater Validierungs-Helper → `PatientManagerService`   |
+| `POST`  | `/persistPatient`   | `StaticApi::persistPatient` → privater Helper → `PatientManagerService`                                                 |
 | `POST`  | `/persistLogFromUi` | `StaticApi::persistLogFromUi` → privater Logging-Helper                                                    |
 
 Diese Pfade sind im Pluginvertrag reserviert, damit kein Plugin sie überschreiben kann.
@@ -219,18 +219,15 @@ sequenceDiagram
     participant Rocket
     participant Guard as AuthorizeToken
     participant Static as StaticApi-Handler
-    participant Calls as ApiCalls
-    participant UseCase as UseCases / PatientManager
+    participant Application as PatientManagerService
 
     Client->>Rocket: HTTP-Request
     Rocket->>Guard: Session und Berechtigung prüfen
     Guard-->>Rocket: authentifizierter Benutzer
     Rocket->>Static: typisierte Parameter und JSON übergeben
     Static->>Static: Query/Body prüfen und Transportfehler abbilden
-    Static->>Calls: bestehenden Anwendungs-Helper aufrufen
-    Calls->>UseCase: Stammdatenoperation ausführen
-    UseCase-->>Calls: Ergebnis oder ErrorData
-    Calls-->>Static: fachliches Ergebnis
+    Static->>Application: Stammdatenoperation aufrufen
+    Application-->>Static: fachliches Ergebnis
     Static-->>Client: Rocket-JSON / NetworkResponse
 ```
 
@@ -519,7 +516,7 @@ pub struct ExampleQuery {
 
 ### Schritt 2: Fachlogik aus dem Rocket-Handler auslagern
 
-Die Route sollte nur Transport, Authentifizierung und Typkonvertierung übernehmen. Kleine Transport-Helfer können privat in `StaticApi` verbleiben; wiederverwendbare Anwendungs- und Fachlogik gehört in `ApiCalls`, `UseCases` oder die passende Domain-Schicht.
+Die Route sollte nur Transport, Authentifizierung und Typkonvertierung übernehmen. Kleine Transport-Helfer können privat in `StaticApi` verbleiben; wiederverwendbare Anwendungs- und Fachlogik gehört in den passenden `UseCases`-Application-Service oder die passende Domain-Schicht.
 
 ### Schritt 3: Route in `StaticApi/mod.rs` definieren
 

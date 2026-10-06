@@ -48,9 +48,9 @@ use dyn_fmt::AsStrFormatExt;
 use rocket::{ Request, http::Status, request::{ FromRequest, Outcome } };
 use rocket_okapi::request::{ OpenApiFromRequest, RequestHeaderInput };
 use serde_json::json;
+use PluginContracts::ApiContract::{PluginEndpointRequest, PluginHttpMethod, PluginPrincipal};
 use crate::{
     ApiHelper::{
-        ApiCalls::processGetProcessById,
         RequestGuards::{
             AuthError,
             AuthHelper::AuthHelper::build_form_pairs,
@@ -94,6 +94,61 @@ fn get_resource_process_related_list<'a>(
     list
 }
 
+#[derive(serde::Deserialize)]
+struct ProcessLookupResult {
+    #[serde(rename = "process_id")]
+    process_id: Option<String>,
+}
+
+fn get_process_id(
+    user_id: &str,
+    process_value_id: &str,
+    include_inactives: bool
+) -> Result<Option<String>, ApiError> {
+    let inner_query = format!(
+        "template=false&pid={}&includeInactives={}",
+        urlencoding::encode(process_value_id),
+        include_inactives
+    );
+    let request = PluginEndpointRequest {
+        endpoint_id: "get-process-by-id".to_owned(),
+        method: PluginHttpMethod::Get,
+        raw_path: "/getProcessById".to_owned(),
+        base_path: "/".to_owned(),
+        raw_query: Some(format!("query={}", urlencoding::encode(&inner_query))),
+        content_type: None,
+        body: Vec::new(),
+        principal: PluginPrincipal {
+            user_id: user_id.to_owned(),
+            username: user_id.to_owned(),
+            given_name: String::new(),
+            family_name: String::new(),
+            groups: Vec::new(),
+            session_id: String::new(),
+        },
+    };
+
+    match PluginHost::Factory::handle_endpoint(request) {
+        Ok(response) if (200..300).contains(&response.status) => {
+            serde_json::from_slice::<Option<ProcessLookupResult>>(&response.body)
+                .map(|process| process.and_then(|value| value.process_id))
+                .map_err(|error| ApiError::new(
+                    "Failed to parse process result.",
+                    Some(error.to_string())
+                ))
+        }
+        Ok(response) => Err(ApiError::new(
+            "Failed to load process.",
+            Some(format!(
+                "HTTP status {}: {}",
+                response.status,
+                String::from_utf8_lossy(&response.body)
+            ))
+        )),
+        Err(error) => Err(ApiError::new(error.user_message, error.detailed_message)),
+    }
+}
+
 fn get_process_id_from_query(
     resource: &str,
     user_id: &str,
@@ -114,7 +169,7 @@ fn get_process_id_from_query(
         if is_template {
             Ok(Some(id))
         } else {
-            processGetProcessById(user_id, &id, false)
+            get_process_id(user_id, &id, false)
         }
     } else {
         let binding = get_resource_process_related_list(authorization_lists);

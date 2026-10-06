@@ -27,12 +27,12 @@
 /// - Bearer token validation on protected endpoints
 use std::process::Command;
 use crate::ApiHelper::{
-    ApiCalls::{ processGetPatientCount, processGetPatientList, processPersistPatient },
     EntityWrapper::WrapupPatient::WrapupPatient,
     RequestGuards::NetworkResponse::NetworkResponse,
 };
 use Common::Logging::Logger::Log;
 use crate::ApiHelper::ApiError::ApiError;
+use FilterContracts::FilterRoot;
 use UseCases::PatientManager::Domain::PatientCore::PatientCore;
 use UseCases::PatientManager::Application::service::PatientManagerService;
 use rocket::State;
@@ -49,7 +49,7 @@ use crate::{ ApiHelper::RequestGuards::{ Redirector::Redirector } };
 use crate::RestApi::auth::authenticated_user_id;
 use rocket::response::content::{ RawCss, RawJavaScript };
 use rocket::{ get, options, post };
-use base64::Engine;
+use base64::{ engine::general_purpose, Engine };
 use rand::TryRngCore;
 use rocket::http::{ Cookie, SameSite, Status };
 use rocket::form::FromForm;
@@ -97,6 +97,34 @@ fn read_backend_version() -> Result<String, NetworkResponse> {
     })
 }
 
+fn parse_patient_filter(query_value: Option<&String>) -> Result<FilterRoot, ApiError> {
+    let Some(query_value) = query_value else {
+        return Ok(FilterRoot::default());
+    };
+
+    let Some(encoded) = Common::Net::get_url_query_value_by_key(query_value, "filter") else {
+        return Ok(FilterRoot::default());
+    };
+
+    let decoded = general_purpose::STANDARD
+        .decode(encoded)
+        .map_err(|_|
+            ApiError::new(
+                "Invalid patient filter",
+                Some("Filter query is not valid base64".to_owned())
+            )
+        )?;
+
+    serde_json
+        ::from_slice::<FilterRoot>(&decoded)
+        .map_err(|error|
+            ApiError::new(
+                "Invalid patient filter",
+                Some(format!("Filter query JSON is invalid: {error}"))
+            )
+        )
+}
+
 fn get_table_row_count(
     patient_manager: &PatientManagerService,
     user_ident: &str,
@@ -107,11 +135,11 @@ fn get_table_row_count(
         log_query("Table row count parameter setting: {}", query_text);
     }
 
-    Ok(
-        response::json_optional(
-            processGetPatientCount(patient_manager, user_ident, query_value.as_ref())
-        )
-    )
+    let filter = parse_patient_filter(query_value.as_ref()).map_err(|error|
+        NetworkResponse::BadRequest(error.to_string())
+    )?;
+    let result = patient_manager.get_patient_row_count(user_ident, filter);
+    Ok(response::json_optional(result))
 }
 
 fn get_patient_list(
@@ -124,11 +152,12 @@ fn get_patient_list(
         log_query("Patient list parameter setting: {}", query_text);
     }
 
-    Ok(
-        response::json_optional(
-            processGetPatientList(patient_manager, user_ident, query_value.as_ref())
-        )
-    )
+    let filter = parse_patient_filter(query_value.as_ref()).map_err(|error|
+        NetworkResponse::BadRequest(error.to_string())
+    )?;
+
+    let result = patient_manager.get_patient_list(user_ident, filter);
+    Ok(response::json_optional(result))
 }
 
 fn persist_patient(
@@ -137,7 +166,9 @@ fn persist_patient(
     patient: Json<WrapupPatient>
 ) -> Result<Json<Option<ApiError>>, NetworkResponse> {
     let data = patient.into_inner();
-    let result = processPersistPatient(patient_manager, user_ident, data.isNew, data.patient);
+    let result = patient_manager
+        .persist_patient(user_ident, data.isNew, data.patient)
+        .map_err(|error| ApiError::new("Failed to persist patient.", Some(error.to_string())));
 
     Ok(response::json_error(result))
 }
@@ -247,9 +278,8 @@ pub fn healthz() -> &'static str {
 #[get("/readyz")]
 pub fn readyz() -> (Status, Json<ReadinessResponse>) {
     let catalog = PluginHost::Factory::plugin_catalog();
-    let missing_required_api_endpoints = crate::ApiHelper::ApiStartUp::missing_required_api_endpoints(
-        &catalog
-    );
+    let missing_required_api_endpoints =
+        crate::ApiHelper::ApiStartUp::missing_required_api_endpoints(&catalog);
     let required_api_plugins = crate::ApiHelper::ApiStartUp::required_api_plugin_names(&catalog);
     let unhealthy_required_api_plugins = required_api_plugins
         .iter()
@@ -261,7 +291,10 @@ pub fn readyz() -> (Status, Json<ReadinessResponse>) {
         })
         .collect::<Vec<_>>();
 
-    let database = if missing_required_api_endpoints.is_empty() && unhealthy_required_api_plugins.is_empty() {
+    let database = if
+        missing_required_api_endpoints.is_empty() &&
+        unhealthy_required_api_plugins.is_empty()
+    {
         match PluginHost::Factory::check_database_readiness() {
             Ok(()) => "ok".to_owned(),
             Err(error) => {

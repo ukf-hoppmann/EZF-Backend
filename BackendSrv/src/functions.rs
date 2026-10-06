@@ -72,13 +72,9 @@ use Common::{
     Logging::{ LogConstants::LOGGERDEF, Logger::Log },
 };
 use UseCases::PatientManager::Domain::UserCore::UserCore;
+use UseCases::DataTransfer::Application::service::DatasetTransferService;
 use ApplicationConfig::MainConfigFactory;
 use PluginHost::Factory;
-use UserApi::ApiHelper::ApiCalls::{
-    processDatasetExporter,
-    processDatasetImporter,
-    processSystemtUser,
-};
 use glob::glob;
 use std::path::Path;
 
@@ -97,7 +93,6 @@ impl CliError {
     }
 }
 
-
 pub(crate) fn create_system_user() -> Result<String, String> {
     let main_config = MainConfigFactory::get_config();
     let fallback_user = Common::User::SYSSUSER.split_once('_').unwrap_or(("test", "generator"));
@@ -113,17 +108,10 @@ pub(crate) fn create_system_user() -> Result<String, String> {
         api_key: None,
     };
 
-    let user_as_json = serde_json
-        ::to_string(&user)
-        .map_err(|error| format!("Failed to serialize system user: {error}"))?;
-
     let patient_manager = Infrastructure::PatientManager::build_service();
-    processSystemtUser(&patient_manager, &username, &user_as_json, &main_config.systemuser).map_err(
-        |error| match error.detailedMessage {
-            Some(details) if !details.is_empty() => format!("{}: {}", error.userMessage, details),
-            _ => error.userMessage,
-        }
-    )?;
+    patient_manager
+        .persist_user(&username, true, &main_config.systemuser, user)
+        .map_err(|error| error.to_string())?;
     Ok(username)
 }
 
@@ -153,12 +141,17 @@ pub(crate) fn export_files(args: &Args, username: &str) -> Option<CliError> {
         })
         .unwrap_or(());
 
-    processDatasetExporter(username, path, args.template).map(|error| {
-        make_error(
-            &format!("Failed to export file(s) from database on {}.", timestamp_utc()),
-            error.detailedMessage.as_deref()
-        )
-    })
+    let dataset_transfer = Infrastructure::DataTransfer::build_service();
+    dataset_transfer
+        .export_dataset(username, path, args.template)
+        .err()
+        .map(|error| {
+            let details = error.to_string();
+            make_error(
+                &format!("Failed to export file(s) from database on {}.", timestamp_utc()),
+                Some(details.as_str())
+            )
+        })
 }
 
 pub(crate) fn import_files(args: &Args, username: &str) -> Result<(), CliError> {
@@ -169,8 +162,10 @@ pub(crate) fn import_files(args: &Args, username: &str) -> Result<(), CliError> 
         return Ok(());
     }
 
+    let dataset_transfer = Infrastructure::DataTransfer::build_service();
+
     for (index, filename) in files.iter().enumerate() {
-        let result = import_one_file(filename, username, args.template);
+        let result = import_one_file(&dataset_transfer, filename, username, args.template);
         log_import_result(index, filename, args.template, result.as_ref().err());
         result?;
     }
@@ -281,7 +276,12 @@ fn collect_json_files(path: &Path) -> Result<Vec<String>, CliError> {
     Ok(files)
 }
 
-fn import_one_file(filename: &str, username: &str, template: bool) -> Result<(), CliError> {
+fn import_one_file(
+    dataset_transfer: &DatasetTransferService,
+    filename: &str,
+    username: &str,
+    template: bool
+) -> Result<(), CliError> {
     let json = readfiletostring(filename).map_err(|error| {
         make_error(
             &format!("Failed to read file '{}' for import on {}.", filename, timestamp_utc()),
@@ -314,10 +314,9 @@ fn import_one_file(filename: &str, username: &str, template: bool) -> Result<(),
         })
         .unwrap_or(());
 
-    match processDatasetImporter(username, &value, template) {
-        Some(error) => Err(CliError::new(error.userMessage, error.detailedMessage)),
-        None => Ok(()),
-    }
+    dataset_transfer
+        .import_dataset(username, &value, template)
+        .map_err(|error| CliError::new(error.to_string(), None::<String>))
 }
 
 fn log_import_result(index: usize, filename: &str, template: bool, error: Option<&CliError>) {

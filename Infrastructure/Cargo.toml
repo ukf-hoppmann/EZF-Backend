@@ -20,9 +20,11 @@ anyhow = "1.0.80"
 chrono = { version = "0.4.38", features = ["serde"] }
 base64 = "0.22.0"
 serde_json = "*"
+serde = "*"
 log = "0.4.21"
 uuid = { version = "*", features = ["v4", "serde"] }
 rust-embed = "8.2.0"
+urlencoding = "2.1.3"
 
 [dev-dependencies]
 welds = { path = "../welds", features = ["full"] }

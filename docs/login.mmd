@@ -6,7 +6,7 @@ sequenceDiagram
     participant MainConfigFactory
     participant SecureHttpFactory
     participant UserAuthManager
-    participant processPersistUser
+    participant PatientManagerService
     participant CookieJar
 
     U->>JwTokenFactory: Login(token, cookies, audienceId)
@@ -30,8 +30,8 @@ sequenceDiagram
     JwTokenManager->>CookieJar: add(Cookie<session_id>)
     CookieJar-->>JwTokenManager: Cookie added
 
-    JwTokenManager->>processPersistUser: persist(userAsJson)
-    processPersistUser-->>JwTokenManager: Result (Ok or Err)
+    JwTokenManager->>PatientManagerService: persist_user(UserCore)
+    PatientManagerService-->>JwTokenManager: Result (Ok or Err)
 
     JwTokenManager->>JwTokenManager: addToken(sid, token)
     

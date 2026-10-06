@@ -26,8 +26,8 @@ sequenceDiagram
         JwTokenManager->>JwTokenManager: CreateUser(jwt, oiuserkeys)
 
         Note right of JwTokenManager: 5. Persistiere User-Logout (optional)
-        JwTokenManager->>processPersistUser: processPersistUser(userAsJson)
-        processPersistUser-->>JwTokenManager: Result
+        JwTokenManager->>PatientManagerService: persist_user(UserCore)
+        PatientManagerService-->>JwTokenManager: Result
 
         Note right of JwTokenManager: 6. Token aus Map entfernen
         JwTokenManager->>JwTokenManager: removeToken(session_id)
