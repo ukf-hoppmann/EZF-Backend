@@ -40,7 +40,6 @@ use Common::{
     User::SID_TOKEN,
 };
 use ApplicationConfig::{ MappingKey, find_keys_for_value };
-use Entities::Data::ProcessCore::Process;
 use crate::ApiHelper::ApiError::ApiError;
 use ApplicationConfig::MainConfigFactory;
 use ApplicationConfig::home_dir;
@@ -112,19 +111,18 @@ fn get_process_id_from_query(
             .is_some_and(|value| value.eq_ignore_ascii_case("true"));
         let id = queries.get(&process_id_key)?.to_string();
 
-        let result = if is_template {
-            Ok(Process { process_id: Some(id.clone()), ..Default::default() })
+        if is_template {
+            Ok(Some(id))
         } else {
             processGetProcessById(user_id, &id, false)
-        };
-        result
+        }
     } else {
         let binding = get_resource_process_related_list(authorization_lists);
         let found_resource = binding.iter().find(|candidate| resource.eq(&candidate.key));
 
         if found_resource.is_some() {
             let id = queries.get(&process_id_key)?.to_string();
-            Ok(Process { process_id: Some(id.clone()), ..Default::default() })
+            Ok(Some(id))
         } else {
             Err(
                 ApiError::new(
@@ -136,7 +134,7 @@ fn get_process_id_from_query(
     };
 
     let result = match result {
-        Ok(data) => data.process_id.map(|id| id.to_uppercase()),
+        Ok(process_id) => process_id.map(|id| id.to_uppercase()),
         Err(_) => None,
     };
 

@@ -18,7 +18,6 @@ members = [
 	"UserApi",
 	"UseCases",
 	"BackendSrv",
-	"Entities",
 	"Infrastructure",
 	"Plugins/VariantFilter",
     "Plugins/ProcessTracker",

@@ -3,7 +3,7 @@
 //!
 //! This crate intentionally contains configuration types rather than domain entities.
 //! It is consumed by the composition root, API, and infrastructure layers without creating
-//! a dependency from shared infrastructure helpers back into `Entities`.
+//! dependencies from shared infrastructure helpers back into domain-specific layers.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

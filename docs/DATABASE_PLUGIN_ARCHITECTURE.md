@@ -3,7 +3,7 @@
 [Deutsche Fassung](DATABASE_PLUGIN_ARCHITECTURE_DE.md) · [Main documentation](../README.md)
 
 This document describes the database-plugin boundary introduced for `VariantFilter` and the
-current migration state of `MolgenDB`, `ProcessTracker`, and the shared `Entities` crate.
+current migration state of `MolgenDB` and `ProcessTracker`. The former shared `Entities` crate has been removed completely; domain models now live at their respective business boundaries.
 
 ## Goal
 
@@ -69,7 +69,7 @@ parameter mapping, and domain/result mapping.
 | `VariantFilter::Adapters::Molgen` | SNV SQL, patient-ID encoding, requested columns, payload extraction | plugin loading, cache transactions, and domain validation |
 | `VariantFilter::Application::load` | request checks, load ticket, normalization, model validation, cache publication | connector details |
 | `ProcessTracker` | process use cases, SQL, and result mapping in its adapters | plugin loading and generic database execution |
-| shared `Entities` | models and repositories still shared by legacy use cases | new plugin-local VariantFilter contracts |
+| Domain models | live in their respective use-case or plugin boundaries | centralized legacy DTO collection |
 
 ## Database contracts
 

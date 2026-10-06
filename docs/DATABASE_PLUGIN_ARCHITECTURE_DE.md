@@ -3,7 +3,7 @@
 [English version](DATABASE_PLUGIN_ARCHITECTURE.md) · [Hauptdokumentation](../README_DE.md)
 
 Dieses Dokument beschreibt die für `VariantFilter` eingeführte Datenbank-Plugin-Grenze und den
-aktuellen Migrationsstand von `MolgenDB`, `ProcessTracker` und dem gemeinsamen Crate `Entities`.
+aktuellen Migrationsstand von `MolgenDB` und `ProcessTracker`. Das frühere gemeinsame `Entities`-Crate wurde vollständig entfernt; Domänenmodelle liegen jetzt an ihren fachlichen Grenzen.
 
 ## Ziel
 
@@ -65,7 +65,7 @@ für SQL-Aufbau, Parameter-Mapping und das fachliche Ergebnis-Mapping verantwort
 | `VariantFilter::Adapters::Molgen` | SNV-SQL, Kodierung der Patienten-IDs, Ergebnisspalten, Payload-Extraktion | Plugin-Laden, Cache-Transaktion und Domain-Validierung |
 | `VariantFilter::Application::load` | Request-Prüfung, Load-Ticket, Normalisierung, Modellvalidierung, Cache-Publish | Connector-Details |
 | `ProcessTracker` | Prozess-Use-Cases, SQL und Ergebnis-Mapping in den Adaptern | Laden des Plugins und generische Datenbankausführung |
-| gemeinsames `Entities` | Modelle und Repositories für verbleibende Legacy-Use-Cases | neue pluginlokale VariantFilter-Verträge |
+| Domänenmodelle | liegen in den jeweiligen UseCases bzw. Plugins an ihrer fachlichen Grenze | zentrale Legacy-DTO-Sammlung |
 
 ## Database-Contracts
 

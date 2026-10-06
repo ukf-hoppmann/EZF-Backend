@@ -111,8 +111,9 @@
 /// If multiple processes are returned, the first entry is selected.
 ///
 /// Returns:
-/// - `Ok(Process)` when at least one process is returned
-/// - `Err(ApiError)` when plugin is not configured or no result is resolved
+/// - `Ok(Some(process_id))` when a process is returned with an identifier
+/// - `Ok(None)` when the plugin returns no process or no process identifier
+/// - `Err(ApiError)` when the plugin call or response parsing fails
 
 /// Persists a patient record and related identifiers.
 ///
@@ -128,7 +129,6 @@ use serde_json::Value;
 use FilterContracts::FilterRoot;
 use Common::Net::get_url_query_value_by_key;
 use std::path::PathBuf;
-use Entities::Data::ProcessCore::Process;
 use crate::ApiHelper::ApiError::ApiError;
 use UseCases::PatientManager::Domain::{PatientCore::PatientCore, UserCore::UserCore};
 use PluginContracts::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
@@ -208,11 +208,17 @@ pub(crate) fn processGetPatientList(
     }
 }
 
+#[derive(serde::Deserialize)]
+struct ProcessLookupResult {
+    #[serde(rename = "process_id")]
+    process_id: Option<String>,
+}
+
 pub(crate) fn processGetProcessById(
     userIdent: &str,
     processValueId: &str,
     includeInactives: bool
-) -> Result<Process, ApiError> {
+) -> Result<Option<String>, ApiError> {
     let inner_query = format!(
         "template=false&pid={}&includeInactives={}",
         urlencoding::encode(processValueId),
@@ -238,13 +244,9 @@ pub(crate) fn processGetProcessById(
 
     match PluginHost::Factory::handle_endpoint(request) {
         Ok(response) if (200..300).contains(&response.status) => {
-            match serde_json::from_slice::<Option<Process>>(&response.body) {
-                Ok(Some(process)) => Ok(process),
-                Ok(None) =>
-                    Err(ApiError {
-                        userMessage: "Not found".to_owned(),
-                        detailedMessage: None,
-                    }),
+            match serde_json::from_slice::<Option<ProcessLookupResult>>(&response.body) {
+                Ok(Some(process)) => Ok(process.process_id),
+                Ok(None) => Ok(None),
                 Err(error) =>
                     Err(ApiError {
                         userMessage: "Failed to parse process result.".to_owned(),

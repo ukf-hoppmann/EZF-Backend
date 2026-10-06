@@ -118,7 +118,6 @@ flowchart LR
 | `VariantFilter` | session-scoped SNV loading, cache retrieval and filtering |
 | `ApplicationConfig` | application/runtime configuration contracts and startup configuration state |
 | `Common` | shared logging, network and utility infrastructure without domain/configuration models |
-| `Entities` | shared domain/data models and legacy persistence-facing DTOs |
 
 ## Plugin architecture
 
@@ -1589,7 +1588,6 @@ EZF-Backend/
 ├── UseCases/                   # application services and ports
 ├── Infrastructure/             # composition root and concrete adapters
 ├── ApplicationConfig/          # application/runtime configuration contracts
-├── Entities/                   # domain/data models
 ├── Common/                     # logging, network and utility infrastructure
 ├── DatabaseContracts/          # neutral DB request/response contract
 ├── PluginAbi/                  # C-compatible ABI V2

@@ -13,7 +13,6 @@ Common = {path = "../Common"}
 FilterContracts = {path = "../FilterContracts"}
 PluginHost = {path = "../PluginHost"}
 PluginContracts = {path = "../PluginContracts"}
-Entities = {path = "../Entities"}
 UseCases = {path = "../UseCases"}
 function_name = "0.3.0"
 serde = "*"
