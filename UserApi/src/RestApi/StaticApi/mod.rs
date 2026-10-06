@@ -38,7 +38,7 @@ use rocket::State;
 use ApplicationConfig::MainConfigFactory;
 use ApplicationConfig::home_dir;
 use rocket::serde::json::Json;
-use super::{ query, response };
+use super::query;
 use crate::RestApi::LogFromUx;
 
 use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
@@ -83,12 +83,14 @@ fn read_backend_version() -> Result<String, NetworkResponse> {
     let output = Command::new(backend_service)
         .arg("-V")
         .output()
-        .map_err(|e| {
-            NetworkResponse::BadRequest(format!("Failed to execute backend service: {}", e))
+        .map_err(|error| {
+            log::error!(target: crate::LOGGER_TARGET, "Backend version command failed: {}", error);
+            NetworkResponse::InternalServerError("Backend version is unavailable".to_owned())
         })?;
 
-    String::from_utf8(output.stdout).map_err(|e| {
-        NetworkResponse::BadRequest(format!("Backend version output is not valid UTF-8: {}", e))
+    String::from_utf8(output.stdout).map_err(|error| {
+        log::error!(target: crate::LOGGER_TARGET, "Backend version output was invalid UTF-8: {}", error);
+        NetworkResponse::InternalServerError("Backend version is unavailable".to_owned())
     })
 }
 
@@ -124,48 +126,86 @@ fn get_table_row_count(
     patient_manager: &PatientManagerService,
     user_ident: &str,
     query_value: Option<String>
-) -> Result<Json<Option<u32>>, NetworkResponse> {
+) -> Result<Json<u32>, NetworkResponse> {
     if let Some(query_text) = query_value.as_ref() {
         query::table_validation(query_text)?;
         log::debug!(target: crate::LOGGER_TARGET, "Table row count parameter setting: {}", query_text);
     }
 
-    let filter = parse_patient_filter(query_value.as_ref()).map_err(|error|
-        NetworkResponse::BadRequest(error.to_string())
-    )?;
-    let result = patient_manager.get_patient_row_count(user_ident, filter);
-    Ok(response::json_optional(result))
+    let filter = parse_patient_filter(query_value.as_ref()).map_err(|error| {
+        log::warn!(target: crate::LOGGER_TARGET, "Invalid patient filter: {}", error);
+        NetworkResponse::BadRequest(error.userMessage)
+    })?;
+    patient_manager
+        .get_patient_row_count(user_ident, filter)
+        .map(Json)
+        .map_err(|error| {
+            log::error!(
+                target: crate::LOGGER_TARGET,
+                "Patient row count failed for user {}: {}",
+                user_ident,
+                error
+            );
+            NetworkResponse::InternalServerError("Failed to load patient row count".to_owned())
+        })
 }
 
 fn get_patient_list(
     patient_manager: &PatientManagerService,
     user_ident: &str,
     query_value: Option<String>
-) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
+) -> Result<Json<Vec<PatientCore>>, NetworkResponse> {
     if let Some(query_text) = query_value.as_ref() {
         query::table_validation(query_text)?;
         log::debug!(target: crate::LOGGER_TARGET, "Patient list parameter setting: {}", query_text);
     }
 
-    let filter = parse_patient_filter(query_value.as_ref()).map_err(|error|
-        NetworkResponse::BadRequest(error.to_string())
-    )?;
+    let filter = parse_patient_filter(query_value.as_ref()).map_err(|error| {
+        log::warn!(target: crate::LOGGER_TARGET, "Invalid patient filter: {}", error);
+        NetworkResponse::BadRequest(error.userMessage)
+    })?;
 
-    let result = patient_manager.get_patient_list(user_ident, filter);
-    Ok(response::json_optional(result))
+    patient_manager
+        .get_patient_list(user_ident, filter)
+        .map(Json)
+        .map_err(|error| {
+            match error {
+                UseCases::PatientManager::Application::patient_list::GetPatientListError::NotFound =>
+                    NetworkResponse::NotFound("No patients detected".to_owned()),
+                UseCases::PatientManager::Application::patient_list::GetPatientListError::Source(
+                    source_error,
+                ) => {
+                    log::error!(
+                    target: crate::LOGGER_TARGET,
+                    "Patient list failed for user {}: {}",
+                    user_ident,
+                    source_error
+                );
+                    NetworkResponse::InternalServerError("Failed to load patient list".to_owned())
+                }
+            }
+        })
 }
 
 fn persist_patient(
     patient_manager: &PatientManagerService,
     user_ident: &str,
     patient: Json<WrapupPatient>
-) -> Result<Json<Option<ApiError>>, NetworkResponse> {
+) -> Result<Json<PatientCore>, NetworkResponse> {
     let data = patient.into_inner();
-    let result = patient_manager
-        .persist_patient(user_ident, data.isNew, data.patient)
-        .map_err(|error| ApiError::new("Failed to persist patient.", Some(error.to_string())));
 
-    Ok(response::json_error(result))
+    patient_manager
+        .persist_patient(user_ident, data.isNew, data.patient)
+        .map(Json)
+        .map_err(|error| {
+            log::error!(
+                target: crate::LOGGER_TARGET,
+                "Persisting patient failed for user {}: {}",
+                user_ident,
+                error
+            );
+            NetworkResponse::InternalServerError("Failed to persist patient".to_owned())
+        })
 }
 
 fn resolve_log_level(log_level: &str) -> Option<log::LevelFilter> {
@@ -197,11 +237,16 @@ fn log_ux_part(level: log::LevelFilter, label: &str, value: &str, user_prefix: O
     };
 
     match level {
-        log::LevelFilter::Error => log::error!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
-        log::LevelFilter::Warn => log::warn!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
-        log::LevelFilter::Info => log::info!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
-        log::LevelFilter::Debug => log::debug!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
-        log::LevelFilter::Trace => log::trace!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
+        log::LevelFilter::Error =>
+            log::error!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
+        log::LevelFilter::Warn =>
+            log::warn!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
+        log::LevelFilter::Info =>
+            log::info!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
+        log::LevelFilter::Debug =>
+            log::debug!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
+        log::LevelFilter::Trace =>
+            log::trace!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
         log::LevelFilter::Off => {}
     }
 }
@@ -528,7 +573,7 @@ pub fn getTableRowCount(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     patient_manager: &State<PatientManagerService>,
     query: Option<String>
-) -> Result<Json<Option<u32>>, NetworkResponse> {
+) -> Result<Json<u32>, NetworkResponse> {
     let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
     get_table_row_count(patient_manager.inner(), &user_id, query)
 }
@@ -540,7 +585,7 @@ pub fn getPatientList(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     patient_manager: &State<PatientManagerService>,
     query: Option<String>
-) -> Result<Json<Option<Vec<PatientCore>>>, NetworkResponse> {
+) -> Result<Json<Vec<PatientCore>>, NetworkResponse> {
     let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
     get_patient_list(patient_manager.inner(), &user_id, query)
 }
@@ -552,7 +597,7 @@ pub fn persistPatient(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
     patient_manager: &State<PatientManagerService>,
     patient: Json<WrapupPatient>
-) -> Result<Json<Option<ApiError>>, NetworkResponse> {
+) -> Result<Json<PatientCore>, NetworkResponse> {
     let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
     persist_patient(patient_manager.inner(), &user_id, patient)
 }

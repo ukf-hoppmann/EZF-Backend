@@ -28,7 +28,6 @@
 #[allow(non_snake_case)]
 pub(crate) mod auth;
 pub(crate) mod query;
-pub(crate) mod response;
 pub(crate) mod DynamicApi;
 pub mod StaticApi;
 
