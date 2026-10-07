@@ -8,6 +8,7 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
+Infrastructure = {path = "../Infrastructure"}
 ApplicationConfig = { path = "../ApplicationConfig" }
 FilterContracts = {path = "../FilterContracts"}
 PluginHost = {path = "../PluginHost"}

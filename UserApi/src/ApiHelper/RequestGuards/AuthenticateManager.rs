@@ -466,6 +466,42 @@ impl AuthService {
         self.sessions.access_token(session_token)
     }
 
+    #[cfg(test)]
+    pub(crate) fn install_test_session(
+        &self,
+        session_token: &str,
+        audience: &str,
+        identity_token: &str,
+        keycloak_access_token: &str
+    ) {
+        let stored = StoredToken {
+            resource: audience.to_owned(),
+            id_token: identity_token.to_owned(),
+            identity_source: IdentitySource::Keycloak,
+            keycloak_access_token: keycloak_access_token.to_owned(),
+            refresh_token: None,
+            access_token_expires_at: Some(Utc::now().timestamp() + 3600),
+            refresh_token_expires_at: None,
+            session_expires_at: Utc::now().timestamp() + 3600,
+        };
+
+        assert!(
+            self.sessions.insert_if_absent(session_token, stored),
+            "test session token must be unique"
+        );
+    }
+
+    #[cfg(test)]
+    pub(crate) fn install_test_verifier(
+        &self,
+        issuer: impl Into<String>,
+        key_id: impl Into<String>,
+        public_key: jsonwebtoken::DecodingKey
+    ) {
+        let verifier = super::OidcVerifier::OidcVerifier::from_test_key(issuer, key_id, public_key);
+        self.verifiers.write().unwrap_or_else(|poisoned| poisoned.into_inner()).keycloak = verifier;
+    }
+
     pub(crate) fn validate_identity_token(
         &self,
         token: &str,

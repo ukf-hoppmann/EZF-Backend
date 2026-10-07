@@ -144,6 +144,18 @@ impl OidcVerifier {
         })
     }
 
+    #[cfg(test)]
+    pub(crate) fn from_test_key(
+        issuer: impl Into<String>,
+        key_id: impl Into<String>,
+        public_key: DecodingKey
+    ) -> Self {
+        Self {
+            issuer: issuer.into(),
+            signing_keys: HashMap::from([(key_id.into(), RsaSigningKey { public_key })]),
+        }
+    }
+
     pub(crate) fn verify(
         &self,
         token: &str,
