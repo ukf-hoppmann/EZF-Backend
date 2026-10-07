@@ -7,7 +7,10 @@
 use std::sync::{ atomic::{ AtomicBool, Ordering }, Arc };
 
 use ApplicationConfig::MainConfig;
-use UseCases::PatientManager::Application::service::PatientManagerService;
+use UseCases::{
+    PatientManager::Application::service::PatientManagerService,
+    User::Application::service::UserService,
+};
 
 use crate::ApiHelper::RequestGuards::AuthenticateManager::AuthService;
 use crate::ApiHelper::RequestGuards::CookiePolicy::CookiePolicy;
@@ -15,6 +18,7 @@ use crate::ApiHelper::RequestGuards::CookiePolicy::CookiePolicy;
 #[derive(Clone)]
 pub struct AppState {
     config: Arc<MainConfig>,
+    user_service: UserService,
     patient_manager: PatientManagerService,
     auth: Arc<AuthService>,
     cookie_policy: CookiePolicy,
@@ -22,12 +26,17 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(config: MainConfig, patient_manager: PatientManagerService) -> Self {
-        Self::from_shared_config(Arc::new(config), patient_manager)
+    pub fn new(
+        config: MainConfig,
+        user_service: UserService,
+        patient_manager: PatientManagerService
+    ) -> Self {
+        Self::from_shared_config(Arc::new(config), user_service, patient_manager)
     }
 
     pub fn from_shared_config(
         config: Arc<MainConfig>,
+        user_service: UserService,
         patient_manager: PatientManagerService
     ) -> Self {
         let cookie_policy = CookiePolicy::from_config(config.as_ref());
@@ -35,6 +44,7 @@ impl AppState {
 
         Self {
             config,
+            user_service,
             patient_manager,
             auth,
             cookie_policy,
@@ -50,8 +60,8 @@ impl AppState {
         &self.patient_manager
     }
 
-    pub(crate) fn patient_manager_clone(&self) -> PatientManagerService {
-        self.patient_manager.clone()
+    pub(crate) fn user_service(&self) -> &UserService {
+        &self.user_service
     }
 
     pub(crate) fn auth(&self) -> &AuthService {

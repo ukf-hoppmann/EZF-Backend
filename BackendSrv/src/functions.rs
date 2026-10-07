@@ -67,8 +67,10 @@
 
 /// Returns the current UTC timestamp formatted as `YYYY-MM-DDTHH:MM:SS UTC`.
 use crate::args::Args;
-use UseCases::PatientManager::Domain::UserCore::UserCore;
-use UseCases::DataTransfer::Application::service::DatasetTransferService;
+use UseCases::{
+    DataTransfer::Application::service::DatasetTransferService,
+    User::Domain::UserCore::UserCore,
+};
 use ApplicationConfig::MainConfigFactory;
 use PluginHost::Factory;
 use glob::glob;
@@ -105,8 +107,8 @@ pub(crate) fn create_system_user() -> Result<String, String> {
         api_key: None,
     };
 
-    let patient_manager = Infrastructure::PatientManager::build_service();
-    patient_manager
+    let user_service = Infrastructure::User::build_service();
+    user_service
         .persist_user(&username, true, &main_config.systemuser, user)
         .map_err(|error| error.to_string())?;
     Ok(username)
@@ -264,12 +266,14 @@ fn import_one_file(
     username: &str,
     template: bool
 ) -> Result<(), CliError> {
-    let json = std::fs::read_to_string(filename).map_err(|error| {
-        make_error(
-            &format!("Failed to read file '{}' for import on {}.", filename, timestamp_utc()),
-            Some(&error.to_string())
-        )
-    })?;
+    let json = std::fs
+        ::read_to_string(filename)
+        .map_err(|error| {
+            make_error(
+                &format!("Failed to read file '{}' for import on {}.", filename, timestamp_utc()),
+                Some(&error.to_string())
+            )
+        })?;
 
     let value = serde_json
         ::from_str(&json)

@@ -584,7 +584,7 @@ pub async fn redirect(
     let cookie = state
         .auth()
         .authenticate(
-            state.patient_manager(),
+            state.user_service(),
             &path,
             &tokens.access_token,
             tokens.id_token.as_ref(),
@@ -624,7 +624,7 @@ pub async fn getTableRowCount(
     query: Option<String>
 ) -> Result<Json<u32>, NetworkResponse> {
     let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    get_table_row_count(state.patient_manager_clone(), user_id, query).await
+    get_table_row_count(state.patient_manager().clone(), user_id, query).await
 }
 
 #[function_name::named]
@@ -636,7 +636,7 @@ pub async fn getPatientList(
     query: Option<String>
 ) -> Result<Json<Vec<PatientCore>>, NetworkResponse> {
     let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    get_patient_list(state.patient_manager_clone(), user_id, query).await
+    get_patient_list(state.patient_manager().clone(), user_id, query).await
 }
 
 #[function_name::named]
@@ -648,7 +648,7 @@ pub async fn persistPatient(
     patient: Json<WrapupPatient>
 ) -> Result<Json<PatientCore>, NetworkResponse> {
     let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    persist_patient(state.patient_manager_clone(), user_id, patient).await
+    persist_patient(state.patient_manager().clone(), user_id, patient).await
 }
 
 #[function_name::named]

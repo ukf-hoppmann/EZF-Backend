@@ -3,8 +3,8 @@
 //! The application layer owns the user-persistence contract used by the PatientManager migration
 //! and deliberately does not depend on MolgenDB, Welds, or the legacy protocol/repository format.
 
-use crate::PatientManager::Domain::UserCore::UserCore;
 use std::fmt;
+use crate::User::Domain::UserCore::UserCore;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PersistUserRequest {
@@ -35,11 +35,9 @@ impl std::error::Error for PersistUserError {}
 
 pub fn persist_user_with(
     source: &dyn UserPersistenceSource,
-    request: &PersistUserRequest,
+    request: &PersistUserRequest
 ) -> Result<(), PersistUserError> {
-    source
-        .persist_user(request)
-        .map_err(PersistUserError::Source)
+    source.persist_user(request).map_err(PersistUserError::Source)
 }
 
 #[cfg(test)]
@@ -93,8 +91,9 @@ mod tests {
             user: UserCore::default(),
         };
 
-        let error = persist_user_with(&FailingSource, &request)
-            .expect_err("source failure must not be swallowed");
+        let error = persist_user_with(&FailingSource, &request).expect_err(
+            "source failure must not be swallowed"
+        );
 
         assert_eq!(error, PersistUserError::Source("database unavailable".to_owned()));
     }

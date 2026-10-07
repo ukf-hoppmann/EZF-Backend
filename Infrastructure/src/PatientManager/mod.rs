@@ -17,7 +17,6 @@ pub fn build_service() -> PatientManagerService {
     PatientManagerService::new(
         Arc::new(Adapters::Reading::Molgen::MolgenPatientSource::default()),
         Arc::new(Adapters::Reading::MolgenPatientRowCount::MolgenPatientRowCountSource::default()),
-        Arc::new(Adapters::Writing::MolgenPatientPersistence::MolgenPatientPersistence::default()),
-        Arc::new(Adapters::Writing::MolgenUserPersistence::MolgenUserPersistence::default())
+        Arc::new(Adapters::Writing::MolgenPatientPersistence::MolgenPatientPersistence::default())
     )
 }

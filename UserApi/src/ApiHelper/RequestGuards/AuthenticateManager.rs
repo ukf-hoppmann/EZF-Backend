@@ -16,9 +16,7 @@ use uuid::Uuid;
 use rand::TryRngCore;
 
 use ApplicationConfig::MainConfig;
-use UseCases::PatientManager::Application::service::PatientManagerService;
-use UseCases::PatientManager::Domain::UserCore::UserCore;
-
+use UseCases::{ User::{ Application::service::UserService, Domain::UserCore::UserCore } };
 use crate::ApiHelper::{
     RequestGuards::{
         AuthError,
@@ -255,7 +253,7 @@ impl AuthService {
 
     pub(crate) async fn authenticate(
         &self,
-        patient_manager: &PatientManagerService,
+        user_service: &UserService,
         path: &PathBuf,
         kc_token: &str,
         kc_id_token: Option<&String>,
@@ -277,7 +275,7 @@ impl AuthService {
         match identity_source {
             IdentitySource::LdapBoundary => {
                 self.authenticate_with_ldap_boundary(
-                    patient_manager,
+                    user_service,
                     path,
                     kc_token,
                     kc_refresh_token,
@@ -289,7 +287,7 @@ impl AuthService {
             }
             IdentitySource::Keycloak => {
                 self.authenticate_with_keycloak_identity(
-                    patient_manager,
+                    user_service,
                     kc_token,
                     kc_id_token,
                     kc_refresh_token,
@@ -302,7 +300,7 @@ impl AuthService {
             IdentitySource::Auto => {
                 match
                     self.authenticate_with_ldap_boundary(
-                        patient_manager,
+                        user_service,
                         path,
                         kc_token,
                         kc_refresh_token,
@@ -320,7 +318,7 @@ impl AuthService {
                             error
                         );
                         self.authenticate_with_keycloak_identity(
-                            patient_manager,
+                            user_service,
                             kc_token,
                             kc_id_token,
                             kc_refresh_token,
@@ -614,7 +612,7 @@ impl AuthService {
 
     async fn authenticate_with_ldap_boundary(
         &self,
-        patient_manager: &PatientManagerService,
+        user_service: &UserService,
         path: &PathBuf,
         kc_token: &str,
         kc_refresh_token: Option<&String>,
@@ -644,7 +642,7 @@ impl AuthService {
         })?;
 
         self.create_authenticated_session(
-            patient_manager,
+            user_service,
             &token_data,
             &ldap_token.resource,
             &ldap_token.id_token,
@@ -660,7 +658,7 @@ impl AuthService {
 
     async fn authenticate_with_keycloak_identity(
         &self,
-        patient_manager: &PatientManagerService,
+        user_service: &UserService,
         kc_token: &str,
         kc_id_token: Option<&String>,
         kc_refresh_token: Option<&String>,
@@ -695,7 +693,7 @@ impl AuthService {
         })?;
 
         self.create_authenticated_session(
-            patient_manager,
+            user_service,
             &token_data,
             &identity_audience,
             identity_token,
@@ -711,7 +709,8 @@ impl AuthService {
 
     async fn create_authenticated_session(
         &self,
-        patient_manager: &PatientManagerService,
+        user_service: &UserService,
+        //patient_manager: &PatientManagerService,
         user_token_data: &TokenData<HashMap<String, Value>>,
         resource: &str,
         identity_token: &str,
@@ -769,10 +768,10 @@ impl AuthService {
 
         let authenticated_user = user_identifier.clone();
         let system_user = self.config.systemuser.clone();
-        let patient_manager_clone = patient_manager.clone();
+        let user_service_clone = user_service.clone();
         rocket::tokio::task
             ::spawn_blocking(move || {
-                patient_manager_clone.persist_user(&authenticated_user, false, &system_user, user)
+                user_service_clone.persist_user(&authenticated_user, false, &system_user, user)
             }).await
             .map_err(|error| {
                 log::error!(target: crate::LOGGER_TARGET, "PatientManager user persistence task failed: {}", error);

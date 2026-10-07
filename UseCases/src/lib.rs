@@ -22,5 +22,5 @@
 /// or persistence errors.
 
 pub mod PatientManager;
-
 pub mod DataTransfer;
+pub mod User;
