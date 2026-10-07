@@ -4,7 +4,7 @@
 //! and deliberately does not depend on MolgenDB, Welds, or the legacy protocol/repository format.
 
 use std::fmt;
-use crate::User::Domain::UserCore::UserCore;
+use crate::UserIdentity::Domain::UserCore::UserCore;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PersistUserRequest {

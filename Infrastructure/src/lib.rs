@@ -4,7 +4,7 @@ pub(crate) mod Logging;
 pub mod Datasource;
 pub mod DataTransfer;
 pub mod MainSetup;
-pub mod User;
+pub mod UserIdentity;
 pub mod PatientManager;
 pub(crate) mod Test;
 

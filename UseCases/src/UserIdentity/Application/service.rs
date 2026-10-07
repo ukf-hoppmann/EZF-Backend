@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use crate::User::Domain::UserCore::UserCore;
+use crate::UserIdentity::Domain::UserCore::UserCore;
 
 use super::{
     persist_user::{

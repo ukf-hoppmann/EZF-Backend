@@ -85,7 +85,7 @@
 /// present, it is printed on a separate line.
 use clap::Parser;
 use ApplicationConfig::MainConfigFactory;
-use Infrastructure::{ MainSetup::prepare_startup, User };
+use Infrastructure::{ MainSetup::prepare_startup, UserIdentity };
 use UserApi::ApiHelper::{ ApiStartUp, AppState::AppState };
 use Infrastructure::PatientManager;
 
@@ -202,7 +202,7 @@ fn resolve_user_name(args: &args::Args) -> Result<String, String> {
 }
 
 fn start_api(swagger: bool) -> i32 {
-    let user_service = User::build_service();
+    let user_service = UserIdentity::build_service();
     let patient_manager = PatientManager::build_service();
     let config = std::sync::Arc::new(MainConfigFactory::get_config());
     let app_state = AppState::from_shared_config(config, user_service, patient_manager);

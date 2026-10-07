@@ -3,7 +3,6 @@
 //! Request-time authentication state is owned by `AppState` through `AuthService`.
 //! Configuration is injected through `Arc<MainConfig>` and session/refresh state lives in a
 //! dedicated `SessionStore`; no process-wide authentication singleton is used.
-
 use base64::Engine;
 use chrono::Utc;
 use dyn_fmt::AsStrFormatExt;
@@ -14,9 +13,8 @@ use serde_json::Value;
 use std::{ collections::HashMap, env, path::PathBuf, sync::{ Arc, Mutex, RwLock } };
 use uuid::Uuid;
 use rand::TryRngCore;
-
 use ApplicationConfig::MainConfig;
-use UseCases::{ User::{ Application::service::UserService, Domain::UserCore::UserCore } };
+use UseCases::{ UserIdentity::{ Application::service::UserService, Domain::UserCore::UserCore } };
 use crate::ApiHelper::{
     RequestGuards::{
         AuthError,

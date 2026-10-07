@@ -23,4 +23,4 @@
 
 pub mod PatientManager;
 pub mod DataTransfer;
-pub mod User;
+pub mod UserIdentity;

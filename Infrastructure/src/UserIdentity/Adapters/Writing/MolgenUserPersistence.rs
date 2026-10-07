@@ -3,16 +3,16 @@
 //! This is the active PatientManager user-persistence adapter. The former `SINGLEUSER`
 //! MolgenDB transformation has been removed.
 use DatabaseContracts::{ DatabaseParameter, DatabaseRequest, DatabaseValue, ExecuteRequest };
-use UseCases::User::{
+use UseCases::UserIdentity::{
     Application::persist_user::{ PersistUserRequest, UserPersistenceSource },
     Domain::UserCore::UserCore,
 };
 use rust_embed::RustEmbed;
 use uuid::Uuid;
-use crate::User::support::read_sql_asset;
+use crate::UserIdentity::support::read_sql_asset;
 
 #[derive(RustEmbed)]
-#[folder = "src/User/sql/"]
+#[folder = "src/UserIdentity/sql/"]
 struct SqlAssets;
 
 const PERSIST_USER_SQL: &str = "persist_user.sql";
@@ -63,8 +63,7 @@ impl UserPersistenceSource for MolgenUserPersistence {
 
 #[cfg(test)]
 mod tests {
-    use UseCases::User::Domain::UserCore::UserCore;
-
+    use UseCases::UserIdentity::Domain::UserCore::UserCore;
     use super::*;
 
     fn request(is_system_user: bool) -> PersistUserRequest {

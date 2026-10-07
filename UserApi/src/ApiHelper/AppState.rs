@@ -3,15 +3,12 @@
 //! `AppState` is the only runtime state that API handlers and request guards need to access.
 //! Configuration and mutable authentication/session state are injected through this object instead
 //! of being read from a process-wide configuration singleton during request handling.
-
 use std::sync::{ atomic::{ AtomicBool, Ordering }, Arc };
-
 use ApplicationConfig::MainConfig;
 use UseCases::{
     PatientManager::Application::service::PatientManagerService,
-    User::Application::service::UserService,
+    UserIdentity::Application::service::UserService,
 };
-
 use crate::ApiHelper::RequestGuards::AuthenticateManager::AuthService;
 use crate::ApiHelper::RequestGuards::CookiePolicy::CookiePolicy;
 

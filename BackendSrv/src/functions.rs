@@ -69,7 +69,7 @@
 use crate::args::Args;
 use UseCases::{
     DataTransfer::Application::service::DatasetTransferService,
-    User::Domain::UserCore::UserCore,
+    UserIdentity::Domain::UserCore::UserCore,
 };
 use ApplicationConfig::MainConfigFactory;
 use PluginHost::Factory;
@@ -107,7 +107,7 @@ pub(crate) fn create_system_user() -> Result<String, String> {
         api_key: None,
     };
 
-    let user_service = Infrastructure::User::build_service();
+    let user_service = Infrastructure::UserIdentity::build_service();
     user_service
         .persist_user(&username, true, &main_config.systemuser, user)
         .map_err(|error| error.to_string())?;

@@ -39,7 +39,6 @@ use rocket::State;
 use rocket::serde::json::Json;
 use super::query;
 use crate::RestApi::LogFromUx;
-
 use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
 use crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken;
 use crate::ApiHelper::RequestGuards::{ AuthError, SID_TOKEN };

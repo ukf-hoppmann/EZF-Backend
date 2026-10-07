@@ -2,12 +2,11 @@
 //!
 //! The UseCases crate owns the application contracts and source ports. This module wires those
 //! ports to the active database adapters without exposing adapter implementations to UserApi.
-
 mod Adapters;
 mod support;
 
 use std::sync::Arc;
-use UseCases::User::Application::service::UserService;
+use UseCases::UserIdentity::Application::service::UserService;
 
 /// Builds the application-facing PatientManager service from the active infrastructure adapters.
 ///

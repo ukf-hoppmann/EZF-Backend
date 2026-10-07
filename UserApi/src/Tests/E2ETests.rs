@@ -266,7 +266,7 @@ pub(crate) mod e2e_tests {
     }
 
     fn test_app(config: MainConfig) -> AppState {
-        let user_service = Infrastructure::User::build_service();
+        let user_service = Infrastructure::UserIdentity::build_service();
         let patient_manager = Infrastructure::PatientManager::build_service();
         AppState::new(config, user_service, patient_manager)
     }
