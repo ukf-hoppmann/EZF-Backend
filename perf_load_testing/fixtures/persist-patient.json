@@ -1,0 +1,12 @@
+{
+  "is_new": false,
+  "patient_core": {
+    "id": "E1D5BCEB-624D-4A2A-BB0C-010613B5E55F",
+    "first_name": "LOADTEST",
+    "last_name": "PATIENT",
+    "primary_hospital_id": "LOADTEST",
+    "date_of_birth": "1980-01-01",
+    "sex": "u",
+    "identifiers": []
+  }
+}

@@ -1,0 +1,187 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+BASE_URL="${BASE_URL:-http://127.0.0.1:8081}"
+HOLD_SECONDS="${HOLD_SECONDS:-60}"
+RAMP_SECONDS="${RAMP_SECONDS:-15}"
+SLEEP_SECONDS="${SLEEP_SECONDS:-0.01}"
+RESULT_ROOT="${RESULT_ROOT:-$(pwd)/results}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+# Set K6_BIN explicitly when k6 is installed outside PATH, e.g.
+#   export K6_BIN=/opt/k6/k6
+K6_BIN="${K6_BIN:-}"
+
+LOADS=(100 250 500 1000)
+
+CORE_ENDPOINTS=(
+  getPatientList
+  getTableRowCount
+  persistPatient
+  isAuthenticated
+  auth-refresh
+)
+
+PROCESS_READ_ENDPOINTS=(
+  getProcessListById
+  getProcessById
+  getFormById
+  getRecursiveFormById
+  getFieldExtension
+  getViewByProcessIdRowCount
+  getViewByProcessId
+)
+
+PROCESS_WRITE_ENDPOINTS=(
+  persistProcessTemplate
+  persistProcessForm
+  persistRecursiveProcessForm
+  exportDataset
+  importDataset
+)
+
+VARIANT_ENDPOINTS=(
+  getSnvCache
+  loadSnvData
+  filterSnvData
+)
+
+if [[ -n "${ENDPOINTS:-}" ]]; then
+  read -r -a TARGETS <<< "$ENDPOINTS"
+else
+  TARGETS=("${CORE_ENDPOINTS[@]}" "${PROCESS_READ_ENDPOINTS[@]}" "${VARIANT_ENDPOINTS[@]}")
+  if [[ "${ENABLE_MUTATING_ENDPOINTS:-0}" == "1" ]]; then
+    TARGETS+=("${PROCESS_WRITE_ENDPOINTS[@]}")
+  fi
+fi
+
+mkdir -p "$RESULT_ROOT"
+
+resolve_k6() {
+  if [[ -n "$K6_BIN" ]]; then
+    if [[ ! -x "$K6_BIN" ]]; then
+      echo "K6_BIN is set but is not executable: $K6_BIN" >&2
+      exit 2
+    fi
+    printf '%s\n' "$K6_BIN"
+    return
+  fi
+
+  if command -v k6 >/dev/null 2>&1; then
+    command -v k6
+    return
+  fi
+
+  for candidate in \
+    "$SCRIPT_DIR/k6" \
+    "$SCRIPT_DIR/.bin/k6" \
+    "$REPO_ROOT/.bin/k6"; do
+    if [[ -x "$candidate" ]]; then
+      printf '%s\n' "$candidate"
+      return
+    fi
+  done
+
+  cat >&2 <<'MSG'
+k6 was not found.
+
+Install k6 and retry. Official installation methods:
+  Debian/Ubuntu:  ./install-k6.sh
+  Fedora/RHEL:    ./install-k6.sh
+  macOS:          brew install k6
+  Windows/WSL:    use the Linux instructions inside WSL, or install k6 natively.
+  Docker:         install Docker and either expose k6 via PATH or set K6_BIN to a local binary.
+
+Or point the runner directly at an existing binary:
+  export K6_BIN=/path/to/k6
+
+Verify with:
+  "$REPO_ROOT/install-k6.sh" --check
+MSG
+  exit 2
+}
+
+K6="$(resolve_k6)"
+
+command -v jq >/dev/null 2>&1 || {
+  echo "jq is required to parse k6 summary JSON. Install jq and retry." >&2
+  exit 2
+}
+
+if ! "$K6" version >/dev/null 2>&1; then
+  echo "Unable to execute k6 binary: $K6" >&2
+  exit 2
+fi
+
+require_env() {
+  local name="$1"
+  if [[ -z "${!name:-}" ]]; then
+    echo "Missing required environment variable: $name" >&2
+    exit 2
+  fi
+}
+
+if printf '%s\n' "${TARGETS[@]}" | grep -qx 'auth-refresh'; then
+  require_env REFRESH_SID_TOKEN
+else
+  require_env SID_TOKEN
+fi
+
+if printf '%s\n' "${TARGETS[@]}" | grep -qx 'persistPatient'; then
+  require_env PERSIST_PATIENT_BODY_FILE
+fi
+
+if [[ "${ENABLE_MUTATING_ENDPOINTS:-0}" == "1" ]]; then
+  : "${PT_TEMPLATE_BODY_FILE:=$SCRIPT_DIR/../fixtures/persist-process-template.json}"
+  : "${PT_FORM_BODY_FILE:=$SCRIPT_DIR/../fixtures/persist-process-form.json}"
+  : "${PT_RECURSIVE_FORM_BODY_FILE:=$SCRIPT_DIR/../fixtures/persist-recursive-process-form.json}"
+  export PT_TEMPLATE_BODY_FILE PT_FORM_BODY_FILE PT_RECURSIVE_FORM_BODY_FILE
+fi
+
+echo "k6=$K6"
+echo "BASE_URL=$BASE_URL"
+echo "LOADS=${LOADS[*]}"
+echo "TARGETS=${TARGETS[*]}"
+echo "RESULT_ROOT=$RESULT_ROOT"
+echo
+
+for target in "${TARGETS[@]}"; do
+  mkdir -p "$RESULT_ROOT/$target"
+  matrix="$RESULT_ROOT/$target/matrix.csv"
+
+  printf 'endpoint,vus,p50_ms,p95_ms,p99_ms,total_requests,failed_rate,overload_503s,server_5xx\n' > "$matrix"
+
+  for vus in "${LOADS[@]}"; do
+    summary="$RESULT_ROOT/$target/${vus}.json"
+    log="$RESULT_ROOT/$target/${vus}.log"
+
+    echo "=== ${target} @ ${vus} VUs ==="
+
+    TARGET_ENDPOINT="$target" \
+    BASE_URL="$BASE_URL" \
+    VUS="$vus" \
+    HOLD_SECONDS="$HOLD_SECONDS" \
+    RAMP_SECONDS="$RAMP_SECONDS" \
+    SLEEP_SECONDS="$SLEEP_SECONDS" \
+    "$K6" run \
+      --summary-export "$summary" \
+      "$SCRIPT_DIR/endpoint.js" \
+      >"$log" 2>&1
+
+    p50="$(jq -r '.metrics.endpoint_duration.values.med // 0' "$summary")"
+    p95="$(jq -r '.metrics.endpoint_duration.values["p(95)"] // 0' "$summary")"
+    p99="$(jq -r '.metrics.endpoint_duration.values["p(99)"] // 0' "$summary")"
+    total="$(jq -r '.metrics.endpoint_duration.values.count // 0' "$summary")"
+    failed="$(jq -r '.metrics.http_req_failed.values.rate // 0' "$summary")"
+    overload="$(jq -r '.metrics.overload_responses.values.count // 0' "$summary")"
+    errors5xx="$(jq -r '.metrics.server_error_responses.values.count // 0' "$summary")"
+
+    printf '%s,%s,%s,%s,%s,%s,%s,%s,%s\n' \
+      "$target" "$vus" "$p50" "$p95" "$p99" "$total" "$failed" "$overload" "$errors5xx" \
+      >> "$matrix"
+  done
+done
+
+echo
+echo "Matrix runs completed. CSV summaries are under: $RESULT_ROOT/<endpoint>/matrix.csv"

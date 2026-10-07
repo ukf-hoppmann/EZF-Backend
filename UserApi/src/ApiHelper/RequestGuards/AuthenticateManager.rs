@@ -953,7 +953,7 @@ impl AuthService {
     }
 }
 
-const REFRESH_SKEW_SECONDS: i64 = 60;
+const REFRESH_SKEW_SECONDS: i64 = 900;
 
 fn env_value_or_default(names: &[&str], default_value: &str) -> String {
     names

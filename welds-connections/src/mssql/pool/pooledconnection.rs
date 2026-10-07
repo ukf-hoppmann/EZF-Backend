@@ -7,14 +7,16 @@ use crate::row::Row;
 use crate::ExecuteResult;
 use async_mutex::Mutex as AsyncMutex;
 use async_trait::async_trait;
-use std::sync::mpsc::Sender;
+use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::OwnedSemaphorePermit;
 use tiberius::ToSql;
 
 pub struct PooledConnection {
     pub(crate) status: ConnectionStatus,
     // NOTE: this is an option so it can be taken when dropped
     pub(super) tiberius_conn: AsyncMutex<Option<TiberiusConn>>,
-    pub(super) conn_return: Sender<(TiberiusConn, ConnectionStatus)>,
+    pub(super) conn_return: UnboundedSender<(TiberiusConn, ConnectionStatus, OwnedSemaphorePermit)>,
+    pub(super) permit: Option<OwnedSemaphorePermit>,
 }
 
 impl PooledConnection {
@@ -43,8 +45,9 @@ impl Drop for PooledConnection {
         let mut conn: Option<TiberiusConn> = None;
         std::mem::swap(&mut conn, guard);
         let conn = conn.unwrap();
+        let permit = self.permit.take().expect("MSSQL pool permit missing");
         self.conn_return
-            .send((conn, self.status.clone()))
+            .send((conn, self.status.clone(), permit))
             .expect("Unable to return connection to pool");
     }
 }
