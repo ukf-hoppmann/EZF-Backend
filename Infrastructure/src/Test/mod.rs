@@ -25,8 +25,6 @@
 
 #[cfg(test)]
 mod infrastructure_integration_tests {
-    use base64::Engine;
-    use FilterContracts::FilterRoot;
     use ApplicationConfig::home_dir;
     use std::{ env, fs, path::{ Path, PathBuf }, sync::Once };
     use PluginContracts::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
@@ -35,19 +33,7 @@ mod infrastructure_integration_tests {
 
     const DEFAULT_TEST_USER: &str = "test_generator";
     const MOLGEN_DB: &str = "MolgenDB";
-    const TEST_PATIENT_FILTER: &str =
-        "table=patients&filter=eyJ0YWJsZWZpbHRlcnF1ZXJ5Ijp7InR5cGUiOiJvYmplY3QiLCJwcm9wZXJ0aWVzIjp7InNvcnRpbmciOm51bGwsImZpbHRlcmluZyI6eyJ0eXBlIjoib2JqZWN0IiwiZGVzY3JpcHRpb24iOiIiLCJjb25qdW5jdGlvbnMiOltdLCJjb2x1bW5zIjpbXX0sInN0YXJ0cm93IjpudWxsLCJlbmRyb3ciOm51bGx9LCJyZXF1aXJlZCI6W119fQ==";
     static TEST_ENV: Once = Once::new();
-
-    fn test_patient_filter() -> FilterRoot {
-        let encoded = TEST_PATIENT_FILTER.split("filter=")
-            .nth(1)
-            .expect("test filter must contain a filter parameter");
-        let decoded = base64::engine::general_purpose::STANDARD
-            .decode(encoded)
-            .expect("test patient filter must be valid base64");
-        serde_json::from_slice(&decoded).expect("test patient filter must be valid JSON")
-    }
 
     fn repository_root() -> PathBuf {
         Path::new(&home_dir()).to_path_buf()
@@ -192,57 +178,6 @@ mod infrastructure_integration_tests {
 
     #[test]
     #[ignore = "requires deployed plugins and a reachable MSSQL database configured by database.ini"]
-    fn patient_list_can_be_loaded_through_patient_manager() -> TestResult {
-        setup_runtime_environment()?;
-
-        let patient_manager = crate::PatientManager::build_service();
-        let patients = patient_manager.get_patient_list(&test_user(), test_patient_filter())?;
-
-        anyhow::ensure!(!patients.is_empty(), "PatientManager returned an empty patient list");
-
-        for patient in &patients {
-            anyhow::ensure!(
-                patient.id.as_deref().is_some_and(|id| !id.is_empty()),
-                "patient list entry is missing an id"
-            );
-            anyhow::ensure!(
-                !patient.first_name.is_empty(),
-                "patient list entry is missing first_name"
-            );
-            anyhow::ensure!(
-                !patient.last_name.is_empty(),
-                "patient list entry is missing last_name"
-            );
-            anyhow::ensure!(
-                !patient.primary_hospital_id.is_empty(),
-                "patient list entry is missing primary_hospital_id"
-            );
-
-            if let Some(identifiers) = patient.identifiers.as_ref() {
-                anyhow::ensure!(
-                    identifiers.iter().all(|identifier| !identifier.identifierType.is_empty()),
-                    "patient identifier has an empty type"
-                );
-            }
-        }
-
-        Ok(())
-    }
-
-    #[test]
-    #[ignore = "requires deployed plugins and a reachable MSSQL database configured by database.ini"]
-    fn patient_list_can_be_loaded_through_patient_manager_without_filter() -> TestResult {
-        setup_runtime_environment()?;
-
-        let patient_manager = crate::PatientManager::build_service();
-        let patients = patient_manager.get_patient_list(&test_user(), FilterRoot::default())?;
-
-        anyhow::ensure!(!patients.is_empty(), "PatientManager returned an empty patient list");
-        Ok(())
-    }
-
-    #[test]
-    #[ignore = "requires deployed plugins and a reachable MSSQL database configured by database.ini"]
     fn process_templates_can_be_loaded_from_process_tracker_endpoint() -> TestResult {
         let json = run_process_tracker_endpoint(
             "get-process-list-by-id",
@@ -259,30 +194,6 @@ mod infrastructure_integration_tests {
             "ProcessTracker returned an empty process template list"
         );
 
-        Ok(())
-    }
-
-    #[test]
-    #[ignore = "requires deployed plugins and a reachable MSSQL database configured by database.ini"]
-    fn patient_row_count_can_be_loaded_through_patient_manager() -> TestResult {
-        setup_runtime_environment()?;
-
-        let patient_manager = crate::PatientManager::build_service();
-        let count = patient_manager.get_patient_row_count(&test_user(), test_patient_filter())?;
-
-        eprintln!("PatientManager returned patient row count: {count}");
-        Ok(())
-    }
-
-    #[test]
-    #[ignore = "requires deployed plugins and a reachable MSSQL database configured by database.ini"]
-    fn patient_row_count_can_be_loaded_through_patient_manager_without_filter() -> TestResult {
-        setup_runtime_environment()?;
-
-        let patient_manager = crate::PatientManager::build_service();
-        let count = patient_manager.get_patient_row_count(&test_user(), FilterRoot::default())?;
-
-        eprintln!("PatientManager returned unfiltered patient row count: {count}");
         Ok(())
     }
 

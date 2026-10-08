@@ -1,36 +1,3 @@
-/// Provides utilities for validating and modifying OpenAPI query parameters and schemas.
-///
-/// This module contains functions for:
-/// - Validating table names in URL query strings
-/// - Finding and marking query parameters as multiline in OpenAPI specifications
-/// - Setting descriptions for query parameters in OpenAPI specs
-///
-/// # Constants
-///
-/// * `MULTILINE_FORMAT` - Format identifier string for multiline query parameters
-///
-/// # Functions
-///
-/// * `table_validation` - Validates that a query string contains a supported table name
-/// * `set_static_get_query_parameter_description` - Sets the description for a specific GET query parameter
-/// * `mark_query_parameters_as_multiline` - Marks all occurrences of a query parameter as multiline across the entire OpenAPI spec
-///
-/// # Internal Functions
-///
-/// * `find_inline_query_parameter` - Locates an inline query parameter by name in a parameter list
-/// * `mark_operation_parameters` - Marks query parameters in a specific HTTP operation
-/// * `mark_parameter_list` - Marks query parameters in a parameter list with error context tracking
-/// * `mark_parameter_as_multiline` - Marks a single parameter as multiline and validates its schema
-/// * `mark_schema_as_multiline` - Modifies a schema object to indicate multiline format
-use crate::ApiHelper::RequestGuards::NetworkResponse::NetworkResponse;
-use form_urlencoded;
-
-pub(crate) fn get_url_query_value_by_key(query: &str, key: &str) -> Option<String> {
-    form_urlencoded::parse(query.as_bytes())
-        .find(|(k, _)| k.eq_ignore_ascii_case(key))
-        .map(|(_, v)| v.into_owned())
-}
-
 use rocket_okapi::okapi::{
     openapi3::{ OpenApi, Operation, Parameter, ParameterValue, RefOr },
     schemars::schema::{ InstanceType, SchemaObject, SingleOrVec },
@@ -61,24 +28,6 @@ custom_derive! {
         Value = 0x4,
         FormValueId = 0x5,
     }
-}
-
-fn find_inline_query_parameter<'a>(
-    parameters: &'a mut [RefOr<Parameter>],
-    parameter_name: &str
-) -> Option<&'a mut Parameter> {
-    parameters.iter_mut().find_map(|entry| {
-        match entry {
-            RefOr::Object(parameter) if
-                parameter.location.eq_ignore_ascii_case("query") &&
-                parameter.name == parameter_name
-            => {
-                Some(parameter)
-            }
-
-            RefOr::Ref(_) | RefOr::Object(_) => None,
-        }
-    })
 }
 
 fn mark_operation_parameters(
@@ -203,65 +152,6 @@ fn mark_schema_as_multiline(schema: &mut SchemaObject, context: &str) -> Result<
     schema.format = Some(MULTILINE_FORMAT.to_owned());
 
     Ok(())
-}
-
-pub(crate) fn table_validation(query: &str) -> Result<(), NetworkResponse> {
-    let table_name = get_url_query_value_by_key(query, &UriQueryKey::Table.to_string()).ok_or_else(
-        || { NetworkResponse::BadRequest("Table name is missing for this operation".to_string()) }
-    )?;
-
-    if table_name.eq_ignore_ascii_case("patients") {
-        Ok(())
-    } else {
-        Err(
-            NetworkResponse::BadRequest(
-                "'patients' table only is supported for this operation".to_string()
-            )
-        )
-    }
-}
-
-pub(crate) fn set_static_get_query_parameter_description(
-    spec: &mut OpenApi,
-    path: &str,
-    parameter_name: &str,
-    description: impl Into<String>
-) -> Result<(), String> {
-    let parameter_name = parameter_name.trim();
-
-    if parameter_name.is_empty() {
-        return Err("The query parameter name must not be empty".to_owned());
-    }
-
-    let description = description.into();
-
-    let path_item = spec.paths
-        .get_mut(path)
-        .ok_or_else(|| { format!("OpenAPI path '{}' does not exist", path) })?;
-
-    {
-        let operation = path_item.get
-            .as_mut()
-            .ok_or_else(|| { format!("OpenAPI operation GET {} does not exist", path) })?;
-
-        if
-            let Some(parameter) = find_inline_query_parameter(
-                &mut operation.parameters,
-                parameter_name
-            )
-        {
-            parameter.description = Some(description.clone());
-            return Ok(());
-        }
-    }
-
-    if let Some(parameter) = find_inline_query_parameter(&mut path_item.parameters, parameter_name) {
-        parameter.description = Some(description);
-
-        return Ok(());
-    }
-
-    Err(format!("Query parameter '{}' was not found for GET {}", parameter_name, path))
 }
 
 pub(crate) fn mark_query_parameters_as_multiline(

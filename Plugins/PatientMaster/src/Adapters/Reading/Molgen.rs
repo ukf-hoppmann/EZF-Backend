@@ -1,30 +1,30 @@
-//! MolgenDB adapter for the PatientManager patient-list source port.
+//! MolgenDB adapter for the Patient plugin patient-list source port.
 //!
 //! This is the first migration slice out of the legacy MolgenDB patient-list implementation.
 //! The adapter talks only through `DatabaseContracts::DatabaseRequest` and maps the neutral
 //! database result into `PatientCore` at the application boundary.
-use UseCases::PatientManager::Application::patient_list::{
-    GetPatientListRequest,
-    PatientListSource,
+use crate::{
+    Application::patient_list::{ GetPatientListRequest, PatientListSource },
+    Support::read_sql_asset,
 };
 use DatabaseContracts::{
-    DatabaseRequest,
     DatabaseParameter,
+    DatabaseRequest,
     DatabaseRow,
     DatabaseType,
     DatabaseValue,
     QueryRequest,
     ResultColumn,
+    ResultSet,
 };
-use UseCases::PatientManager::Domain::PatientCore::{ Identifier, PatientCore, Sex };
+use crate::Entities::PatientCore::{ Identifier, PatientCore, Sex };
 use serde_json::json;
 use std::collections::BTreeMap;
 use uuid::Uuid;
 use rust_embed::RustEmbed;
-use crate::PatientManager::support::read_sql_asset;
 
 #[derive(RustEmbed)]
-#[folder = "src/PatientManager/sql/"]
+#[folder = "sql/"]
 struct SqlAssets;
 
 const PATIENT_LIST_SQL: &str = "patientRowResultData.sql";
@@ -178,10 +178,14 @@ fn build_user_ids_query() -> QueryRequest {
     }
 }
 
+fn execute_query(request: QueryRequest, operation: &str) -> Result<ResultSet, String> {
+    PluginContracts::ApiContract::execute_database_query(DatabaseRequest::Query(request), operation)
+}
+
 pub(crate) fn load_user_ids() -> Result<Vec<Uuid>, String> {
-    crate::Datasource::DatabaseExecutor
-        ::execute_query(DatabaseRequest::Query(build_user_ids_query()), "patient user scope")?
-        .rows.iter()
+    let result_set = execute_query(build_user_ids_query(), "patient user scope")?;
+    result_set.rows
+        .iter()
         .map(|row| required_uuid(row, "id"))
         .collect()
 }
@@ -191,11 +195,7 @@ fn load_identifiers(patient_ids: &[Uuid]) -> Result<BTreeMap<Uuid, Vec<Identifie
         return Ok(BTreeMap::new());
     }
 
-    let result_set = crate::Datasource::DatabaseExecutor::execute_query(
-        DatabaseRequest::Query(build_identifier_query(patient_ids)?),
-        "patient identifiers"
-    )?;
-
+    let result_set = execute_query(build_identifier_query(patient_ids)?, "patient identifiers")?;
     let mut identifier_map = BTreeMap::<Uuid, Vec<Identifier>>::new();
 
     for row in result_set.rows.iter() {
@@ -479,9 +479,8 @@ impl PatientListSource for MolgenPatientSource {
         request: &GetPatientListRequest
     ) -> Result<Vec<PatientCore>, String> {
         let user_ids = load_user_ids()?;
-        let patient_query = build_patient_query(&request.filter, &user_ids)?;
-        let patient_result = crate::Datasource::DatabaseExecutor::execute_query(
-            DatabaseRequest::Query(patient_query),
+        let patient_result = execute_query(
+            build_patient_query(&request.filter, &user_ids)?,
             "patient list"
         )?;
 

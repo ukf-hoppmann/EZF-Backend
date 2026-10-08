@@ -1,0 +1,25 @@
+[package]
+name = "PatientMaster"
+version = "0.5.1"
+edition = "2024"
+authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
+description = "Backend service for domain specific use cases"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/hoppmann/EZF-Backend.git"
+
+[dependencies]
+DatabaseContracts = {path = "../../DatabaseContracts"}
+FilterContracts = {path = "../../FilterContracts"}
+PluginContracts = {path = "../../PluginContracts"}
+base64 = "0.22.0"
+form_urlencoded = "1.2.2"
+serde = "*"
+serde_json = "*"
+rust-embed = "8.2.0"
+schemars = "0.8"
+urlencoding = "2.1.3"
+uuid = { version = "1", features = ["serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+
+[lib]
+crate-type = ["cdylib"]

@@ -3,8 +3,8 @@
 //! The application layer owns the patient persistence contract and deliberately does not depend
 //! on MolgenDB, Welds, or the legacy protocol/repository response format.
 
-use crate::PatientManager::Domain::PatientCore::PatientCore;
 use std::fmt;
+use crate::Entities::PatientCore::PatientCore;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PersistPatientRequest {
@@ -40,9 +40,7 @@ pub fn persist_patient_with(
     user_id: &str,
     request: &PersistPatientRequest
 ) -> Result<PatientCore, PersistPatientError> {
-    source
-        .persist_patient(user_id, request)
-        .map_err(PersistPatientError::Source)
+    source.persist_patient(user_id, request).map_err(PersistPatientError::Source)
 }
 
 #[cfg(test)]
@@ -75,8 +73,9 @@ mod tests {
             },
         };
 
-        persist_patient_with(&FakeSource, "user-1", &request)
-            .expect("source result should be returned");
+        persist_patient_with(&FakeSource, "user-1", &request).expect(
+            "source result should be returned"
+        );
     }
 
     struct FailingSource;
@@ -98,8 +97,9 @@ mod tests {
             patient: PatientCore::default(),
         };
 
-        let error = persist_patient_with(&FailingSource, "user-1", &request)
-            .expect_err("source failure must not be swallowed");
+        let error = persist_patient_with(&FailingSource, "user-1", &request).expect_err(
+            "source failure must not be swallowed"
+        );
 
         assert_eq!(error, PersistPatientError::Source("database unavailable".to_owned()));
     }

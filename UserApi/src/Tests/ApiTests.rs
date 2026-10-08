@@ -149,8 +149,7 @@ mod tests {
 
         let routes = ApiStartUp::prepareRocketRoutes(&catalog, &base_url_extension);
         let user_service = Infrastructure::UserIdentity::build_service();
-        let patient_manager = Infrastructure::PatientManager::build_service();
-        let app_state = AppState::new(main_config, user_service, patient_manager);
+        let app_state = AppState::new(main_config, user_service);
         let rocket = ApiStartUp::preapreRocketRestApi(
             false,
             rocket_config,

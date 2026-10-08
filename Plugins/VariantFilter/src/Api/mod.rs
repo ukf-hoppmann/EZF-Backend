@@ -23,13 +23,13 @@
 /// - `cache_error()` - Converts cache errors to plugin endpoint errors
 /// - `filter_engine_error()` - Converts filter engine errors to plugin endpoint errors
 use PluginContracts::ApiContract::{
-        PluginEndpointError,
-        PluginEndpointRequest,
-        PluginEndpointResponse,
-        PluginKind,
-        PluginManifest,
-        get,
-        post,
+    PluginEndpointError,
+    PluginEndpointRequest,
+    PluginEndpointResponse,
+    PluginKind,
+    PluginManifest,
+    get,
+    post,
 };
 use crate::{
     Adapters::Reading::Molgen::MolgenSnvSource,
@@ -287,7 +287,9 @@ fn cache_error(error: SnvCacheError) -> PluginEndpointError {
     )
 }
 
-fn filtered_cache_error(error: crate::Application::filtered_cache::FilteredCacheError) -> PluginEndpointError {
+fn filtered_cache_error(
+    error: crate::Application::filtered_cache::FilteredCacheError
+) -> PluginEndpointError {
     use crate::Application::filtered_cache::FilteredCacheError;
 
     match error {
@@ -298,11 +300,12 @@ fn filtered_cache_error(error: crate::Application::filtered_cache::FilteredCache
                 "The filtered result cache is temporarily at capacity",
                 Some(error.to_string())
             ),
-        _ => PluginEndpointError::internal(
-            "variant_filter_result_cache_failed",
-            "The filtered result could not be cached",
-            error.to_string()
-        ),
+        _ =>
+            PluginEndpointError::internal(
+                "variant_filter_result_cache_failed",
+                "The filtered result could not be cached",
+                error.to_string()
+            ),
     }
 }
 

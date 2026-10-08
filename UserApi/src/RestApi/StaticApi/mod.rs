@@ -26,27 +26,18 @@
 /// - State cookies expire after 10 minutes
 /// - Bearer token validation on protected endpoints
 use std::process::Command;
-use crate::ApiHelper::{
-    EntityWrapper::WrapupPatient::WrapupPatient,
-    RequestGuards::NetworkResponse::NetworkResponse,
-};
-use crate::ApiHelper::ApiError::ApiError;
+use crate::ApiHelper::RequestGuards::NetworkResponse::NetworkResponse;
 use crate::ApiHelper::AppState::AppState;
-use FilterContracts::FilterRoot;
-use UseCases::PatientManager::Domain::PatientCore::PatientCore;
-use UseCases::PatientManager::Application::service::PatientManagerService;
 use rocket::State;
 use rocket::serde::json::Json;
-use super::query;
 use crate::RestApi::LogFromUx;
 use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
 use crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken;
 use crate::ApiHelper::RequestGuards::{ AuthError, SID_TOKEN };
 use crate::{ ApiHelper::RequestGuards::{ Redirector::Redirector } };
-use crate::RestApi::auth::authenticated_user_id;
 use rocket::response::content::{ RawCss, RawJavaScript };
 use rocket::{ get, options, post };
-use base64::{ engine::general_purpose, Engine };
+use base64::Engine;
 use rand::TryRngCore;
 use rocket::http::Status;
 use rocket::form::FromForm;
@@ -83,146 +74,6 @@ fn read_backend_version(config: &ApplicationConfig::MainConfig) -> Result<String
         log::error!(target: crate::LOGGER_TARGET, "Backend version output was invalid UTF-8: {}", error);
         NetworkResponse::InternalServerError("Backend version is unavailable".to_owned())
     })
-}
-
-fn parse_patient_filter(query_value: Option<&String>) -> Result<FilterRoot, ApiError> {
-    let Some(query_value) = query_value else {
-        return Ok(FilterRoot::default());
-    };
-
-    let Some(encoded) = query::get_url_query_value_by_key(query_value, "filter") else {
-        return Ok(FilterRoot::default());
-    };
-
-    let decoded = general_purpose::STANDARD
-        .decode(encoded)
-        .map_err(|_|
-            ApiError::new(
-                "Invalid patient filter",
-                Some("Filter query is not valid base64".to_owned())
-            )
-        )?;
-
-    serde_json
-        ::from_slice::<FilterRoot>(&decoded)
-        .map_err(|error|
-            ApiError::new(
-                "Invalid patient filter",
-                Some(format!("Filter query JSON is invalid: {error}"))
-            )
-        )
-}
-
-async fn get_table_row_count(
-    patient_manager: PatientManagerService,
-    user_ident: String,
-    query_value: Option<String>
-) -> Result<Json<u32>, NetworkResponse> {
-    if let Some(query_text) = query_value.as_ref() {
-        query::table_validation(query_text)?;
-        log::debug!(target: crate::LOGGER_TARGET, "Table row count parameter setting: {}", query_text);
-    }
-
-    let filter = parse_patient_filter(query_value.as_ref()).map_err(|error| {
-        log::warn!(target: crate::LOGGER_TARGET, "Invalid patient filter: {}", error);
-        NetworkResponse::BadRequest(error.userMessage)
-    })?;
-
-    rocket::tokio::task
-        ::spawn_blocking(move || {
-            patient_manager
-                .get_patient_row_count(&user_ident, filter)
-                .map(Json)
-                .map_err(|error| {
-                    log::error!(
-                    target: crate::LOGGER_TARGET,
-                    "Patient row count failed for user {}: {}",
-                    user_ident,
-                    error
-                );
-                    NetworkResponse::InternalServerError(
-                        "Failed to load patient row count".to_owned()
-                    )
-                })
-        }).await
-        .map_err(|error| {
-            log::error!(target: crate::LOGGER_TARGET, "Patient row count worker failed: {}", error);
-            NetworkResponse::InternalServerError("Failed to load patient row count".to_owned())
-        })?
-}
-
-async fn get_patient_list(
-    patient_manager: PatientManagerService,
-    user_ident: String,
-    query_value: Option<String>
-) -> Result<Json<Vec<PatientCore>>, NetworkResponse> {
-    if let Some(query_text) = query_value.as_ref() {
-        query::table_validation(query_text)?;
-        log::debug!(target: crate::LOGGER_TARGET, "Patient list parameter setting: {}", query_text);
-    }
-
-    let filter = parse_patient_filter(query_value.as_ref()).map_err(|error| {
-        log::warn!(target: crate::LOGGER_TARGET, "Invalid patient filter: {}", error);
-        NetworkResponse::BadRequest(error.userMessage)
-    })?;
-
-    rocket::tokio::task
-        ::spawn_blocking(move || {
-            patient_manager
-                .get_patient_list(&user_ident, filter)
-                .map(Json)
-                .map_err(|error| {
-                    match error {
-                        UseCases::PatientManager::Application::patient_list::GetPatientListError::NotFound =>
-                            NetworkResponse::NotFound("No patients detected".to_owned()),
-                        UseCases::PatientManager::Application::patient_list::GetPatientListError::Source(
-                            source_error,
-                        ) => {
-                            log::error!(
-                        target: crate::LOGGER_TARGET,
-                        "Patient list failed for user {}: {}",
-                        user_ident,
-                        source_error
-                    );
-                            NetworkResponse::InternalServerError(
-                                "Failed to load patient list".to_owned()
-                            )
-                        }
-                    }
-                })
-        }).await
-        .map_err(|error| {
-            log::error!(target: crate::LOGGER_TARGET, "Patient list worker failed: {}", error);
-            NetworkResponse::InternalServerError("Failed to load patient list".to_owned())
-        })?
-}
-
-async fn persist_patient(
-    patient_manager: PatientManagerService,
-    user_ident: String,
-    patient: Json<WrapupPatient>
-) -> Result<Json<PatientCore>, NetworkResponse> {
-    let data = patient.into_inner();
-
-    rocket::tokio::task
-        ::spawn_blocking(move || {
-            patient_manager
-                .persist_patient(&user_ident, data.isNew, data.patient)
-                .map(Json)
-                .map_err(|error| {
-                    log::error!(
-                    target: crate::LOGGER_TARGET,
-                    "Persisting patient failed for user {}: {}",
-                    user_ident,
-                    error
-                );
-                    NetworkResponse::InternalServerError("Failed to persist patient".to_owned())
-                })
-        }).await
-        .map_err(|error| {
-            log::error!(target: crate::LOGGER_TARGET, "Patient persistence worker failed: {}", error);
-            NetworkResponse::InternalServerError("Failed to persist patient".to_owned())
-        })?
 }
 
 fn resolve_log_level(log_level: &str) -> Option<log::LevelFilter> {
@@ -612,42 +463,6 @@ pub async fn isAuthenticated(
     };
 
     result
-}
-
-#[function_name::named]
-#[openapi(tag = "Master data")]
-#[get("/getTableRowCount?<query..>")]
-pub async fn getTableRowCount(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    state: &State<AppState>,
-    query: Option<String>
-) -> Result<Json<u32>, NetworkResponse> {
-    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    get_table_row_count(state.patient_manager().clone(), user_id, query).await
-}
-
-#[function_name::named]
-#[openapi(tag = "Master data")]
-#[get("/getPatientList?<query>")]
-pub async fn getPatientList(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    state: &State<AppState>,
-    query: Option<String>
-) -> Result<Json<Vec<PatientCore>>, NetworkResponse> {
-    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    get_patient_list(state.patient_manager().clone(), user_id, query).await
-}
-
-#[function_name::named]
-#[openapi(tag = "Master data")]
-#[post("/persistPatient", format = "json", data = "<patient>")]
-pub async fn persistPatient(
-    token: Result<AuthorizeToken<'_>, NetworkResponse>,
-    state: &State<AppState>,
-    patient: Json<WrapupPatient>
-) -> Result<Json<PatientCore>, NetworkResponse> {
-    let user_id = authenticated_user_id(token.as_ref(), function_name!())?;
-    persist_patient(state.patient_manager().clone(), user_id, patient).await
 }
 
 #[function_name::named]

@@ -18,6 +18,7 @@ members = [
 	"UseCases",
 	"BackendSrv",
 	"Infrastructure",
+	"Plugins/PatientMaster",
 	"Plugins/VariantFilter",
     "Plugins/ProcessTracker",
 	"Plugins/Database/MolgenDB"

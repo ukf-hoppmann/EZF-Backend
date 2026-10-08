@@ -35,6 +35,7 @@ if cargo "$@"; then
         mv $PWD/target/debug/libMolgenDB.$SHARED_LIB $DEPLOYMENT_DIR/debug/plugins/database/MolgenDB/.        
         mv $PWD/target/debug/libProcessTracker.$SHARED_LIB $DEPLOYMENT_DIR/debug/plugins/.
         mv $PWD/target/debug/libVariantFilter.$SHARED_LIB $DEPLOYMENT_DIR/debug/plugins/.
+        mv $PWD/target/debug/libPatientMaster.$SHARED_LIB $DEPLOYMENT_DIR/debug/plugins/.
     elif [ "$#" -ne 3 ]; then
         echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
         echo "++     Running some post build steps for release...    ++"
@@ -55,6 +56,7 @@ if cargo "$@"; then
         mv $PWD/target/release/libMolgenDB.$SHARED_LIB $DEPLOYMENT_DIR/release/plugins/database/MolgenDB/.        
         mv $PWD/target/release/libProcessTracker.$SHARED_LIB $DEPLOYMENT_DIR/release/plugins/.
         mv $PWD/target/release/libVariantFilter.$SHARED_LIB $DEPLOYMENT_DIR/release/plugins/.
+        mv $PWD/target/release/libPatientMaster.$SHARED_LIB $DEPLOYMENT_DIR/release/plugins/.
 
     fi
 fi

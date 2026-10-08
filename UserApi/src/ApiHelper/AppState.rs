@@ -5,10 +5,7 @@
 //! of being read from a process-wide configuration singleton during request handling.
 use std::sync::{ atomic::{ AtomicBool, Ordering }, Arc };
 use ApplicationConfig::MainConfig;
-use UseCases::{
-    PatientManager::Application::service::PatientManagerService,
-    UserIdentity::Application::service::UserService,
-};
+use UseCases::{ UserIdentity::Application::service::UserService };
 use crate::ApiHelper::RequestGuards::AuthenticateManager::AuthService;
 use crate::ApiHelper::RequestGuards::CookiePolicy::CookiePolicy;
 
@@ -16,33 +13,23 @@ use crate::ApiHelper::RequestGuards::CookiePolicy::CookiePolicy;
 pub struct AppState {
     config: Arc<MainConfig>,
     user_service: UserService,
-    patient_manager: PatientManagerService,
     auth: Arc<AuthService>,
     cookie_policy: CookiePolicy,
     shutting_down: Arc<AtomicBool>,
 }
 
 impl AppState {
-    pub fn new(
-        config: MainConfig,
-        user_service: UserService,
-        patient_manager: PatientManagerService
-    ) -> Self {
-        Self::from_shared_config(Arc::new(config), user_service, patient_manager)
+    pub fn new(config: MainConfig, user_service: UserService) -> Self {
+        Self::from_shared_config(Arc::new(config), user_service)
     }
 
-    pub fn from_shared_config(
-        config: Arc<MainConfig>,
-        user_service: UserService,
-        patient_manager: PatientManagerService
-    ) -> Self {
+    pub fn from_shared_config(config: Arc<MainConfig>, user_service: UserService) -> Self {
         let cookie_policy = CookiePolicy::from_config(config.as_ref());
         let auth = Arc::new(AuthService::new(Arc::clone(&config), cookie_policy.clone()));
 
         Self {
             config,
             user_service,
-            patient_manager,
             auth,
             cookie_policy,
             shutting_down: Arc::new(AtomicBool::new(false)),
@@ -51,10 +38,6 @@ impl AppState {
 
     pub(crate) fn config(&self) -> &MainConfig {
         self.config.as_ref()
-    }
-
-    pub(crate) fn patient_manager(&self) -> &PatientManagerService {
-        &self.patient_manager
     }
 
     pub(crate) fn user_service(&self) -> &UserService {

@@ -3,9 +3,9 @@
 //! The SQL remains a database adapter concern. The adapter communicates with MolgenDB only
 //! through `DatabaseContracts` and reuses the PatientManager's neutral patient-filter compiler.
 use super::Molgen::{ build_filter_conditions, load_user_ids };
-use UseCases::PatientManager::Application::patient_row_count::{
-    GetPatientRowCountRequest,
-    PatientRowCountSource,
+use crate::{
+    Application::patient_row_count::{ GetPatientRowCountRequest, PatientRowCountSource },
+    Support::read_sql_asset,
 };
 use DatabaseContracts::{
     DatabaseParameter,
@@ -17,12 +17,11 @@ use DatabaseContracts::{
     ResultSet,
 };
 use rust_embed::RustEmbed;
-use crate::PatientManager::support::read_sql_asset;
 
 const PATIENT_ROW_COUNT_SQL: &str = "patientRowCountResultData.sql";
 
 #[derive(RustEmbed)]
-#[folder = "src/PatientManager/sql/"]
+#[folder = "sql/"]
 struct SqlAssets;
 
 fn build_patient_row_count_sql(
@@ -82,6 +81,10 @@ fn map_result(result_set: ResultSet) -> Result<u32, String> {
     }
 }
 
+fn execute_query(request: QueryRequest, operation: &str) -> Result<ResultSet, String> {
+    PluginContracts::ApiContract::execute_database_query(DatabaseRequest::Query(request), operation)
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct MolgenPatientRowCountSource;
 
@@ -92,10 +95,9 @@ impl PatientRowCountSource for MolgenPatientRowCountSource {
         request: &GetPatientRowCountRequest
     ) -> Result<u32, String> {
         let user_ids = load_user_ids()?;
-        let query = build_patient_row_count_query(&request.filter, &user_ids)?;
         map_result(
-            crate::Datasource::DatabaseExecutor::execute_query(
-                DatabaseRequest::Query(query),
+            execute_query(
+                build_patient_row_count_query(&request.filter, &user_ids)?,
                 "patient row count"
             )?
         )

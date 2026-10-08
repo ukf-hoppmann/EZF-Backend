@@ -29,10 +29,7 @@
 /// - OpenAPI documentation and Swagger UI (if enabled) mounted at `{base_url_extension}/docs`
 /// - CORS pre-flight options handler at `/`
 use super::ApiFairings::ApiCors;
-use crate::RestApi::query::{
-    mark_query_parameters_as_multiline,
-    set_static_get_query_parameter_description,
-};
+use crate::RestApi::query::mark_query_parameters_as_multiline;
 use crate::RestApi::{ StaticApi, DynamicApi::PluginRouteFactory };
 use PluginContracts::ApiContract::{ PluginCatalog, PluginHttpMethod };
 use PluginHost::Factory::{ self, PluginLoadPolicy, PluginManagerError, PluginRuntimeConfig };
@@ -46,6 +43,9 @@ use crate::ApiHelper::AppState::AppState;
 use std::{ collections::HashMap, fmt, thread };
 
 pub const REQUIRED_API_ENDPOINTS: &[(PluginHttpMethod, &str)] = &[
+    (PluginHttpMethod::Get, "/getTableRowCount"),
+    (PluginHttpMethod::Get, "/getPatientList"),
+    (PluginHttpMethod::Post, "/persistPatient"),
     (PluginHttpMethod::Get, "/getProcessListById"),
     (PluginHttpMethod::Get, "/getProcessById"),
     (PluginHttpMethod::Get, "/getFormById"),
@@ -134,36 +134,6 @@ fn join_api_path(base_path: &str, child: &str) -> String {
 
 fn extend_static_openapi(spec: &mut OpenApi) -> Result<(), String> {
     let operation = spec.paths
-        .get_mut("/getTableRowCount")
-        .and_then(|path_item| path_item.get.as_mut())
-        .ok_or_else(|| { "OpenAPI operation GET /getTableRowCount is missing".to_owned() })?;
-    operation.summary = Some("Load row count of table".to_owned());
-    set_static_get_query_parameter_description(
-        spec,
-        "/getTableRowCount",
-        "query",
-        "Query: table={tablename}[&filter=<base64 encoded filter JSON>]"
-    )?;
-
-    let operation = spec.paths
-        .get_mut("/getPatientList")
-        .and_then(|path_item| path_item.get.as_mut())
-        .ok_or_else(|| { "OpenAPI operation GET /getPatientList is missing".to_owned() })?;
-    operation.summary = Some("Load patient list".into());
-    set_static_get_query_parameter_description(
-        spec,
-        "/getPatientList",
-        "query",
-        "Query: table={tablename}[&filter=<base64 encoded filter JSON>]"
-    )?;
-
-    let operation = spec.paths
-        .get_mut("/persistPatient")
-        .and_then(|path_item| path_item.post.as_mut())
-        .ok_or_else(|| { "OpenAPI operation POST /persistPatient is missing".to_owned() })?;
-    operation.summary = Some("Save patient".into());
-
-    let operation = spec.paths
         .get_mut("/persistLogFromUi")
         .and_then(|path_item| path_item.post.as_mut())
         .ok_or_else(|| { "OpenAPI operation POST /persistLogFromUi is missing".to_owned() })?;
@@ -181,10 +151,7 @@ pub fn prepareRocketRoutes(
     let (mut endpoints, mut openapi_spec) =
         openapi_get_routes_spec![settings:
             StaticApi::getLoginUrl,
-            StaticApi::getTableRowCount,
-            StaticApi::getPatientList,
             StaticApi::persistLogFromUi,
-            StaticApi::persistPatient
         ];
 
     extend_static_openapi(&mut openapi_spec)?;

@@ -1,4 +1,4 @@
-//! PatientManager-local technical helpers.
+//! Patient-local technical helpers.
 //!
 //! These helpers deliberately stay inside the plugin. They are not application-wide
 //! database infrastructure and therefore must not depend on application-level database helpers.

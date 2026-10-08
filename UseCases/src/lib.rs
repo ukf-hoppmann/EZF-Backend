@@ -21,6 +21,5 @@
 /// Operations may fail due to application-specific configuration, permission,
 /// or persistence errors.
 
-pub mod PatientManager;
 pub mod DataTransfer;
 pub mod UserIdentity;

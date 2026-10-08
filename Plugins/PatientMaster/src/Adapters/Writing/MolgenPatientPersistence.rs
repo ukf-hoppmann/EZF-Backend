@@ -2,9 +2,9 @@
 //!
 //! This is the active PatientManager persistence adapter. The former `SINGLEPATIENT`
 //! MolgenDB transformation has been removed.
-use UseCases::PatientManager::Application::persist_patient::{
-    PatientPersistenceSource,
-    PersistPatientRequest,
+use crate::{
+    Application::persist_patient::{ PatientPersistenceSource, PersistPatientRequest },
+    Support::read_sql_asset,
 };
 use DatabaseContracts::{
     DatabaseParameter,
@@ -14,15 +14,15 @@ use DatabaseContracts::{
     ExecuteRequest,
     QueryRequest,
     ResultColumn,
+    ResultSet,
 };
-use UseCases::PatientManager::Domain::PatientCore::{ PatientCore, Sex };
+use crate::Entities::PatientCore::{ PatientCore, Sex };
 use rust_embed::RustEmbed;
 use serde_json::Value;
 use uuid::Uuid;
-use crate::PatientManager::support::read_sql_asset;
 
 #[derive(RustEmbed)]
-#[folder = "src/PatientManager/sql/"]
+#[folder = "sql/"]
 struct SqlAssets;
 
 const PERSIST_PATIENT_SQL: &str = "persist_patient.sql";
@@ -113,12 +113,19 @@ fn build_verification_query(patient_id: Uuid) -> QueryRequest {
 }
 
 fn execute_verification_query(request: QueryRequest) -> Result<bool, String> {
-    let result = crate::Datasource::DatabaseExecutor::execute_query(
-        DatabaseRequest::Query(request),
-        "patient verification"
-    )?;
-
+    let result = execute_query(request, "patient verification")?;
     Ok(!result.rows.is_empty())
+}
+
+fn execute_query(request: QueryRequest, operation: &str) -> Result<ResultSet, String> {
+    PluginContracts::ApiContract::execute_database_query(DatabaseRequest::Query(request), operation)
+}
+
+fn execute_database(request: ExecuteRequest) -> Result<(), String> {
+    PluginContracts::ApiContract::execute_database_statement(
+        DatabaseRequest::Execute(request),
+        "patient persistence"
+    )
 }
 
 impl PatientPersistenceSource for MolgenPatientPersistence {
@@ -133,10 +140,7 @@ impl PatientPersistenceSource for MolgenPatientPersistence {
             .parse::<Uuid>()
             .map_err(|error| format!("patient id is not a valid UUID: {error}"))?;
 
-        crate::Datasource::DatabaseExecutor::execute_statement(
-            DatabaseRequest::Execute(build_execute_request(user_id, request)?),
-            "patient persistence"
-        )?;
+        execute_database(build_execute_request(user_id, request)?)?;
 
         if !execute_verification_query(build_verification_query(patient_id))? {
             return Err(format!("patient '{patient_id}' was not found after persistence"));
@@ -149,7 +153,7 @@ impl PatientPersistenceSource for MolgenPatientPersistence {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use UseCases::PatientManager::Domain::PatientCore::Identifier;
+    use crate::Entities::PatientCore::Identifier;
 
     fn patient() -> PatientCore {
         PatientCore {
