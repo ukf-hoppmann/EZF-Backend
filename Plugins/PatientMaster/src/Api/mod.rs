@@ -332,5 +332,7 @@ fn persist_patient(
             patient: patient.patient,
         })
     ).map_err(|error| { error_data("Failed to load patient master data", error.to_string()) });
-    PluginEndpointResponse::json(200, &result)
+
+    let error = result.err().map(|error| error.clone());
+    PluginEndpointResponse::json(200, &error)
 }
