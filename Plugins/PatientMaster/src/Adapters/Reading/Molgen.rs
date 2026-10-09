@@ -1,4 +1,4 @@
-//! MolgenDB adapter for the Patient plugin patient-list source port.
+//! MolgenDB adapter for the PatientMaster plugin patient-list source port.
 //!
 //! This is the first migration slice out of the legacy MolgenDB patient-list implementation.
 //! The adapter talks only through `DatabaseContracts::DatabaseRequest` and maps the neutral
@@ -149,7 +149,7 @@ fn build_identifier_query(patient_ids: &[Uuid]) -> Result<QueryRequest, String> 
         .join(",");
 
     let template = read_sql_asset::<SqlAssets>(PATIENT_IDENTIFIER_SQL).ok_or_else(||
-        format!("PatientManager SQL asset '{PATIENT_IDENTIFIER_SQL}' is missing")
+        format!("PatientMaster SQL asset '{PATIENT_IDENTIFIER_SQL}' is missing")
     )?;
 
     Ok(QueryRequest {
@@ -222,14 +222,14 @@ fn resolve_filter_value_type<'a>(
 ) -> Result<FilterValueType<'a>, String> {
     if !filter_type.eq_ignore_ascii_case("NAME") {
         return Err(
-            format!("PatientManager only supports NAME filters; received type '{filter_type}'")
+            format!("PatientMaster only supports NAME filters; received type '{filter_type}'")
         );
     }
 
     match column_label.trim().to_ascii_lowercase().as_str() {
         "first_name" | "last_name" | "primary_hospital_id" | "date_of_birth" | "sex" =>
             Ok(FilterValueType::Static(column_label)),
-        _ => Err(format!("Unsupported PatientManager filter column: {column_label}")),
+        _ => Err(format!("Unsupported PatientMaster filter column: {column_label}")),
     }
 }
 
@@ -299,7 +299,7 @@ fn compile_conditions(
             if let Some(existing) = logic.as_ref() {
                 if existing != &normalized {
                     return Err(
-                        "Mixed AND/OR conjunctions within one PatientManager filter expression are not supported".to_owned()
+                        "Mixed AND/OR conjunctions within one PatientMaster filter expression are not supported".to_owned()
                     );
                 }
             } else {
@@ -421,7 +421,7 @@ fn build_patient_sql(filter: &FilterContracts::FilterRoot) -> Result<(String, St
     let filter_json = build_filter_conditions(filter)?;
 
     let statement = read_sql_asset::<SqlAssets>(PATIENT_LIST_SQL).ok_or_else(||
-        format!("PatientManager SQL asset '{PATIENT_LIST_SQL}' is missing")
+        format!("PatientMaster SQL asset '{PATIENT_LIST_SQL}' is missing")
     )?;
 
     // Filter JSON is supplied as a bound SQL parameter rather than interpolated into the
@@ -590,7 +590,7 @@ mod tests {
         });
 
         let error = build_filter_conditions(&root).expect_err(
-            "PatientManager does not support ID filters"
+            "PatientMaster does not support ID filters"
         );
         assert!(error.contains("only supports NAME filters"));
     }
@@ -613,7 +613,7 @@ mod tests {
         let error = build_filter_conditions(&root).expect_err(
             "unsupported NAME columns must be rejected"
         );
-        assert!(error.contains("Unsupported PatientManager filter column"));
+        assert!(error.contains("Unsupported PatientMaster filter column"));
     }
 
     #[test]

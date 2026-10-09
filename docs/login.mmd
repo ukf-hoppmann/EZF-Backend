@@ -1,44 +1,29 @@
 sequenceDiagram
     autonumber
-    actor U as User
-    participant JwTokenFactory
-    participant JwTokenManager
-    participant MainConfigFactory
-    participant SecureHttpFactory
-    participant AuthenticateManager
-    participant PatientManagerService
+    actor User as User
+    participant Rocket as UserApi / Rocket
+    participant State as AppState
+    participant OIDC as Keycloak / upstream IdP
+    participant Auth as AuthService
+    participant UserService as UseCases::UserIdentity
+    participant Adapter as Infrastructure::UserIdentity
     participant CookieJar
 
-    U->>JwTokenFactory: Login(token, cookies, audienceId)
-    JwTokenFactory->>JwTokenManager: login(token, cookies, audienceId)
-    
-    JwTokenManager->>MainConfigFactory: getConfig()
-    MainConfigFactory-->>JwTokenManager: mainConfig
+    User->>Rocket: GET /login
+    Rocket->>State: Read injected MainConfig
+    Rocket->>CookieJar: Set OIDC_STATE cookie
+    Rocket-->>User: Redirect to OIDC authorization endpoint
 
-    JwTokenManager->>SecureHttpFactory: readoiconfig(endpoint)
-    SecureHttpFactory-->>JwTokenManager: OpenID config JSON
-
-    JwTokenManager->>SecureHttpFactory: saveOiPublicKey(keys)
-    SecureHttpFactory-->>JwTokenManager: Public Key (x5c)
-    
-    JwTokenManager->>AuthenticateManager: decoder(token, audienceId, publicKey)
-    AuthenticateManager-->>JwTokenManager: JWT TokenData
-
-    JwTokenManager->>JwTokenManager: GetSid(jwt, sidkey)
-    JwTokenManager->>JwTokenManager: CreateUser(jwt, userkeys)
-
-    JwTokenManager->>CookieJar: add(Cookie<session_id>)
-    CookieJar-->>JwTokenManager: Cookie added
-
-    JwTokenManager->>PatientManagerService: persist_user(UserCore)
-    PatientManagerService-->>JwTokenManager: Result (Ok or Err)
-
-    JwTokenManager->>JwTokenManager: addToken(sid, token)
-    
-    alt Success
-        JwTokenManager-->>JwTokenFactory: return Some(session_id)
-    else Failure
-        JwTokenManager-->>JwTokenFactory: return None
-    end
-
-    JwTokenFactory-->>U: session_id / None
+    User->>OIDC: Authenticate and authorize
+    OIDC-->>User: Redirect to /redirect?code=...&state=...
+    User->>Rocket: GET /redirect
+    Rocket->>State: Validate returned state against cookie
+    Rocket->>OIDC: Exchange authorization code and validate identity
+    OIDC-->>Rocket: Token response / identity claims
+    Rocket->>Auth: Authenticate and create session
+    Auth->>UserService: persist_user(UserCore)
+    UserService->>Adapter: UserPersistenceSource call
+    Adapter-->>UserService: Result
+    UserService-->>Auth: Result
+    Auth-->>Rocket: Session cookie / authentication result
+    Rocket-->>User: Redirect to configured application route

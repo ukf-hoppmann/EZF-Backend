@@ -1,4 +1,4 @@
-//! Composed PatientManager application service.
+//! Composed UserIdentity application service.
 //!
 //! This type is the runtime application boundary consumed by API/host layers. It owns only
 //! application ports; concrete database adapters are supplied by the composition root.

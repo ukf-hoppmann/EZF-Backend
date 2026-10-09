@@ -1,17 +1,17 @@
-//! Concrete User composition for the Infrastructure layer.
+//! Concrete UserIdentity composition for the Infrastructure layer.
 //!
-//! The UseCases crate owns the application contracts and source ports. This module wires those
-//! ports to the active database adapters without exposing adapter implementations to UserApi.
+//! The `UseCases::UserIdentity` crate owns the user-persistence contract and source port. This
+//! module wires that port to the active database adapter without exposing adapter details to `UserApi`.
 mod Adapters;
 mod support;
 
 use std::sync::Arc;
 use UseCases::UserIdentity::Application::service::UserService;
 
-/// Builds the application-facing PatientManager service from the active infrastructure adapters.
+/// Builds the application-facing UserIdentity service from the active infrastructure adapter.
 ///
-/// This is the composition-root boundary: UserApi consumes only `PatientManagerService` and never
-/// needs to know which concrete database adapter implements the application ports.
+/// This is a composition-root boundary: `UserApi` consumes only `UserService` and does not know
+/// which concrete database adapter implements the application port.
 pub fn build_service() -> UserService {
     UserService::new(
         Arc::new(Adapters::Writing::MolgenUserPersistence::MolgenUserPersistence::default())

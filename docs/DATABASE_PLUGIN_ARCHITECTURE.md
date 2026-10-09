@@ -3,7 +3,7 @@
 [Deutsche Fassung](DATABASE_PLUGIN_ARCHITECTURE_DE.md) · [Main documentation](../README.md)
 
 This document describes the database-plugin boundary introduced for `VariantFilter` and the
-current migration state of `MolgenDB` and `ProcessTracker`. The former shared `Entities` crate has been removed completely; domain models now live at their respective business boundaries.
+current migration state of `MolgenDB` and `ProcessTracker`. The former shared `Entities` crate has been removed completely; domain models now live at their respective business boundaries. `PatientMaster` is the domain owner of patient master-data behavior; `UseCases::UserIdentity` remains a separate application boundary for user persistence.
 
 ## Goal
 
@@ -20,12 +20,12 @@ The migrated SNV path follows this rule:
 - the `VariantFilter` application service owns validation, normalization, and cache publication.
 
 Both ProcessTracker process-list reads, the process/form-list read, the direct and recursive
-form-field reads, the field-extension read, and both process-view reads now use the same
-neutral capability. The PatientManager migration uses the same capability for patient list,
-patient row count, patient persistence, and user persistence. Its infrastructure adapters now
-share one central database-plugin execution boundary, so they no longer duplicate plugin lookup,
-lazy loading, or `execute_database` dispatch. Legacy compatibility paths remain available while
-migration proceeds one vertical slice at a time.
+form-field reads, the field-extension read, and both process-view reads use the neutral capability.
+`PatientMaster` owns the patient list, row-count, and patient-persistence use cases, their query/filter
+semantics, SQL assets, and result mapping inside the domain plugin. It invokes the neutral database
+capability via `PluginContracts` and `DatabaseContracts`; patient behavior is not an Infrastructure-owned service. User persistence is deliberately separate: `UseCases::UserIdentity`
+owns that application contract and `Infrastructure::UserIdentity` provides its active adapter.
+Legacy compatibility paths remain available for the slices not yet migrated.
 
 ## Current topology
 
@@ -34,16 +34,16 @@ flowchart TB
     API["VariantFilter endpoint"] --> Load["SNV load service"]
     Load --> Port["SnvLoadSource"]
     Port --> Adapter["VariantFilter Molgen adapter"]
-    Adapter --> VFExec["Infrastructure database-plugin executor"]
-    VFExec --> Contracts["DatabaseContracts"]
+    Adapter --> Exec["Infrastructure database-plugin executor"]
+    Exec --> Contracts["DatabaseContracts"]
     Contracts --> Generic["MolgenDB GenericDatabase"]
     Generic --> MSSQL[(Microsoft SQL Server)]
     PT["ProcessTracker migrated reads/writes"] --> PTAdapter["ProcessTracker Molgen adapters"]
-    PTAdapter --> Exec["Infrastructure database-plugin executor"]
-    Exec --> Contracts
-    PM["PatientManager"] --> PMAdapter["Infrastructure PatientManager adapters"]
-    PMAdapter --> PMExec["Infrastructure database-plugin executor"]
-    PMExec --> Contracts
+    PTAdapter --> Exec
+    PM["PatientMaster domain plugin"] --> HostCap["PluginHost host-service DB capability"]
+    HostCap --> Exec
+    UserIdentity["UseCases::UserIdentity"] --> UserAdapter["Infrastructure::UserIdentity adapter"]
+    UserAdapter --> Exec
     Remaining["Remaining ProcessTracker reads/writes"] --> Legacy["Protocol and repositories"]
     Legacy --> Molgen["MolgenDB legacy dispatch"]
     Molgen --> MSSQL
@@ -51,8 +51,9 @@ flowchart TB
 
 ## Shared database execution boundary
 
-`Infrastructure::Datasource::DatabaseExecutor` is the single runtime boundary used by the migrated
-PatientManager, ProcessTracker, and VariantFilter adapters. It does not identify a concrete database
+`Infrastructure::Datasource::DatabaseExecutor` remains the runtime boundary for the migrated
+`UserIdentity`, `ProcessTracker`, and `VariantFilter` adapters. `PatientMaster` accesses the same
+neutral database capability through the plugin host's registered host-service capability. It does not identify a concrete database
 implementation such as MolgenDB. Instead, it asks the plugin factory for the unique loaded plugin whose
 manifest declares `PluginKind::DataSource`, and it lazily discovers database plugins below the runtime
 `plugins/database` directory when necessary. It then dispatches through `IPlugin::execute_database`
@@ -68,6 +69,9 @@ parameter mapping, and domain/result mapping.
 | `MolgenDB::GenericDatabase` | connection, transaction, binding, execution, typed decoding | SNV SQL or domain DTOs |
 | `VariantFilter::Adapters::Molgen` | SNV SQL, patient-ID encoding, requested columns, payload extraction | plugin loading, cache transactions, and domain validation |
 | `VariantFilter::Application::load` | request checks, load ticket, normalization, model validation, cache publication | connector details |
+| `PatientMaster` | patient master-data use cases, filter/query semantics, SQL assets, result mapping, patient endpoint contract | HTTP/Rocket, connection management, generic database implementation |
+| `UseCases::UserIdentity` | user-persistence application contract and user model | patient master-data behavior and SQL adapter details |
+| `Infrastructure::UserIdentity` | concrete user-persistence adapter and wiring | patient endpoints and domain rules |
 | `ProcessTracker` | process use cases, SQL, and result mapping in its adapters | plugin loading and generic database execution |
 | Domain models | live in their respective use-case or plugin boundaries | centralized legacy DTO collection |
 
@@ -171,6 +175,17 @@ function-based compatibility calls. The previous VariantFilter Protocol implemen
 application service and Molgen adapter are the only SNV implementation in the VariantFilter module.
 The old MolgenDB genetic transformation remains a separate legacy artifact until the corresponding
 database-side cleanup is scheduled.
+
+## PatientMaster ownership boundary
+
+The `PatientMaster` dynamic domain plugin owns `/getTableRowCount`, `/getPatientList`, and
+`/persistPatient`. Its `Api` module validates endpoint input; `Application` defines the patient use
+cases; `Entities` owns `PatientCore` and related domain data; `Adapters` owns patient SQL and the
+mapping to neutral database contracts. `MolgenDB` remains unaware of patient-specific semantics.
+
+The user-persistence path used during authentication and CLI system-user creation remains under
+`UseCases::UserIdentity` and `Infrastructure::UserIdentity`. This is a separate concern and should not
+be folded into the patient plugin merely because the tables are related.
 
 ## Rules for new database-backed use cases
 

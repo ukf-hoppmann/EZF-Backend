@@ -2,7 +2,7 @@
 
 [Project README](../README.md) · [Deutsche Version](REST_API_ARCHITECTURE_DE.md)
 
-**Project baseline:** EZF-Backend 3.1.0
+**Project baseline:** EZF-Backend 3.5.0
 **Scope:** Rocket startup, static routes in `UserApi`, dynamic plugin routes, the plugin contract, authentication and authorization, OpenAPI/Swagger, and the process for adding endpoints.
 
 > [!IMPORTANT]
@@ -12,8 +12,8 @@
 
 EZF-Backend combines two kinds of REST endpoints:
 
-- **Static endpoints** are defined in `UserApi` at compile time. They belong to the platform, login and session handling, or the patient master-data functionality that remains static.
-- **Dynamic endpoints** are described by domain plugins through a framework-neutral manifest. During startup, `UserApi` turns the descriptors into real Rocket routes and merges them into the central OpenAPI document.
+- **Static endpoints** are defined in `UserApi` at compile time. They belong to the platform, login/session handling, or platform services such as UI logging.
+- **Dynamic endpoints** are described and executed by domain plugins through a framework-neutral manifest. During startup, `UserApi` turns those descriptors into Rocket routes and merges them into the central OpenAPI document. `PatientMaster` owns the patient master-data endpoints.
 
 The central boundary is:
 
@@ -28,7 +28,7 @@ This yields five mandatory rules:
 2. Plugins do not return `rocket::Route` objects and do not depend on `UserApi`.
 3. A domain plugin exports a `PluginManifest`, `PluginEndpointDescriptor` values, and `handle_endpoint()`.
 4. The `PluginManager` loads API plugins before Rocket starts and creates a validated `PluginCatalog`.
-5. Patient master data remains static for now; no `PatientData` plugin is part of this architecture.
+5. `PatientMaster` is the business owner of patient-list, patient-count, and patient-persistence behavior. These endpoints are dynamic plugin endpoints; `UserApi` remains their HTTP/security publication boundary.
 
 ## 2. Component overview
 
@@ -40,14 +40,18 @@ flowchart TB
     Catalog["PluginCatalog\nendpoints"]
 
     UserApi["UserApi\nRocket and security boundary"]
-    StaticApi["Static API\nlogin, sessions, master data"]
+    StaticApi["Static API\nlogin, sessions, UI logging"]
     RouteFactory["PluginRouteFactory\nmanifest → Rocket/OpenAPI"]
+    DynamicHandler["PluginEndpointHandler\nrequest/response bridge"]
+    PluginHost["PluginHost\nABI invocation and lifecycle"]
     Auth["AuthorizeToken\nsession and UMA"]
     Swagger["OpenAPI + Swagger UI"]
 
+    PatientMaster["PatientMaster\npatient master-data domain"]
     ProcessTracker["ProcessTracker\nprocess domain API"]
     VariantFilter["VariantFilter\nSNV API"]
     Panels["Panels\ncurrently no public API"]
+    DatabaseContracts["DatabaseContracts\nneutral DB requests/results"]
     MolgenDB["MolgenDB\ndata source"]
     Onkostar["Onkostar\ndata source"]
 
@@ -66,11 +70,17 @@ flowchart TB
     UserApi --> RouteFactory
     UserApi --> Auth
     UserApi --> Swagger
+    RouteFactory --> DynamicHandler
+    DynamicHandler --> PluginHost
 
-    RouteFactory --> ProcessTracker
-    RouteFactory --> VariantFilter
-    ProcessTracker --> MolgenDB
-    VariantFilter --> MolgenDB
+    PluginHost --> PatientMaster
+    PluginHost --> ProcessTracker
+    PluginHost --> VariantFilter
+    PluginHost --> Panels
+    PatientMaster --> DatabaseContracts
+    ProcessTracker --> DatabaseContracts
+    VariantFilter --> DatabaseContracts
+    DatabaseContracts --> MolgenDB
 ```
 
 ### Responsibilities
@@ -79,7 +89,7 @@ flowchart TB
 | -------------------- | ------------------------------------------------------------------------------------------------------ |
 | `BackendSrv`         | Process startup, CLI, configuration, and starting `UserApi`                                            |
 | `UserApi`            | Rocket instance, mount points, login, sessions, request guards, CORS, OpenAPI, Swagger, HTTP responses |
-| `StaticApi/mod.rs`   | Static Rocket handlers, Swagger assets, and login/session routes                                       |
+| `StaticApi/mod.rs`   | Static platform Rocket handlers, Swagger assets, and login/session routes                              |
 | `ApiStartUp.rs`      | Plugin preload, catalog retrieval, route and OpenAPI construction, Rocket launch                       |
 | `PluginRouteFactory` | Translate plugin endpoint descriptors into Rocket routes and OpenAPI operations                        |
 | `PluginManager`      | Discover, load, initialize, retain, and unload libraries; rebuild the catalog                          |
@@ -109,20 +119,21 @@ These routes remain in the static `UserApi` module:
 
 Login, Keycloak/LDAP brokering, JWKS validation, token refresh, session cookies, and UMA authorization remain entirely inside `UserApi`.
 
-### 3.2 Static patient master data
+### 3.2 PatientMaster domain endpoints
 
-As required, master data continues to use the existing static path:
+`PatientMaster` owns the patient master-data behavior and publishes these endpoints through its plugin manifest:
 
-| Method | Path                | Implementation                                                                                      |
-| ------ | ------------------- | --------------------------------------------------------------------------------------------------- |
-| `GET`  | `/getTableRowCount` | `StaticApi::getTableRowCount` → private validation helper → `PatientManagerService` |
-| `GET`  | `/getPatientList`   | `StaticApi::getPatientList` → private validation helper → `PatientManagerService`   |
-| `POST` | `/persistPatient`   | `StaticApi::persistPatient` → private helper → `PatientManagerService`                                           |
-| `POST` | `/persistLogFromUi` | `StaticApi::persistLogFromUi` → private logging helper                                              |
+| Method | Path | Owner | Responsibility |
+| --- | --- | --- | --- |
+| `GET` | `/getTableRowCount` | `PatientMaster` | Filter-aware patient row count |
+| `GET` | `/getPatientList` | `PatientMaster` | Filter-aware patient list and identifier mapping |
+| `POST` | `/persistPatient` | `PatientMaster` | Patient persistence |
 
-These paths are reserved by the plugin contract so that no plugin can override them.
+These endpoints are required at API startup. If the `PatientMaster` plugin is missing or does not register the required paths, API startup fails closed. They are not implemented as static handlers in `UserApi`.
 
-### 3.3 Dynamic domain endpoints
+`POST /persistLogFromUi` remains a static platform endpoint and is handled by `StaticApi::persistLogFromUi`.
+
+### 3.3 Other dynamic domain endpoints
 
 `ProcessTracker` currently exports:
 
@@ -158,15 +169,15 @@ returns a complete filtered subset of the current session's SNV cache.
 ```mermaid
 sequenceDiagram
     participant Main as BackendSrv
-    participant Config as ApplicationConfig::MainConfigFactory
+    participant Config as MainConfig value
     participant PM as PluginManager
     participant PL as Dynamic plugins
     participant CAT as PluginCatalog
     participant API as UserApi
     participant Rocket
 
-    Main->>Config: Load configuration
-    Main->>API: startApi(swagger, patientManager)
+    Main->>Config: Load configuration value
+    Main->>API: startApi(swagger, AppState(config))
     API->>PM: load_plugins_with_policy(plugin_root)
     PM->>PL: Open library
     PM->>PL: InstantiateV2()
@@ -211,32 +222,33 @@ Windows: *.dll
 
 During loading it verifies the constructor, `on_load()`, runtime name, and manifest. The `libloading::Library` handle is retained alongside the plugin object so that the library cannot be unloaded while its VTable or methods are still in use.
 
-## 5. Static endpoint request flow
+## 5. PatientMaster endpoint request flow
 
 ```mermaid
 sequenceDiagram
     participant Client
     participant Rocket
     participant Guard as AuthorizeToken
-    participant Static as StaticApi handler
-    participant Application as PatientManagerService
+    participant Dynamic as PluginEndpointHandler
+    participant Factory as PluginHost
+    participant PM as PatientMaster
+    participant DB as MolgenDB capability
 
-    Client->>Rocket: HTTP request
-    Rocket->>Guard: Validate session and permission
-    Guard-->>Rocket: Authenticated user
-    Rocket->>Static: Pass typed parameters and JSON
-    Static->>Static: Validate query/body and map transport errors
-    Static->>Application: Call the application service
-    Application-->>Static: Application result
-    Static-->>Client: Rocket Json / NetworkResponse
+    Client->>Rocket: HTTP request to patient endpoint
+    Rocket->>Dynamic: Dispatch dynamic endpoint
+    Dynamic->>Guard: Validate session and permission
+    Guard-->>Dynamic: Authenticated principal
+    Dynamic->>Factory: handle_endpoint(request)
+    Factory->>PM: Invoke plugin ABI
+    PM->>PM: Validate query/body and apply patient-domain rules
+    PM->>DB: DatabaseContracts query/execute
+    DB-->>PM: Neutral database result
+    PM-->>Factory: PatientMaster response
+    Factory-->>Dynamic: Endpoint response
+    Dynamic-->>Client: HTTP response
 ```
 
-Static handlers use Rocket types directly, for example:
-
-- `Option<String>` or `FromForm` for query parameters,
-- `Json<T>` for request and response bodies,
-- `AuthorizeToken` as the central authentication and authorization boundary,
-- `NetworkResponse` for transport errors.
+Static handlers use Rocket types directly for platform-owned routes. Patient endpoints instead use the framework-neutral `PluginEndpointRequest`/`PluginEndpointResponse` contract; their query validation, filter interpretation, SQL, and result mapping are owned by `PatientMaster`.
 
 ## 6. Dynamic endpoint request flow
 
@@ -491,7 +503,7 @@ When replacing embedded Swagger assets, the `/index.css` and `/swagger-initializ
 
 ## 9. Creating a static endpoint
 
-An endpoint is static when it belongs to the platform, login/session handling, or the patient master-data functionality that remains static.
+An endpoint is static when it belongs to the platform or login/session handling. Patient master-data endpoints belong to the dynamic `PatientMaster` domain plugin.
 
 ### Step 1: Define request and response models
 
@@ -549,11 +561,8 @@ The function must be included in `prepareRocketRoutes()`:
 let (mut endpoints, mut openapi_spec) =
     openapi_get_routes_spec![settings:
         StaticApi::getLoginUrl,
-        StaticApi::getTableRowCount,
-        StaticApi::getPatientList,
-        StaticApi::getExample,
         StaticApi::persistLogFromUi,
-        StaticApi::persistPatient
+        StaticApi::getExample
     ];
 ```
 
@@ -1002,7 +1011,7 @@ The architecture cleanly separates the HTTP platform from domain plugins:
 ```text
 Static:
 Rocket + login + Keycloak/LDAP + session + UMA + CORS
-+ OpenAPI/Swagger + patient master data
++ OpenAPI/Swagger + platform endpoints
 
 Dynamic:
 plugin manifest + domain endpoints

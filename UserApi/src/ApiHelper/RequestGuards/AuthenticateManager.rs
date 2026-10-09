@@ -708,7 +708,6 @@ impl AuthService {
     async fn create_authenticated_session(
         &self,
         user_service: &UserService,
-        //patient_manager: &PatientManagerService,
         user_token_data: &TokenData<HashMap<String, Value>>,
         resource: &str,
         identity_token: &str,
@@ -772,7 +771,7 @@ impl AuthService {
                 user_service_clone.persist_user(&authenticated_user, false, &system_user, user)
             }).await
             .map_err(|error| {
-                log::error!(target: crate::LOGGER_TARGET, "PatientManager user persistence task failed: {}", error);
+                log::error!(target: crate::LOGGER_TARGET, "UserIdentity user persistence task failed: {}", error);
                 NetworkResponse::InternalServerError(
                     "Authenticated user could not be persisted".to_owned()
                 )

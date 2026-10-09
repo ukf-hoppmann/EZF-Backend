@@ -1,5 +1,5 @@
 #![allow(non_snake_case)]
-//! Application-level configuration contracts and process-wide startup state.
+//! Application-level configuration contracts. Runtime owners load and pass `MainConfig` explicitly.
 //!
 //! This crate intentionally contains configuration types rather than domain entities.
 //! It is consumed by the composition root, API, and infrastructure layers without creating
@@ -7,9 +7,11 @@
 
 use serde::{ Deserialize, Serialize };
 use std::collections::HashMap;
-use std::sync::OnceLock;
 
 /// Primary runtime/application configuration loaded from `deployment/config.json`.
+///
+/// The composition root owns this value and injects it into runtime components; it is not stored
+/// in a process-global singleton.
 #[derive(Default, Debug, Clone, Eq, PartialEq, Serialize, Deserialize)]
 pub struct MainConfig {
     #[serde(with = "vectorize")]
@@ -93,28 +95,6 @@ pub fn findKeyfromMapping(value: &str, searchmap: &HashMap<MappingKey, String>) 
 #[allow(non_snake_case)]
 pub fn findValue(key: &str, searchmap: &HashMap<MappingKey, String>) -> Option<String> {
     find_value(key, searchmap).map(ToOwned::to_owned)
-}
-
-/// One-time process configuration storage populated by the composition root during startup.
-pub mod MainConfigFactory {
-    use super::*;
-
-    static INSTANCE: OnceLock<MainConfig> = OnceLock::new();
-
-    /// Initializes the process configuration once.
-    pub fn create_instance(config: &MainConfig) {
-        let _ = INSTANCE.set(config.clone());
-    }
-
-    /// Retrieves the initialized configuration when startup has completed.
-    pub fn try_get_config() -> Option<MainConfig> {
-        INSTANCE.get().cloned()
-    }
-
-    /// Retrieves the initialized configuration or a default value before startup.
-    pub fn get_config() -> MainConfig {
-        try_get_config().unwrap_or_default()
-    }
 }
 
 /// Returns the configured backend home directory.

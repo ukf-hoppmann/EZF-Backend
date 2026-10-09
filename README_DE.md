@@ -1,6 +1,6 @@
 # EZF-Backend
 
-[English documentation](README.md) · [REST-API-Architektur](docs/REST_API_ARCHITECTURE_DE.md) · [Datenbank-Plugin-Architektur](docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md)
+[English documentation](README.md) · [REST-API-Architektur](docs/REST_API_ARCHITECTURE_DE.md) · [Datenbank-Plugin-Architektur](docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md) · [PatientMaster-Ownership](docs/PATIENT_MASTER_OWNERSHIP_DE.md)
 
 `EZF-Backend` ist ein modularer Rust-Backenddienst für Patienten-, Prozess-, Formular-, View-, Dataset- und genetische Variantendaten. Der Dienst kombiniert eine Rocket-REST-API mit OIDC-Authentifizierung über Keycloak, serverseitigen Sessions, Keycloak-UMA-Autorisierung, einem domänenneutralen Datenbank-Plugin-Vertrag und dynamisch geladenen Domain-/Datenquellen-Plugins.
 
@@ -81,18 +81,20 @@ flowchart LR
         API --> Dynamic[Dynamische Plugin-Routen]
         Backend --> Host[PluginHost]
         Host --> Catalog[PluginCatalog]
-        Static --> UC[UseCases / PatientManager]
-        UC --> Infra[Infrastructure]
+        Auth --> UI[UseCases / UserIdentity]
+        UI --> Infra[Infrastructure]
         Dynamic --> Host
     end
 
     subgraph Plugins[Dynamische Plugins]
+        Host --> PM[PatientMaster]
         Host --> PT[ProcessTracker]
         Host --> VF[VariantFilter]
         Host --> MDB[MolgenDB]
     end
 
-    Infra -->|DatabaseContracts| MDB
+    Infra -->|DatabaseContracts / registrierter DB-Callback| MDB
+    PM -->|HostServices-DB-Capability| Host
     PT -->|DatabaseContracts + Kompatibilität| MDB
     VF -->|DatabaseContracts| MDB
     MDB --> SQL[(Microsoft SQL Server)]
@@ -106,16 +108,17 @@ flowchart LR
 | --- | --- |
 | `BackendSrv` | Startup, Konfigurations-Bootstrap, CLI-Dispatch, Plugin-Preload, Import/Export und Verbindungstest |
 | `UserApi` | Rocket-Routen, Auth-/Authorization-Guards, Sessions, CORS, statische API, Dynamic-API-Bridge, OpenAPI/Swagger |
-| `UseCases` | Applikationsservices und Ports; `PatientManagerService` und `DatasetTransferService` |
-| `Infrastructure` | Composition Root und konkrete Adapter für Application-/DB-Ports |
+| `UseCases` | Benutzeridentitäts-Persistenzvertrag und Dataset-Transfer-Service; kein Patienten-Stammdatenservice |
+| `Infrastructure` | Composition Root, UserIdentity-/DataTransfer-Adapter und gemeinsame DB-Capability-Verdrahtung |
 | `PluginContracts` | Rust-seitiges Plugin-SDK, Manifest, Endpoint-Modell, Catalog, Database-Capability und Session-Kontext |
 | `PluginAbi` | stabile C-kompatible ABI V2, Buffer-Ownership, Cancellation und Host-Services |
 | `PluginHost` | Dynamic-Library-Loading, Manifestvalidierung, Catalog, begrenzte Ausführung, Health/Readiness, Quiescing, Unload und Destroy |
 | `DatabaseContracts` | neutrale Datenbank-Requests/Ergebnisse/Fehler ohne applikationsspezifische DTOs |
 | `MolgenDB` | technisches Microsoft-SQL-Server-Plugin für neutrale Datenbankanfragen |
+| `PatientMaster` | Patientenlisten-/Zähl-/Persistenz-Use-Cases, Query-/Filtersemantik, Patientenmodelle, SQL-Mapping und Patienten-REST-Manifest |
 | `ProcessTracker` | Prozess/Form/View/Dataset-Services plus endpoint-basierter REST-Dispatch |
 | `VariantFilter` | sessionbezogenes SNV-Loading, Cache-Lesen und Filtern |
-| `ApplicationConfig` | Application-/Runtime-Konfigurationsverträge und initialer Konfigurationszustand |
+| `ApplicationConfig` | Konfigurationstypen und Runtime-Pfad-Helper; `MainConfig` wird beim Startup geladen und explizit übergeben, nicht global gespeichert |
 
 ## Plugin-Architektur
 
@@ -133,7 +136,7 @@ ABI V2 stellt bereit:
 - kooperative Cancellation für Endpoint-, Datenbank-, Session-, Unload- und Destroy-Operationen
 - Panic-Abschirmung auf Host-Seite
 
-Der logische Plugin-Manifestvertrag ist Version `7`. Er enthält Pluginname/-version/-typ, Endpoint-Deskriptoren inklusive HTTP-Methode, Pfad, Query-Parametern, Body-Limits, Content-Type und OpenAPI-Metadaten.
+Der logische Plugin-Manifestvertrag ist Version `8`. Er enthält Pluginname/-version/-typ, Endpoint-Deskriptoren inklusive HTTP-Methode, Pfad, Query-Parametern, Body-Limits, Content-Type und OpenAPI-Metadaten.
 
 ### Ladepolitik
 
@@ -1158,18 +1161,11 @@ Microsoft SQL Server
 
 `DatabaseContracts` definiert neutrale `DatabaseRequest`-Varianten (`Query` und `Execute`), typisierte Parameter, deklarierte Result-Spalten, Result-Sets, Ausführungsergebnisse und kategorisierte Datenbankfehler.
 
-### PatientManager
+### Fachliche Ownership von PatientMaster
 
-Patientenoperationen laufen jetzt über applikationsseitige Services statt über direkte MolgenDB-Aufrufe. `PatientManagerService` bietet:
+`PatientMaster` ist fachlicher Eigentümer von `GET /getPatientList`, `GET /getTableRowCount` und `POST /persistPatient`. Das Plugin besitzt Endpunktvalidierung, Filtersemantik, Patientenmodelle, Use-Case-Orchestrierung, SQL-Assets und das Mapping zwischen Patienten-Typen und neutralen `DatabaseContracts`-Ergebnissen. `UserApi` veröffentlicht Plugin-Manifeste lediglich als HTTP-Routen und wendet Session-/Authentifizierungs-/Autorisierungsrichtlinien an. `MolgenDB` stellt die technische Datenbankausführung bereit und kennt keine patientenspezifische Semantik.
 
-- Patientenliste mit `FilterRoot`
-- Patient-Row-Count mit `FilterRoot`
-- Patienten-Persistenz
-- User-Persistenz
-
-Der `BackendSrv`-Composition-Root injiziert den `PatientManagerService` aus `Infrastructure::PatientManager::build_service()` samt konkreten Adaptern. `UserApi` kennt nur den Service und nicht den konkreten Datenbankadapter.
-
-Das ist die beabsichtigte Trennung: **Applikationsverhalten in `UseCases`, datenbankspezifisches SQL/Mapping in `Infrastructure`, technische DB-Ausführung in `MolgenDB`.**
+Benutzerpersistenz ist eine getrennte Verantwortung von `UserIdentity`: `UseCases::UserIdentity` definiert den Applikationsvertrag, `Infrastructure::UserIdentity` stellt den konkreten Adapter bereit. Aus gemeinsamen Datenbanktabellen lässt sich keine gemeinsame fachliche Eigentümerschaft ableiten.
 
 ### DatasetTransfer
 
@@ -1617,6 +1613,8 @@ EZF-Backend/
 - [REST-API-Architektur (Englisch)](docs/REST_API_ARCHITECTURE.md)
 - [Datenbank-Plugin-Architektur](docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md)
 - [Datenbank-Plugin-Architektur (Englisch)](docs/DATABASE_PLUGIN_ARCHITECTURE.md)
+- [Fachliche Ownership von PatientMaster](docs/PATIENT_MASTER_OWNERSHIP_DE.md)
+- [PatientMaster domain ownership (English)](docs/PATIENT_MASTER_OWNERSHIP.md)
 - [ProcessTracker-Plugin](Plugins/ProcessTracker/README_DE.md)
 - [ProcessTracker-Plugin (Englisch)](Plugins/ProcessTracker/README.md)
 - [VariantFilter-Plugin](Plugins/VariantFilter/README_DE.md)

@@ -1,16 +1,13 @@
-/// Prepares the application startup sequence by loading the main configuration
-/// directly from `deployment/config.json`, initializing the global configuration
-/// singleton, and registering the logger.
-///
-/// The main configuration is application/infrastructure data and is loaded
-/// directly from the deployment configuration file.
-use ApplicationConfig::MainConfigFactory;
+//! Prepares infrastructure runtime services and returns the loaded configuration to the caller.
+//!
+//! Configuration is loaded once at the composition root and then passed explicitly to CLI and API
+//! components. This module does not retain a process-global copy.
 use crate::Logging::register_logger as initialize_logging;
 use ApplicationConfig::home_dir;
 use ApplicationConfig::MainConfig;
 use std::{ io, io::ErrorKind, path::PathBuf };
 
-pub fn prepare_startup() -> Result<(), io::Error> {
+pub fn prepare_startup() -> Result<MainConfig, io::Error> {
     PluginHost::Factory::register_database_executor(
         crate::Datasource::DatabaseExecutor::execute_database_callback,
         crate::Datasource::DatabaseExecutor::free_database_callback_buffer
@@ -37,10 +34,9 @@ pub fn prepare_startup() -> Result<(), io::Error> {
         })?;
 
     let loglevel = config.loglevel.clone();
-    MainConfigFactory::create_instance(&config);
 
     if register_logging(&loglevel) {
-        Ok(())
+        Ok(config)
     } else {
         Err(io::Error::new(ErrorKind::Other, "logger registration failed"))
     }

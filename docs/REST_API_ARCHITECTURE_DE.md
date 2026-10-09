@@ -2,7 +2,7 @@
 
 [Projekt-README](../README_DE.md) · [English version](REST_API_ARCHITECTURE.md)
 
-**Projektstand:** EZF-Backend 3.1.0
+**Projektstand:** EZF-Backend 3.5.0
 **Geltungsbereich:** Rocket-Startup, statische Routen in `UserApi`, dynamische Plugin-Routen, Pluginvertrag, Authentifizierung und Autorisierung, OpenAPI/Swagger sowie die Erstellung neuer Endpunkte.
 
 > [!IMPORTANT]
@@ -12,8 +12,8 @@
 
 EZF-Backend kombiniert zwei Arten von REST-Endpunkten:
 
-- **Statische Endpunkte** werden zur Compilezeit in `UserApi` definiert. Sie gehören zur Plattform, zum Login- und Sessionverfahren oder zu den weiterhin statisch betriebenen Patienten-Stammdaten.
-- **Dynamische Endpunkte** werden von fachlichen Plugins über ein frameworkneutrales Manifest beschrieben. `UserApi` erzeugt daraus beim Start echte Rocket-Routen und ergänzt die zentrale OpenAPI-Spezifikation.
+- **Statische Endpunkte** werden zur Compilezeit in `UserApi` definiert. Sie gehören zur Plattform, zum Login-/Sessionverfahren oder zu Plattformdiensten wie UI-Logging.
+- **Dynamische Endpunkte** werden von fachlichen Plugins über ein frameworkneutrales Manifest beschrieben und verarbeitet. `UserApi` erzeugt daraus beim Start Rocket-Routen und ergänzt die zentrale OpenAPI-Spezifikation. `PatientMaster` ist Eigentümer der Patienten-Stammdaten-Endpunkte.
 
 Die wichtigste Trennlinie lautet:
 
@@ -28,7 +28,7 @@ Daraus folgen fünf verbindliche Regeln:
 2. Plugins geben keine `rocket::Route`-Objekte zurück und hängen nicht von `UserApi` ab.
 3. Ein fachliches Plugin exportiert `PluginManifest`, `PluginEndpointDescriptor` und `handle_endpoint()`.
 4. Der `PluginManager` lädt API-Plugins vor dem Rocket-Start und erstellt einen validierten `PluginCatalog`.
-5. Patienten-Stammdaten bleiben vorerst statisch; ein `PatientData`-Plugin ist nicht Bestandteil dieser Architektur.
+5. `PatientMaster` ist der fachliche Eigentümer der Patientenlisten-, Zähl- und Persistenzlogik. Diese Endpunkte sind dynamische Plugin-Endpunkte; `UserApi` bleibt die HTTP-/Security-Veröffentlichungsgrenze.
 
 ## 2. Komponentenübersicht
 
@@ -40,11 +40,12 @@ flowchart TB
     Catalog["PluginCatalog\nEndpunkte"]
 
     UserApi["UserApi\nRocket und Sicherheitsgrenze"]
-    StaticApi["Statische API\nLogin, Session, Stammdaten"]
+    StaticApi["Statische API\nLogin, Session, UI-Logging"]
     RouteFactory["PluginRouteFactory\nManifest → Rocket/OpenAPI"]
     Auth["AuthorizeToken\nSession und UMA"]
     Swagger["OpenAPI + Swagger UI"]
 
+    PatientMaster["PatientMaster\nfachliche Patienten-Stammdaten"]
     ProcessTracker["ProcessTracker\nfachliche Prozess-API"]
     VariantFilter["VariantFilter\nSNV-API"]
     Panels["Panels\naktuell ohne öffentliche API"]
@@ -67,8 +68,10 @@ flowchart TB
     UserApi --> Auth
     UserApi --> Swagger
 
+    RouteFactory --> PatientMaster
     RouteFactory --> ProcessTracker
     RouteFactory --> VariantFilter
+    PatientMaster --> MolgenDB
     ProcessTracker --> MolgenDB
     VariantFilter --> MolgenDB
 ```
@@ -79,7 +82,7 @@ flowchart TB
 | -------------------- | ---------------------------------------------------------------------------------------------------- |
 | `BackendSrv`         | Prozessstart, CLI, Konfiguration, Start von `UserApi`                                                |
 | `UserApi`            | Rocket-Instanz, Mountpunkte, Login, Sessions, Request Guards, CORS, OpenAPI, Swagger, HTTP-Antworten |
-| `StaticApi/mod.rs`   | statische Rocket-Handler, Swagger-Assets und Login-/Sessionrouten                                    |
+| `StaticApi/mod.rs`   | statische Plattform-Handler, Swagger-Assets und Login-/Sessionrouten                                 |
 | `ApiStartUp.rs`      | Plugin-Vorladen, Katalogübernahme, Routen- und OpenAPI-Erzeugung, Rocket-Launch                      |
 | `PluginRouteFactory` | Übersetzung von Plugin-Endpunktbeschreibungen in Rocket-Routen und OpenAPI-Operationen               |
 | `PluginManager`      | Bibliotheken suchen, laden, initialisieren, halten und entladen; Katalog neu aufbauen                |
@@ -109,20 +112,21 @@ Diese Routen bleiben im statischen Modul `UserApi`:
 
 Login, Keycloak-/LDAP-Vermittlung, JWKS-Prüfung, Token-Refresh, Session-Cookies und UMA bleiben vollständig in `UserApi`.
 
-### 3.2 Statische Patienten-Stammdaten
+### 3.2 Fachendpunkte von PatientMaster
 
-Wie vorgegeben werden die Stammdaten weiterhin statisch geladen:
+`PatientMaster` besitzt die fachliche Logik für Patienten-Stammdaten und veröffentlicht diese Endpunkte über sein Plugin-Manifest:
 
-| Methode | Pfad                | Implementierung                                                                                            |
-| ------- | ------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `GET`   | `/getTableRowCount` | `StaticApi::getTableRowCount` → privater Validierungs-Helper → `PatientManagerService` |
-| `GET`   | `/getPatientList`   | `StaticApi::getPatientList` → privater Validierungs-Helper → `PatientManagerService`   |
-| `POST`  | `/persistPatient`   | `StaticApi::persistPatient` → privater Helper → `PatientManagerService`                                                 |
-| `POST`  | `/persistLogFromUi` | `StaticApi::persistLogFromUi` → privater Logging-Helper                                                    |
+| Methode | Pfad | Eigentümer | Verantwortung |
+| --- | --- | --- | --- |
+| `GET` | `/getTableRowCount` | `PatientMaster` | Gefilterte Anzahl sichtbarer Patienten |
+| `GET` | `/getPatientList` | `PatientMaster` | Gefilterte Patientenliste und Identifier-Mapping |
+| `POST` | `/persistPatient` | `PatientMaster` | Persistenz von Patienten |
 
-Diese Pfade sind im Pluginvertrag reserviert, damit kein Plugin sie überschreiben kann.
+Diese Endpunkte sind beim API-Start erforderlich. Fehlt das `PatientMaster`-Plugin oder registriert es die erforderlichen Pfade nicht, schlägt der API-Start geschlossen fehl. Sie werden nicht als statische Handler in `UserApi` implementiert.
 
-### 3.3 Dynamische Fachendpunkte
+`POST /persistLogFromUi` bleibt ein statischer Plattform-Endpunkt und wird von `StaticApi::persistLogFromUi` verarbeitet.
+
+### 3.3 Weitere dynamische Fachendpunkte
 
 `ProcessTracker` exportiert derzeit:
 
@@ -158,15 +162,15 @@ liefert eine vollständige gefilterte Teilmenge des SNV-Caches der aktuellen Ses
 ```mermaid
 sequenceDiagram
     participant Main as BackendSrv
-    participant Config as ApplicationConfig::MainConfigFactory
+    participant Config as MainConfig-Wert
     participant PM as PluginManager
     participant PL as Dynamische Plugins
     participant CAT as PluginCatalog
     participant API as UserApi
     participant Rocket
 
-    Main->>Config: Konfiguration laden
-    Main->>API: startApi(swagger, patientManager)
+    Main->>Config: Konfigurationswert laden
+    Main->>API: startApi(swagger, AppState(config))
     API->>PM: load_plugins_with_policy(plugin_root)
     PM->>PL: Bibliothek öffnen
     PM->>PL: InstantiateV2()
@@ -211,32 +215,33 @@ Windows: *.dll
 
 Beim Laden werden Konstruktor, `on_load()`, Laufzeitname und Manifest geprüft. Der `libloading::Library`-Handle wird zusammen mit dem Pluginobjekt gehalten, damit die Bibliothek nicht entladen wird, solange VTable oder Pluginmethoden noch verwendet werden.
 
-## 5. Request-Fluss statischer Endpunkte
+## 5. Request-Fluss der PatientMaster-Endpunkte
 
 ```mermaid
 sequenceDiagram
     participant Client
     participant Rocket
     participant Guard as AuthorizeToken
-    participant Static as StaticApi-Handler
-    participant Application as PatientManagerService
+    participant Dynamic as PluginEndpointHandler
+    participant Factory as PluginHost
+    participant PM as PatientMaster
+    participant DB as MolgenDB-Capability
 
-    Client->>Rocket: HTTP-Request
-    Rocket->>Guard: Session und Berechtigung prüfen
-    Guard-->>Rocket: authentifizierter Benutzer
-    Rocket->>Static: typisierte Parameter und JSON übergeben
-    Static->>Static: Query/Body prüfen und Transportfehler abbilden
-    Static->>Application: Stammdatenoperation aufrufen
-    Application-->>Static: fachliches Ergebnis
-    Static-->>Client: Rocket-JSON / NetworkResponse
+    Client->>Rocket: HTTP-Request an Patienten-Endpunkt
+    Rocket->>Dynamic: Dynamischen Endpunkt dispatchen
+    Dynamic->>Guard: Session und Berechtigung prüfen
+    Guard-->>Dynamic: Authentifizierter Principal
+    Dynamic->>Factory: handle_endpoint(request)
+    Factory->>PM: Plugin-ABI aufrufen
+    PM->>PM: Query/Body validieren und Fachregeln anwenden
+    PM->>DB: DatabaseContracts Query/Execute
+    DB-->>PM: Neutrales Datenbankergebnis
+    PM-->>Factory: PatientMaster-Antwort
+    Factory-->>Dynamic: Endpunktantwort
+    Dynamic-->>Client: HTTP-Antwort
 ```
 
-Statische Handler verwenden Rocket-Typen direkt, zum Beispiel:
-
-- `Option<String>` beziehungsweise `FromForm` für Queryparameter,
-- `Json<T>` für Request- und Response-Bodies,
-- `AuthorizeToken` als zentrale Authentifizierungs- und Autorisierungsgrenze,
-- `NetworkResponse` für Transportfehler.
+Statische Handler verwenden Rocket-Typen direkt für plattformeigene Endpunkte. Patienten-Endpunkte verwenden dagegen den frameworkneutralen Vertrag `PluginEndpointRequest`/`PluginEndpointResponse`; Query-Validierung, Filterinterpretation, SQL und Ergebnis-Mapping gehören zu `PatientMaster`.
 
 ## 6. Request-Fluss dynamischer Endpunkte
 
@@ -491,7 +496,7 @@ Beim Ersetzen der eingebetteten Swagger-Dateien werden die von `make_swagger_ui(
 
 ## 9. Einen statischen Endpunkt erstellen
 
-Ein Endpunkt ist statisch, wenn er zur Plattform, zum Login-/Sessionverfahren oder zu den weiterhin statischen Patienten-Stammdaten gehört.
+Ein Endpunkt ist statisch, wenn er zur Plattform oder zum Login-/Sessionverfahren gehört. Endpunkte für Patienten-Stammdaten gehören zum dynamischen Domain-Plugin `PatientMaster`.
 
 ### Schritt 1: Request- und Responsemodelle definieren
 
@@ -549,11 +554,8 @@ Die Funktion muss in `prepareRocketRoutes()` in das Makro aufgenommen werden:
 let (mut endpoints, mut openapi_spec) =
     openapi_get_routes_spec![settings:
         StaticApi::getLoginUrl,
-        StaticApi::getTableRowCount,
-        StaticApi::getPatientList,
-        StaticApi::getExample,
         StaticApi::persistLogFromUi,
-        StaticApi::persistPatient
+        StaticApi::getExample
     ];
 ```
 
@@ -954,7 +956,7 @@ PY
 
 ### Neuer statischer Endpunkt
 
-- [ ] Zuständigkeit ist Plattform, Login/Session oder statische Stammdaten.
+- [ ] Zuständigkeit ist Plattform oder Login/Session; Patienten-Stammdaten werden im `PatientMaster`-Plugin implementiert.
 - [ ] Request-/Responsemodell ist definiert.
 - [ ] Fachlogik ist aus dem Rocket-Handler ausgelagert.
 - [ ] `AuthorizeToken` beziehungsweise der passende statische Guard ist eingebunden.
@@ -1002,7 +1004,7 @@ Die Architektur trennt HTTP-Plattform und Fachplugins klar:
 ```text
 Statisch:
 Rocket + Login + Keycloak/LDAP + Session + UMA + CORS
-+ OpenAPI/Swagger + Patienten-Stammdaten
++ OpenAPI/Swagger + Plattform-Endpunkte
 
 Dynamisch:
 Pluginmanifest + fachliche Endpunkte + Funktionsmapping

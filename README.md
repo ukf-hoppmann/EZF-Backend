@@ -1,10 +1,10 @@
 # EZF-Backend
 
-[Deutsche Dokumentation](README_DE.md) · [REST API architecture](docs/REST_API_ARCHITECTURE.md) · [Database plugin architecture](docs/DATABASE_PLUGIN_ARCHITECTURE.md)
+[Deutsche Dokumentation](README_DE.md) · [REST API architecture](docs/REST_API_ARCHITECTURE.md) · [Database plugin architecture](docs/DATABASE_PLUGIN_ARCHITECTURE.md) · [PatientMaster ownership](docs/PATIENT_MASTER_OWNERSHIP.md)
 
 `EZF-Backend` is a modular Rust backend for patient, process, form, view, dataset, and genetic-variant data. The service combines a Rocket REST API with OIDC authentication through Keycloak, server-side sessions, Keycloak UMA authorization, a domain-neutral database-plugin contract, and dynamically loaded domain/data-source plugins.
 
-This README is a current-state documentation snapshot of the supplied project archive, reviewed against the source tree and manifests on **2026-10-02**.
+This README is a current-state documentation snapshot of the supplied project archive, reviewed against the source tree and manifests on **2026-10-09**.
 
 > [!CAUTION]
 > **Do not deploy the supplied archive unchanged.** The archive contains environment-specific configuration and credential material, including Rocket secret material, database credential files, and a GHCR login helper. Treat all credentials found in the archive or its history as exposed: rotate them, remove them from source control/image context, and inject secrets at runtime through a protected secret mechanism.
@@ -82,18 +82,20 @@ flowchart LR
         API --> Dynamic[Dynamic plugin routes]
         Backend --> Host[PluginHost]
         Host --> Catalog[PluginCatalog]
-        Static --> UC[UseCases / PatientManager]
-        UC --> Infra[Infrastructure]
+        Auth --> UI[UseCases / UserIdentity]
+        UI --> Infra[Infrastructure]
         Dynamic --> Host
     end
 
     subgraph Plugins[Dynamic plugins]
+        Host --> PM[PatientMaster]
         Host --> PT[ProcessTracker]
         Host --> VF[VariantFilter]
         Host --> MDB[MolgenDB]
     end
 
-    Infra -->|DatabaseContracts| MDB
+    Infra -->|DatabaseContracts / registered DB callback| MDB
+    PM -->|HostServices DB capability| Host
     PT -->|DatabaseContracts + compatibility paths| MDB
     VF -->|DatabaseContracts| MDB
     MDB --> SQL[(Microsoft SQL Server)]
@@ -107,16 +109,17 @@ flowchart LR
 | --- | --- |
 | `BackendSrv` | startup, configuration bootstrap, CLI dispatch, plugin preload, import/export and connection-test commands |
 | `UserApi` | Rocket routes, authentication/authorization guards, session handling, CORS, static API, dynamic route bridge, OpenAPI/Swagger |
-| `UseCases` | application services and ports; `PatientManagerService` and `DatasetTransferService` |
-| `Infrastructure` | composition root and concrete adapters implementing application/database ports |
+| `UseCases` | user-identity persistence contract and dataset-transfer application service; no patient master-data service |
+| `Infrastructure` | composition root, UserIdentity/DataTransfer adapters, and shared database-capability wiring |
 | `PluginContracts` | Rust-side plugin SDK, logical plugin manifest, endpoint model, catalog, database capability and session context |
 | `PluginAbi` | stable C-compatible ABI V2, buffer ownership, cancellation callbacks, host services and plugin vtable |
 | `PluginHost` | dynamic library loading, manifest validation, catalog registration, bounded execution, health/readiness, quiescing, unload and destroy |
 | `DatabaseContracts` | neutral database requests/results/errors; no application-specific DTOs |
 | `MolgenDB` | technical Microsoft SQL Server plugin that executes neutral database requests |
+| `PatientMaster` | patient list/count/persistence domain use cases, query/filter semantics, patient models, SQL mapping, and patient REST manifest |
 | `ProcessTracker` | process/form/view/dataset domain application services exposed through endpoint contracts |
 | `VariantFilter` | session-scoped SNV loading, cache retrieval and filtering |
-| `ApplicationConfig` | application/runtime configuration contracts and startup configuration state |
+| `ApplicationConfig` | configuration value types and runtime path helpers; `MainConfig` is loaded by startup and passed explicitly rather than stored globally |
 
 ## Plugin architecture
 
@@ -1161,18 +1164,11 @@ Microsoft SQL Server
 
 `DatabaseContracts` defines neutral `DatabaseRequest` values (`Query` and `Execute`), typed parameters, declared result columns, result sets, execution results, and categorized database errors.
 
-### PatientManager
+### PatientMaster ownership
 
-Patient operations are now application-facing services rather than MolgenDB-specific calls. `PatientManagerService` exposes:
+`PatientMaster` is the domain owner of `GET /getPatientList`, `GET /getTableRowCount`, and `POST /persistPatient`. The plugin owns endpoint validation, filter semantics, patient domain models, use-case orchestration, SQL assets, and mapping between patient types and neutral `DatabaseContracts` results. `UserApi` only publishes plugin manifests as HTTP routes and applies session/authentication/authorization policy. `MolgenDB` provides technical database execution and does not know patient-specific semantics.
 
-- patient list retrieval with `FilterRoot`
-- patient row count retrieval with `FilterRoot`
-- patient persistence
-- user persistence
-
-The `BackendSrv` composition root builds `Infrastructure::PatientManager::build_service()` and injects the resulting service into `UserApi`; `UserApi` does not know which database adapter implements it.
-
-This is the intended separation: **application behavior in `UseCases`, database-specific SQL/mapping in `Infrastructure`, and technical database execution in `MolgenDB`.**
+User persistence is a separate `UserIdentity` concern: `UseCases::UserIdentity` defines that application contract and `Infrastructure::UserIdentity` supplies the concrete adapter. Do not infer ownership from the fact that patient and user data share database tables.
 
 ### DatasetTransfer
 
@@ -1620,6 +1616,8 @@ EZF-Backend/
 - [REST API architecture (German)](docs/REST_API_ARCHITECTURE_DE.md)
 - [Database plugin architecture](docs/DATABASE_PLUGIN_ARCHITECTURE.md)
 - [Database plugin architecture (German)](docs/DATABASE_PLUGIN_ARCHITECTURE_DE.md)
+- [PatientMaster domain ownership](docs/PATIENT_MASTER_OWNERSHIP.md)
+- [PatientMaster domain ownership (German)](docs/PATIENT_MASTER_OWNERSHIP_DE.md)
 - [ProcessTracker plugin](Plugins/ProcessTracker/README.md)
 - [ProcessTracker plugin (German)](Plugins/ProcessTracker/README_DE.md)
 - [VariantFilter plugin](Plugins/VariantFilter/README.md)

@@ -1,6 +1,6 @@
-//! MolgenDB adapter for the PatientManager patient-persistence source port.
+//! MolgenDB adapter for the PatientMaster patient-persistence source port.
 //!
-//! This is the active PatientManager persistence adapter. The former `SINGLEPATIENT`
+//! This is the active PatientMaster persistence adapter. The former `SINGLEPATIENT`
 //! MolgenDB transformation has been removed.
 use crate::{
     Application::persist_patient::{ PatientPersistenceSource, PersistPatientRequest },
@@ -62,7 +62,7 @@ fn build_execute_request(
     request: &PersistPatientRequest
 ) -> Result<ExecuteRequest, String> {
     let statement = read_sql_asset::<SqlAssets>(PERSIST_PATIENT_SQL).ok_or_else(||
-        format!("PatientManager SQL asset '{PERSIST_PATIENT_SQL}' is missing")
+        format!("PatientMaster SQL asset '{PERSIST_PATIENT_SQL}' is missing")
     )?;
 
     let patient_id = request.patient.id

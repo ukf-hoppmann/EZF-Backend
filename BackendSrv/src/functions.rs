@@ -71,7 +71,7 @@ use UseCases::{
     DataTransfer::Application::service::DatasetTransferService,
     UserIdentity::Domain::UserCore::UserCore,
 };
-use ApplicationConfig::MainConfigFactory;
+use ApplicationConfig::MainConfig;
 use PluginHost::Factory;
 use glob::glob;
 use std::path::Path;
@@ -91,8 +91,7 @@ impl CliError {
     }
 }
 
-pub(crate) fn create_system_user() -> Result<String, String> {
-    let main_config = MainConfigFactory::get_config();
+pub(crate) fn create_system_user(main_config: &MainConfig) -> Result<String, String> {
     const DEFAULT_SYSTEM_USER: &str = "test_generator";
     let fallback_user = DEFAULT_SYSTEM_USER.split_once('_').unwrap_or(("test", "generator"));
     let (given_name, family_name) = main_config.systemuser.split_once('_').unwrap_or(fallback_user);

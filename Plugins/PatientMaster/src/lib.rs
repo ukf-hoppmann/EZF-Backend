@@ -4,15 +4,10 @@
 //!
 //! The plugin exposes its application services through the framework-neutral
 //! endpoint contract implemented by `Api`.
-/// This plugin manages patient master data and provides endpoints for interacting with it.
-/// It ensures that patient information is consistently maintained and accessible through well-defined API endpoints.
-/// # Overview
-///
-/// The `PatientMaster` plugin is responsible for managing patient master data within the system.
-/// It provides endpoints for creating, reading, updating, and deleting patient records, ensuring data consistency and integrity.
-/// The plugin ensures that all interactions with patient data are performed in a consistent and secure manner.
-/// It also provides mechanisms for handling patient data securely and efficiently, supporting the overall integrity of the healthcare system.
-/// Overall, the `PatientMaster` plugin plays a crucial role in maintaining the quality and reliability of patient data within the healthcare system.
+/// `PatientMaster` owns patient-list, patient-row-count, and patient-persistence use cases,
+/// including filter semantics, patient domain types, SQL assets, and mapping to neutral database
+/// results. It exposes a framework-neutral plugin manifest and endpoint dispatcher; HTTP transport
+/// and session/authentication/authorization policy remain the responsibility of `UserApi`.
 
 mod Api;
 mod Adapters;

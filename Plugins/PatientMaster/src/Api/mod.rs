@@ -1,14 +1,11 @@
-/// API module for the VariantFilter plugin.
+/// HTTP-framework-neutral endpoint dispatcher for the PatientMaster domain plugin.
 ///
-/// This module handles the HTTP endpoints for variant filtering operations, including:
-/// - Loading SNV (Single Nucleotide Variant) data into session cache
-/// - Retrieving cached SNV data
-/// - Filtering SNV data based on provided settings
+/// This module owns the public patient master-data endpoint contract, including patient list,
+/// row-count, and persistence operations.
 ///
 /// The module exposes a plugin manifest with endpoint definitions and routes incoming
-/// requests to the appropriate handler functions. It manages interaction with internal
-/// caches (SNV cache and filtered result cache) and the filter engine, while providing
-/// appropriate error handling and validation for all operations.
+/// requests to the appropriate patient use case. It validates endpoint input and maps application
+/// and database failures into the framework-neutral plugin endpoint error contract.
 ///
 /// # Public Functions
 ///
@@ -17,11 +14,9 @@
 ///
 /// # Private Functions
 ///
-/// - `load_snv_data()` - Loads SNV data for specified patients into session cache
-/// - `get_snv_cache()` - Retrieves the current session's cached SNV data
-/// - `filter_snv_data()` - Filters cached SNV data based on provided filter settings
-/// - `cache_error()` - Converts cache errors to plugin endpoint errors
-/// - `filter_engine_error()` - Converts filter engine errors to plugin endpoint errors
+/// - `get_patient_list()` - Returns patient records and identifiers
+/// - `get_patient_row_count()` - Returns the filtered patient count
+/// - `persist_patient()` - Persists a patient through the PatientMaster adapter
 use FilterContracts::FilterRoot;
 use base64::{ Engine, engine::general_purpose };
 use form_urlencoded::parse as parse_form_urlencoded;

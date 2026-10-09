@@ -1,5 +1,5 @@
 /*
- * PatientManager patient persistence SQL used by the Infrastructure adapter.
+ * PatientMaster-owned patient persistence SQL executed through the neutral database capability.
  *
  * Parameter contract:
  *   @p1 username

@@ -3,7 +3,7 @@
 [English version](DATABASE_PLUGIN_ARCHITECTURE.md) · [Hauptdokumentation](../README_DE.md)
 
 Dieses Dokument beschreibt die für `VariantFilter` eingeführte Datenbank-Plugin-Grenze und den
-aktuellen Migrationsstand von `MolgenDB` und `ProcessTracker`. Das frühere gemeinsame `Entities`-Crate wurde vollständig entfernt; Domänenmodelle liegen jetzt an ihren fachlichen Grenzen.
+aktuellen Migrationsstand von `MolgenDB` und `ProcessTracker`. Das frühere gemeinsame `Entities`-Crate wurde vollständig entfernt; Domänenmodelle liegen jetzt an ihren fachlichen Grenzen. `PatientMaster` ist fachlicher Eigentümer der Patienten-Stammdaten; `UseCases::UserIdentity` bleibt eine separate Applikationsgrenze für die Benutzerpersistenz.
 
 ## Ziel
 
@@ -20,10 +20,13 @@ Der migrierte SNV-Pfad folgt dieser Regel:
 - der Application Service von `VariantFilter` besitzt Validierung, Normalisierung und Cache-Publish.
 
 Beide ProcessTracker-Reads für Prozesslisten, der Prozess-/Formularlisten-Read, der direkte und der
-rekursive Formularfeld-Read, der Field-Extension-Read sowie beide Process-View-Reads nutzen
-nun ebenfalls die neutrale Capability. Die übrigen Use Cases verwenden weiterhin den vorhandenen
-Protocol-/Repository-Pfad.
-Beide Pfade bestehen während der Migration in vertikalen Slices bewusst parallel.
+rekursive Formularfeld-Read, der Field-Extension-Read sowie beide Process-View-Reads nutzen die
+neutrale Capability. `PatientMaster` besitzt die Use Cases für Patientenliste, Row Count und
+Patientenpersistenz einschließlich Query-/Filtersemantik, SQL-Assets und Ergebnis-Mapping im
+Domain-Plugin. Der Aufruf nutzt die neutrale Datenbank-Capability über `PluginContracts` und
+`DatabaseContracts`; die Patientenfachlichkeit ist kein Infrastructure-eigener Service. Benutzerpersistenz ist davon getrennt: `UseCases::UserIdentity` besitzt den Applikationsvertrag,
+`Infrastructure::UserIdentity` stellt den aktiven Adapter bereit. Für noch nicht migrierte Slices
+bleiben Legacy-Pfade verfügbar.
 
 ## Aktuelle Topologie
 
@@ -32,13 +35,16 @@ flowchart TB
     API["VariantFilter-Endpunkt"] --> Load["SNV-Load-Service"]
     Load --> Port["SnvLoadSource"]
     Port --> Adapter["VariantFilter-Molgen-Adapter"]
-    Adapter --> VFExec["Infrastructure-Datenbank-Executor"]
-    VFExec --> Contracts["DatabaseContracts"]
+    Adapter --> Exec["Infrastructure-Datenbank-Executor"]
+    Exec --> Contracts["DatabaseContracts"]
     Contracts --> Generic["MolgenDB GenericDatabase"]
     Generic --> MSSQL[(Microsoft SQL Server)]
     PT["Migrierte ProcessTracker-Reads/Writes"] --> PTAdapter["ProcessTracker-Molgen-Adapter"]
-    PTAdapter --> Exec["Infrastructure-Datenbank-Executor"]
-    Exec --> Contracts
+    PTAdapter --> Exec
+    PM["PatientMaster-Domain-Plugin"] --> HostCap["PluginHost-HostService-DB-Capability"]
+    HostCap --> Exec
+    UserIdentity["UseCases::UserIdentity"] --> UserAdapter["Infrastructure::UserIdentity-Adapter"]
+    UserAdapter --> Exec
     Remaining["Übrige ProcessTracker Reads/Writes"] --> Legacy["Protocol und Repositories"]
     Legacy --> Molgen["MolgenDB Legacy-Dispatch"]
     Molgen --> MSSQL
@@ -46,8 +52,10 @@ flowchart TB
 
 ## Gemeinsame Datenbank-Ausführungsgrenze
 
-`Infrastructure::Datasource::DatabaseExecutor` ist die einzige Runtime-Grenze für die Datenbank-
-Ausführung der migrierten Adapter von PatientManager, ProcessTracker und VariantFilter. Er kennt
+`Infrastructure::Datasource::DatabaseExecutor` bleibt die Runtime-Grenze für die Datenbankausführung
+der migrierten Adapter von `UserIdentity`, ProcessTracker und VariantFilter. `PatientMaster` greift
+über die registrierte Host-Service-Capability des Plugin-Hosts auf dieselbe neutrale Datenbank-
+Capability zu. Er kennt
 keine konkrete Datenbankimplementierung wie MolgenDB. Stattdessen fordert er vom Plugin-Factory das
 aktuell eindeutig geladene Plugin an, dessen Manifest `PluginKind::DataSource` deklariert. Falls noch
 kein solches Plugin geladen ist, werden Datenbank-Plugins unterhalb von `plugins/database` des

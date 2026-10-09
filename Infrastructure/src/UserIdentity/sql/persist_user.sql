@@ -1,5 +1,5 @@
 /*
- * PatientManager user persistence SQL used by the new Infrastructure adapter.
+ * UserIdentity user persistence SQL used by the Infrastructure adapter.
  *
  * Parameter contract:
  *   @p1 system user name

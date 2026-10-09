@@ -1,6 +1,6 @@
 //! Application boundary for persisting a user.
 //!
-//! The application layer owns the user-persistence contract used by the PatientManager migration
+//! The application layer owns the user-persistence contract used by the UserIdentity boundary
 //! and deliberately does not depend on MolgenDB, Welds, or the legacy protocol/repository format.
 
 use std::fmt;

@@ -1,8 +1,10 @@
 # Changelog
 
 ## Unreleased
+- Established `Plugins/PatientMaster` as the owner of patient-list, row-count, persistence, filtering, SQL, and patient-result mapping; removed the dormant legacy patient handlers from `UserApi`.
+- Removed the process-global `MainConfigFactory`; startup returns `MainConfig` and passes it explicitly to CLI operations and `AppState`.
+- Routed `PatientMaster` database access through the neutral plugin host-service capability while keeping patient SQL and mapping inside the domain plugin.
 - Unified the migrated ProcessTracker and VariantFilter database adapters behind `Infrastructure::Datasource::DatabaseExecutor`, including rows-affected handling for dataset import.
-- Centralized PatientManager database-plugin execution in `Infrastructure::Datasource::DatabaseExecutor`; patient adapters still own SQL and mapping, while plugin loading and dispatch are handled at one infrastructure boundary.
 - Migrated the ProcessTracker template-list REST read to a plugin-local application port and
   Molgen adapter backed by the domain-neutral `DatabaseContracts` capability; the legacy
   `PROCESSLISTTEMPLATES` dispatch remains temporarily available for compatibility calls.

@@ -33,7 +33,6 @@
 mod tests {
     use crate::{ ApiHelper::{ ApiStartUp, AppState::AppState } };
     use ApplicationConfig::MainConfig;
-    use ApplicationConfig::MainConfigFactory;
     use PluginHost::Factory;
     use std::{ ops::Deref, sync::{ Mutex, MutexGuard } };
     use rocket::{
@@ -55,39 +54,37 @@ mod tests {
         body: Option<&'static str>,
     }
 
-    fn install_test_config() {
-        MainConfigFactory::create_instance(
-            &(MainConfig {
-                allowedOrigins: vec!["https://et.localhost".into()],
-                servicelocation: "/target/release/".into(),
-                deploymentlocation: "deployment".into(),
-                loglevel: "info".into(),
-                domain: Some("localhost".into()),
-                secureCookie: true,
-                httpOnlyCookie: true,
-                cookieExpireSeconds: 28800,
-                baseUrlExtension: Some(BASE.into()),
-                oiidentitysource: "auto".into(),
-                oiallowinsecuretls: true,
-                oisidkey: "sid".into(),
-                oisecretkeys: "jwks_uri;x5c".into(),
-                oiuserkeys: "sub;unique_name;preferred_username;given_name;family_name".into(),
-                oiusergroupkeys: "groups;et-users;mv/onco;mv/humgen".into(),
-                oildapconfigurationendpoint: "https://auth-adfs.uniklinik-freiburg.de/adfs/.well-known/openid-configuration".into(),
-                oikeycloakbase: "https://keycloak.localhost".into(),
-                oirealm: "ldap-test".into(),
-                oiclientid: "ezf-backend".into(),
-                oiclientsecret: "caAB6ayJiuFzkdug0qZqIn64L0H1DHfM".into(),
-                oiredirectendpoint: "https://backend.et.localhost/redirect".into(),
-                oiuserinfo: "{}/realms/{}/protocol/openid-connect/userinfo".into(),
-                oilogoutendpoint: "{}/realms/{}/protocol/openid-connect/logout?client_id={}&post_logout_redirect_uri=https://et.localhost/".into(),
-                oiauthendpoint: "{}/realms/{}/protocol/openid-connect/auth".into(),
-                oikeycloaktokenendpoint: "{}/realms/{}/protocol/openid-connect/token".into(),
-                oildaptokenendpoint: "{}/realms/{}/broker/ukl-oidc/token".into(),
-                loginurl: "https://backend.et.localhost/login".into(),
-                ..Default::default()
-            })
-        );
+    fn test_config() -> MainConfig {
+        MainConfig {
+            allowedOrigins: vec!["https://et.localhost".into()],
+            servicelocation: "/target/release/".into(),
+            deploymentlocation: "deployment".into(),
+            loglevel: "info".into(),
+            domain: Some("localhost".into()),
+            secureCookie: true,
+            httpOnlyCookie: true,
+            cookieExpireSeconds: 28800,
+            baseUrlExtension: Some(BASE.into()),
+            oiidentitysource: "auto".into(),
+            oiallowinsecuretls: true,
+            oisidkey: "sid".into(),
+            oisecretkeys: "jwks_uri;x5c".into(),
+            oiuserkeys: "sub;unique_name;preferred_username;given_name;family_name".into(),
+            oiusergroupkeys: "groups;et-users;mv/onco;mv/humgen".into(),
+            oildapconfigurationendpoint: "https://auth-adfs.uniklinik-freiburg.de/adfs/.well-known/openid-configuration".into(),
+            oikeycloakbase: "https://keycloak.localhost".into(),
+            oirealm: "ldap-test".into(),
+            oiclientid: "ezf-backend".into(),
+            oiclientsecret: "caAB6ayJiuFzkdug0qZqIn64L0H1DHfM".into(),
+            oiredirectendpoint: "https://backend.et.localhost/redirect".into(),
+            oiuserinfo: "{}/realms/{}/protocol/openid-connect/userinfo".into(),
+            oilogoutendpoint: "{}/realms/{}/protocol/openid-connect/logout?client_id={}&post_logout_redirect_uri=https://et.localhost/".into(),
+            oiauthendpoint: "{}/realms/{}/protocol/openid-connect/auth".into(),
+            oikeycloaktokenendpoint: "{}/realms/{}/protocol/openid-connect/token".into(),
+            oildaptokenendpoint: "{}/realms/{}/broker/ukl-oidc/token".into(),
+            loginurl: "https://backend.et.localhost/login".into(),
+            ..Default::default()
+        }
     }
 
     static TEST_LOCK: Mutex<()> = Mutex::new(());
@@ -131,7 +128,7 @@ mod tests {
 
     fn client() -> TestClient {
         let plugin_guard = PluginTestGuard::new();
-        install_test_config();
+        let main_config = test_config();
 
         let rocket_config = ApiStartUp::prepareRocketConfig();
         let plugin_path = ApplicationConfig::plugin_root_dir();
@@ -142,7 +139,6 @@ mod tests {
         ).expect("Plugin catalog should be loaded for tests");
 
         let catalog = Factory::plugin_catalog();
-        let main_config = MainConfigFactory::get_config();
         let base_url_extension = main_config.baseUrlExtension
             .clone()
             .unwrap_or_else(|| "/".to_owned());

@@ -84,7 +84,7 @@
 /// The primary message is always printed. If a non-empty detailed message is
 /// present, it is printed on a separate line.
 use clap::Parser;
-use ApplicationConfig::MainConfigFactory;
+use ApplicationConfig::MainConfig;
 use Infrastructure::{ MainSetup::prepare_startup, UserIdentity };
 use UserApi::ApiHelper::{ ApiStartUp, AppState::AppState };
 
@@ -129,12 +129,15 @@ async fn run(args: args::Args) -> i32 {
         }
     }
 
-    if let Err(error) = prepare_startup() {
-        eprintln!("Preparing failed: {error:?}");
-        return EXIT_PREPARE_FAILED;
-    }
+    let main_config = match prepare_startup() {
+        Ok(config) => config,
+        Err(error) => {
+            eprintln!("Preparing failed: {error:?}");
+            return EXIT_PREPARE_FAILED;
+        }
+    };
 
-    let username = match resolve_user_name(&args) {
+    let username = match resolve_user_name(&args, &main_config) {
         Ok(username) => username,
         Err(message) => {
             eprintln!("{message}");
@@ -184,25 +187,25 @@ async fn run(args: args::Args) -> i32 {
     }
 
     if args.should_start_api() {
-        return start_api(args.swagger);
+        return start_api(args.swagger, main_config);
     }
 
     exit_code
 }
 
-fn resolve_user_name(args: &args::Args) -> Result<String, String> {
+fn resolve_user_name(args: &args::Args, config: &MainConfig) -> Result<String, String> {
     if args.sysuser {
-        let username = functions::create_system_user()?;
+        let username = functions::create_system_user(config)?;
         println!("System user successfully created/updated: {username}");
         return Ok(username);
     }
 
-    Ok(MainConfigFactory::get_config().systemuser.clone())
+    Ok(config.systemuser.clone())
 }
 
-fn start_api(swagger: bool) -> i32 {
+fn start_api(swagger: bool, config: MainConfig) -> i32 {
     let user_service = UserIdentity::build_service();
-    let config = std::sync::Arc::new(MainConfigFactory::get_config());
+    let config = std::sync::Arc::new(config);
     let app_state = AppState::from_shared_config(config, user_service);
 
     match ApiStartUp::startApi(swagger, app_state) {

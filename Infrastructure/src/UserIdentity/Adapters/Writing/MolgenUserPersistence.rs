@@ -1,6 +1,6 @@
-//! MolgenDB adapter for the PatientManager user-persistence source port.
+//! MolgenDB adapter for the UserIdentity user-persistence source port.
 //!
-//! This is the active PatientManager user-persistence adapter. The former `SINGLEUSER`
+//! This is the active UserIdentity user-persistence adapter. The former `SINGLEUSER`
 //! MolgenDB transformation has been removed.
 use DatabaseContracts::{ DatabaseParameter, DatabaseRequest, DatabaseValue, ExecuteRequest };
 use UseCases::UserIdentity::{
@@ -26,7 +26,7 @@ fn user_id(user: &UserCore) -> Result<Uuid, String> {
 
 fn build_execute_request(request: &PersistUserRequest) -> Result<ExecuteRequest, String> {
     let statement = read_sql_asset::<SqlAssets>(PERSIST_USER_SQL).ok_or_else(||
-        format!("PatientManager SQL asset '{PERSIST_USER_SQL}' is missing")
+        format!("UserIdentity SQL asset '{PERSIST_USER_SQL}' is missing")
     )?;
 
     let effective_username = if request.is_system_user {

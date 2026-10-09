@@ -1,7 +1,7 @@
-//! MolgenDB adapter for the PatientManager patient-row-count source port.
+//! MolgenDB adapter for the PatientMaster patient-row-count source port.
 //!
 //! The SQL remains a database adapter concern. The adapter communicates with MolgenDB only
-//! through `DatabaseContracts` and reuses the PatientManager's neutral patient-filter compiler.
+//! through `DatabaseContracts` and reuses the PatientMaster's neutral patient-filter compiler.
 use super::Molgen::build_filter_conditions;
 use crate::{
     Application::patient_row_count::{ GetPatientRowCountRequest, PatientRowCountSource },
@@ -30,7 +30,7 @@ fn build_patient_row_count_sql(
     let filter_json = build_filter_conditions(filter)?;
 
     let statement = read_sql_asset::<SqlAssets>(PATIENT_ROW_COUNT_SQL).ok_or_else(||
-        format!("PatientManager SQL asset '{PATIENT_ROW_COUNT_SQL}' is missing")
+        format!("PatientMaster SQL asset '{PATIENT_ROW_COUNT_SQL}' is missing")
     )?;
 
     // User visibility is evaluated by SQL against the same users table as the former

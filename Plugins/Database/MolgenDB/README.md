@@ -21,7 +21,7 @@
 
 ```mermaid
 flowchart TB
-    App[PatientManager / ProcessTracker / VariantFilter adapters] --> Contracts[DatabaseContracts]
+    App[PatientMaster / ProcessTracker / VariantFilter adapters] --> Contracts[DatabaseContracts]
     Contracts --> Host[PluginHost]
     Host --> Plugin[MolgenDB]
     Plugin --> LocalDb[MolgenDB-local MSSQL infrastructure]
