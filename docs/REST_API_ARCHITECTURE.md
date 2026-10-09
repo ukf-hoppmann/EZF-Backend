@@ -6,7 +6,7 @@
 **Scope:** Rocket startup, static routes in `UserApi`, dynamic plugin routes, the plugin contract, authentication and authorization, OpenAPI/Swagger, and the process for adding endpoints.
 
 > [!IMPORTANT]
-> The current source uses `PLUGIN_CONTRACT_VERSION = 7`, the `InstantiateV2` constructor, declarative query metadata, and the generic `IPlugin::on_session_closed()` lifecycle callback. Host and plugin libraries must be rebuilt and deployed together. The logical plugin contract version (`7`) and the binary ABI version (`2`) are independent. JSON contract changes require a logical contract-version change; changes to the C-compatible layout or calling convention require a new ABI version and constructor symbol. ABI V2 also carries a per-call cooperative cancellation token; stale libraries that do not expose `InstantiateV2` are rejected.
+> The current source uses `PLUGIN_CONTRACT_VERSION = 8`, the `InstantiateV2` constructor, declarative query metadata, and the generic `IPlugin::on_session_closed()` lifecycle callback. Host and plugin libraries must be rebuilt and deployed together. The logical plugin contract version (`8`) and the binary ABI version (`2`) are independent. JSON contract changes require a logical contract-version change; changes to the C-compatible layout or calling convention require a new ABI version and constructor symbol. ABI V2 also carries a per-call cooperative cancellation token; stale libraries that do not expose `InstantiateV2` are rejected.
 
 ## 1. Purpose and architectural principles
 
@@ -360,7 +360,7 @@ pub struct PluginEndpointDescriptor {
 }
 ```
 
-This metadata is part of the current contract version 7 and is serialized into each plugin manifest. `PluginRouteFactory` turns it into real OpenAPI `Parameter` entries; the generic Rocket handler continues to read the raw request URI at runtime. The host and every dynamic library must use contract version 7 and export/load `InstantiateV2`.
+This metadata is part of the current contract version 8 and is serialized into each plugin manifest. `PluginRouteFactory` turns it into real OpenAPI `Parameter` entries; the generic Rocket handler continues to read the raw request URI at runtime. The host and every dynamic library must use contract version 8 and export/load `InstantiateV2`.
 
 ### 7.4 Request-body examples for dynamic POST endpoints
 
@@ -401,7 +401,7 @@ post(
 
 `PluginRouteFactory` writes the value to `requestBody.content[media-type].example`. Swagger UI then displays the same structured example and uses it to prefill **Try it out**. The example is documentation only; the plugin handler remains responsible for deserializing and validating the body. Catalog validation rejects null examples, examples without a finite body contract, and serialized examples larger than 128 KiB.
 
-Because `request_body` changes the shared descriptor layout, this feature is part of contract version 7 and requires the matching `InstantiateV2` host/plugin rebuild.
+Because `request_body` changes the shared descriptor layout, this feature is part of contract version 8 and requires the matching `InstantiateV2` host/plugin rebuild.
 
 ### 7.5 Session lifecycle callbacks
 
@@ -436,7 +436,7 @@ sequenceDiagram
     VF->>Cache: clear(context.session_id)
 ```
 
-Notification is best-effort: a plugin error or panic is reported and logged, but it cannot keep an expired or explicitly removed backend session alive. The callback itself was introduced with contract version 4; the request-body descriptor extension was introduced with contract version 5. The binary ABI is version 2; the logical plugin contract remains version 7. The host-services logging bridge is part of ABI v2 and is exchanged through C-compatible pointers/slices.
+Notification is best-effort: a plugin error or panic is reported and logged, but it cannot keep an expired or explicitly removed backend session alive. The callback itself was introduced with contract version 4; the request-body descriptor extension was introduced with contract version 5. The binary ABI is version 2; the logical plugin contract remains version 8. The host-services logging bridge is part of ABI v2 and is exchanged through C-compatible pointers/slices.
 
 ## 8. OpenAPI and Swagger pipeline
 
@@ -878,7 +878,7 @@ A dynamic path is not authorized merely because it appears in a manifest. Centra
 - Dynamic routes depend on a freshly built and staged plugin library. The current workspace and `make.sh` include `VariantFilter`; stale libraries in deployment directories must still be removed during an ABI upgrade.
 - Rust trait objects across a dynamic-library boundary are not a long-term stable ABI. The host and plugins must be built together.
 - `Factory::handle_endpoint()` does not hold the global manager lock during plugin execution. After catalog resolution by HTTP method and REST path, the concrete plugin runtime is synchronized by its own plugin-specific `Mutex`. The global lock is therefore released before domain execution begins.
-- logical contract version 7 and ABI-v2 constructor `InstantiateV2` must be deployed together; any later ABI change requires the next matching pair.
+- logical contract version 8 and ABI-v2 constructor `InstantiateV2` must be deployed together; any later ABI change requires the next matching pair.
 - `openapi_content()` must not mark request and response bodies globally as `format: multiline`. The multiline format belongs only on query parameters that explicitly declare it.
 - Dynamic POST examples document representative payloads, but the current host still publishes a generic request-body schema. Keep the manifest example synchronized with the actual deserialization type and retain a deserialization test whenever that type changes.
 - Authorization lists must be reviewed for every new static or dynamic endpoint.

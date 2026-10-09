@@ -21,16 +21,12 @@ pub(crate) trait PatientProcessSource: Send + Sync {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ListPatientProcessesError {
     Source(String),
-    NotFound(Uuid),
 }
 
 impl fmt::Display for ListPatientProcessesError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Source(error) => formatter.write_str(error),
-            Self::NotFound(patient_id) => {
-                write!(formatter, "no process values detected for patient '{patient_id}'")
-            }
         }
     }
 }
@@ -42,15 +38,7 @@ pub(crate) fn list_patient_processes_with(
     user_id: &str,
     request: &ListPatientProcessesRequest
 ) -> Result<Vec<Process>, ListPatientProcessesError> {
-    let processes = source
-        .list_patient_processes(user_id, request)
-        .map_err(ListPatientProcessesError::Source)?;
-
-    if processes.is_empty() {
-        return Err(ListPatientProcessesError::NotFound(request.patient_id));
-    }
-
-    Ok(processes)
+    source.list_patient_processes(user_id, request).map_err(ListPatientProcessesError::Source)
 }
 
 #[cfg(test)]
@@ -101,13 +89,13 @@ mod tests {
     }
 
     #[test]
-    fn empty_result_preserves_the_previous_not_found_semantics() {
-        let error = list_patient_processes_with(
+    fn empty_process_collection_is_a_successful_empty_result() {
+        let processes = list_patient_processes_with(
             &FakeSource { processes: Vec::new() },
             "user-1",
             &request()
-        ).expect_err("an empty patient process list must be treated as not found");
+        ).expect("an empty process collection is a valid result");
 
-        assert!(matches!(error, ListPatientProcessesError::NotFound(_)));
+        assert!(processes.is_empty());
     }
 }

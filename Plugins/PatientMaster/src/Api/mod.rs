@@ -47,15 +47,11 @@ use crate::{
         Writing::MolgenPatientPersistence::MolgenPatientPersistence,
     },
     Application::{
-        patient_list::{ GetPatientListRequest, get_patient_list_with },
+        patient_list::{ GetPatientListError, GetPatientListRequest, get_patient_list_with },
         patient_row_count::{ GetPatientRowCountRequest, get_patient_row_count_with },
         persist_patient::{ PersistPatientRequest, persist_patient_with },
     },
-    Entities::{
-        Errors::PatientMasterApiError,
-        PatientCore::PatientCore,
-        PatientWrapper::WrapupPatient,
-    },
+    Entities::{ PatientWrapper::WrapupPatient },
 };
 
 const TITLE: &str = "Patient Master Data";
@@ -90,11 +86,12 @@ fn load_patient_data_request_example() -> Value {
     })
 }
 
-fn error_data(message: &str, details: impl Into<String>) -> PatientMasterApiError {
-    PatientMasterApiError {
-        userMessage: message.to_owned(),
-        detailedMessage: Some(details.into()),
-    }
+fn missing_query_error() -> PluginEndpointError {
+    PluginEndpointError::bad_request(
+        "missing_query_parameter",
+        "The query parameter is required",
+        "Provide the endpoint query using query=<parameters>"
+    )
 }
 
 fn query_value(query: &str, key: &str) -> Option<String> {
@@ -154,12 +151,6 @@ fn validate_patient_table(query: &str) -> Result<(), PluginEndpointError> {
     )
 }
 
-fn json_optional<T: serde::Serialize>(
-    value: Result<T, String>
-) -> Result<PluginEndpointResponse, PluginEndpointError> {
-    PluginEndpointResponse::json(200, &value.ok())
-}
-
 pub(crate) fn manifest() -> PluginManifest {
     let mut manifest = PluginManifest::new(
         "PatientMaster",
@@ -215,7 +206,7 @@ fn get_patient_row_count(
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     let Some(query) = business_query(request) else {
-        return PluginEndpointResponse::json(200, &Option::<u32>::None);
+        return Err(missing_query_error());
     };
 
     validate_patient_table(&query)?;
@@ -257,15 +248,21 @@ fn get_patient_row_count(
         &MolgenPatientRowCountSource,
         &request.principal.user_id,
         &(GetPatientRowCountRequest { filter })
-    ).map_err(|error| error.to_string());
-    json_optional(result)
+    ).map_err(|error| {
+        PluginEndpointError::internal(
+            "patient_row_count_failed",
+            "Failed to load the patient row count",
+            error.to_string()
+        )
+    })?;
+    PluginEndpointResponse::json(200, &result)
 }
 
 fn get_patient_list(
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     let Some(query) = business_query(request) else {
-        return PluginEndpointResponse::json(200, &Option::<Vec<PatientCore>>::None);
+        return Err(missing_query_error());
     };
 
     validate_patient_table(&query)?;
@@ -307,8 +304,17 @@ fn get_patient_list(
         &MolgenPatientSource,
         &request.principal.user_id,
         &(GetPatientListRequest { filter })
-    ).map_err(|error| error.to_string());
-    json_optional(result)
+    ).map_err(|error| {
+        match error {
+            GetPatientListError::Source(details) =>
+                PluginEndpointError::internal(
+                    "patient_list_failed",
+                    "Failed to load the patient list",
+                    details
+                ),
+        }
+    })?;
+    PluginEndpointResponse::json(200, &result)
 }
 
 fn persist_patient(
@@ -324,15 +330,53 @@ fn persist_patient(
             )
         })?;
 
-    let result = persist_patient_with(
+    persist_patient_with(
         &MolgenPatientPersistence,
         &request.principal.username,
         &(PersistPatientRequest {
             is_new: patient.isNew,
             patient: patient.patient,
         })
-    ).map_err(|error| { error_data("Failed to load patient master data", error.to_string()) });
+    ).map_err(|error| {
+        PluginEndpointError::internal(
+            "patient_persistence_failed",
+            "Failed to persist patient data",
+            error.to_string()
+        )
+    })?;
 
-    let error = result.err().map(|error| error.clone());
-    PluginEndpointResponse::json(200, &error)
+    Ok(PluginEndpointResponse::no_content())
+}
+
+#[cfg(test)]
+mod response_contract_tests {
+    use super::*;
+    use PluginContracts::ApiContract::{ PluginHttpMethod, PluginPrincipal };
+
+    fn request_without_query() -> PluginEndpointRequest {
+        PluginEndpointRequest {
+            endpoint_id: "get-table-row-count".to_owned(),
+            method: PluginHttpMethod::Get,
+            raw_path: "/getTableRowCount".to_owned(),
+            base_path: String::new(),
+            raw_query: None,
+            content_type: None,
+            body: Vec::new(),
+            principal: PluginPrincipal {
+                user_id: "user-1".to_owned(),
+                username: "user-1".to_owned(),
+                given_name: String::new(),
+                family_name: String::new(),
+                groups: Vec::new(),
+                session_id: "session-1".to_owned(),
+            },
+        }
+    }
+
+    #[test]
+    fn missing_query_is_a_bad_request_not_a_200_null_response() {
+        let error = handle(request_without_query()).expect_err("query is required");
+        assert_eq!(error.status, 400);
+        assert_eq!(error.code, "missing_query_parameter");
+    }
 }

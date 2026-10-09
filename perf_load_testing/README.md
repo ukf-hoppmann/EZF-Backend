@@ -17,7 +17,9 @@ Je Endpoint:
 - p95
 - p99
 - Requests
+- Durchsatz (Requests/s)
 - Fehlerquote
+- client-sichtbare Kapazitätsablehnungen (HTTP 429/503)
 - HTTP 503 / Plugin-Overload
 - HTTP 5xx
 
@@ -74,6 +76,32 @@ export PATIENT_ID='...'
 ```
 
 Das führt standardmäßig die nicht-destruktiven bzw. read-orientierten Endpunkte aus.
+
+## Plugin-Worker-Kapazität
+
+Der PluginHost trennt drei unabhängige Grenzen pro Plugin. Sie werden beim Laden der Plugins
+aus der Umgebung gelesen; Änderungen erfordern daher einen Neustart des Backends.
+
+| Variable | Default | Bedeutung |
+|---|---:|---|
+| `EZF_PLUGIN_WORKER_THREADS` | `8` | Anzahl persistenter OS-Threads, die Plugin-Code gleichzeitig ausführen können |
+| `EZF_PLUGIN_MAX_CONCURRENT_CALLS` | `32` | Maximale Zahl zugelassener Aufrufe insgesamt, einschließlich laufender und wartender Aufrufe |
+| `EZF_PLUGIN_QUEUE_CAPACITY` | `24` | Maximale Zahl zusätzlicher Jobs, die auf Worker warten dürfen; volle Queue führt zu kontrollierter Ablehnung |
+
+Alle drei Werte sind pro Plugin zu verstehen. Die Defaults sind ein konservativer Startpunkt,
+keine behauptete optimale Dimensionierung. Ein sinnvoller erster Test ist beispielsweise:
+
+```bash
+export EZF_PLUGIN_WORKER_THREADS=8
+export EZF_PLUGIN_MAX_CONCURRENT_CALLS=32
+export EZF_PLUGIN_QUEUE_CAPACITY=24
+# Backend mit dieser Umgebung starten bzw. neu starten.
+```
+
+`MAX_CONCURRENT_CALLS` kann bewusst kleiner als `WORKER_THREADS + QUEUE_CAPACITY` gewählt werden,
+um die Gesamtzahl laufender plus wartender Aufrufe enger zu begrenzen. Eine zu kleine Queue kann
+bei Bursts früh zu HTTP 503 führen; eine sehr große Queue erhöht Wartezeit und belegten Speicher,
+ohne den Durchsatz der Worker zu erhöhen.
 
 ## PersistPatient
 
@@ -163,6 +191,22 @@ DURATION_SECONDS=420 \
 OUTPUT=process-metrics.csv \
 ./ops/collect-process-metrics.sh
 ```
+
+Alternativ sammelt `run-matrix.sh` CPU, RSS-Speicher und Thread-Anzahl automatisch mit, wenn
+`BACKEND_PID` auf den PID des Backend-Prozesses gesetzt wird:
+
+```bash
+BACKEND_PID=<backend-pid> \
+PROCESS_METRICS_INTERVAL_SECONDS=1 \
+./k6/run-matrix.sh
+```
+
+In `results/<endpoint>/matrix.csv` stehen dann neben p50/p95/p99 und Ziel-Endpoint-Requests/s auch die
+Fehlerquote, Anzahl der HTTP-429/503-Kapazitätsantworten, durchschnittliche CPU-Last,
+durchschnittlicher und maximaler RSS-Speicher (MiB) sowie durchschnittliche und maximale
+Thread-Anzahl. Die HTTP-429/503-Zahl ist ein client-sichtbarer Indikator und nicht identisch mit
+dem internen `PluginHealthSnapshot.rejected_calls`-Zähler. Ohne `BACKEND_PID` bleiben die
+Prozessmetriken auf `NA`.
 
 ## DB-Metriken
 

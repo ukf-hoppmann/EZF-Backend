@@ -20,11 +20,15 @@ pub(crate) trait ProcessViewSource: Send + Sync {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct GetProcessViewError(pub String);
+pub(crate) enum GetProcessViewError {
+    Source(String),
+}
 
 impl fmt::Display for GetProcessViewError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.0)
+        match self {
+            Self::Source(error) => formatter.write_str(error),
+        }
     }
 }
 
@@ -35,15 +39,7 @@ pub(crate) fn get_process_view_with(
     user_id: &str,
     request: &GetProcessViewRequest
 ) -> Result<Vec<ViewByPatient>, GetProcessViewError> {
-    let patients = source
-        .get_process_view(user_id, request)
-        .map_err(GetProcessViewError)?;
-    if patients.is_empty() {
-        return Err(GetProcessViewError(
-            "no patients found for the given process and filter".to_owned()
-        ));
-    }
-    Ok(patients)
+    source.get_process_view(user_id, request).map_err(GetProcessViewError::Source)
 }
 
 #[cfg(test)]
@@ -79,5 +75,31 @@ mod tests {
         ).expect("view should be returned");
 
         assert_eq!(result.len(), 1);
+    }
+
+    struct EmptySource;
+
+    impl ProcessViewSource for EmptySource {
+        fn get_process_view(
+            &self,
+            _user_id: &str,
+            _request: &GetProcessViewRequest
+        ) -> Result<Vec<ViewByPatient>, String> {
+            Ok(Vec::new())
+        }
+    }
+
+    #[test]
+    fn empty_view_is_a_successful_empty_collection() {
+        let rows = get_process_view_with(
+            &EmptySource,
+            "user-1",
+            &GetProcessViewRequest {
+                process_id: "11111111-1111-1111-1111-111111111111".parse().unwrap(),
+                filter: None,
+            }
+        ).expect("an empty view is a valid collection result");
+
+        assert!(rows.is_empty());
     }
 }

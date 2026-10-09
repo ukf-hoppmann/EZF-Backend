@@ -12,11 +12,16 @@ use PluginContracts::ApiContract::PluginCancellation;
 
 fn log_request(level: log::LevelFilter, operation: &str, message: &str) {
     match level {
-        log::LevelFilter::Error => log::error!(target: crate::LOGGER_TARGET, "DatabaseExecutor {} -> {}", operation, message),
-        log::LevelFilter::Warn => log::warn!(target: crate::LOGGER_TARGET, "DatabaseExecutor {} -> {}", operation, message),
-        log::LevelFilter::Info => log::info!(target: crate::LOGGER_TARGET, "DatabaseExecutor {} -> {}", operation, message),
-        log::LevelFilter::Debug => log::debug!(target: crate::LOGGER_TARGET, "DatabaseExecutor {} -> {}", operation, message),
-        log::LevelFilter::Trace => log::trace!(target: crate::LOGGER_TARGET, "DatabaseExecutor {} -> {}", operation, message),
+        log::LevelFilter::Error =>
+            log::error!(target: crate::LOGGER_TARGET, "DatabaseExecutor {} -> {}", operation, message),
+        log::LevelFilter::Warn =>
+            log::warn!(target: crate::LOGGER_TARGET, "DatabaseExecutor {} -> {}", operation, message),
+        log::LevelFilter::Info =>
+            log::info!(target: crate::LOGGER_TARGET, "DatabaseExecutor {} -> {}", operation, message),
+        log::LevelFilter::Debug =>
+            log::debug!(target: crate::LOGGER_TARGET, "DatabaseExecutor {} -> {}", operation, message),
+        log::LevelFilter::Trace =>
+            log::trace!(target: crate::LOGGER_TARGET, "DatabaseExecutor {} -> {}", operation, message),
         log::LevelFilter::Off => {}
     }
 }
@@ -56,10 +61,13 @@ fn execute_raw(
         DatabaseRequest::Query(_) => "query",
         DatabaseRequest::Execute(_) => "execute",
     };
-    log_request(
-        log::LevelFilter::Info,
+    // Per-query dispatch is a hot-path diagnostic. Keep it at DEBUG and avoid an eager
+    // format!/String allocation for every database call at the normal INFO log level.
+    log::debug!(
+        target: crate::LOGGER_TARGET,
+        "DatabaseExecutor {} -> dispatching {} request",
         operation,
-        &format!("dispatching {} request", request_kind)
+        request_kind
     );
 
     let result = PluginHost::Factory::with_database_plugin(|plugin| {
@@ -68,17 +76,19 @@ fn execute_raw(
 
     match &result {
         Ok(DatabaseResponse::Query(result_set)) => {
-            log_request(
-                log::LevelFilter::Info,
+            log::debug!(
+                target: crate::LOGGER_TARGET,
+                "DatabaseExecutor {} -> query returned {} rows",
                 operation,
-                &format!("query returned {} rows", result_set.rows.len())
+                result_set.rows.len()
             );
         }
         Ok(DatabaseResponse::Execute(result)) => {
-            log_request(
-                log::LevelFilter::Info,
+            log::debug!(
+                target: crate::LOGGER_TARGET,
+                "DatabaseExecutor {} -> execute affected {} rows",
                 operation,
-                &format!("execute affected {} rows", result.rows_affected)
+                result.rows_affected
             );
         }
         Err(error) => {

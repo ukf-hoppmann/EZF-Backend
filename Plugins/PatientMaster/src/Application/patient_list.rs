@@ -23,14 +23,12 @@ pub trait PatientListSource: Send + Sync {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GetPatientListError {
     Source(String),
-    NotFound,
 }
 
 impl fmt::Display for GetPatientListError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Source(error) => formatter.write_str(error),
-            Self::NotFound => formatter.write_str("No patients detected"),
         }
     }
 }
@@ -42,13 +40,7 @@ pub fn get_patient_list_with(
     user_id: &str,
     request: &GetPatientListRequest
 ) -> Result<Vec<PatientCore>, GetPatientListError> {
-    let patients = source.get_patient_list(user_id, request).map_err(GetPatientListError::Source)?;
-
-    if patients.is_empty() {
-        return Err(GetPatientListError::NotFound);
-    }
-
-    Ok(patients)
+    source.get_patient_list(user_id, request).map_err(GetPatientListError::Source)
 }
 
 #[cfg(test)]
@@ -117,15 +109,15 @@ mod tests {
     }
 
     #[test]
-    fn empty_result_preserves_not_found_semantics() {
-        let error = get_patient_list_with(
+    fn empty_collection_is_a_successful_empty_result() {
+        let patients = get_patient_list_with(
             &(FakeSource {
                 patients: Vec::new(),
             }),
             "user-1",
             &request()
-        ).expect_err("an empty patient list must be treated as not found");
+        ).expect("an empty patient collection is a valid result");
 
-        assert_eq!(error, GetPatientListError::NotFound);
+        assert!(patients.is_empty());
     }
 }

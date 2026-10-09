@@ -174,17 +174,36 @@ fn validate_plugin_response(
     endpoint: &PluginEndpointDescriptor,
     response: PluginEndpointResponse
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
-    if !(200..=599).contains(&response.status) {
+    // A successful handler result must not smuggle an error status through a
+    // success payload. All 4xx/5xx responses must use PluginEndpointError so the
+    // API can return the same error envelope for every plugin.
+    if !((200..=299).contains(&response.status) || response.status == 303) {
         return Err(
             PluginEndpointError::internal(
                 "plugin_response_status_invalid",
-                "The plugin returned an invalid HTTP status",
-                response.status.to_string()
+                "The plugin returned an invalid success status",
+                format!("Successful plugin responses must use 2xx or 303, got {}", response.status)
             )
         );
     }
 
-    if !response.content_type.eq_ignore_ascii_case(&endpoint.produces) {
+    if response.status == 204 && !response.body.is_empty() {
+        return Err(
+            PluginEndpointError::internal(
+                "plugin_no_content_body",
+                "A no-content response must have an empty body",
+                format!(
+                    "Endpoint '{}' returned {} body bytes with HTTP 204",
+                    endpoint.id,
+                    response.body.len()
+                )
+            )
+        );
+    }
+
+    // A 204 response has no representation, so `produces` / Content-Type does
+    // not apply to it.
+    if response.status != 204 && !response.content_type.eq_ignore_ascii_case(&endpoint.produces) {
         return Err(
             PluginEndpointError::internal(
                 "plugin_response_content_type_mismatch",
@@ -204,9 +223,12 @@ fn validate_plugin_response(
 
 fn plugin_response_outcome<'r>(response: PluginEndpointResponse) -> route::Outcome<'r> {
     let status = Status::new(response.status);
+    let no_content = response.status == 204;
     let mut builder = Response::build();
     builder.status(status);
-    builder.raw_header("Content-Type", sanitize_header_value(&response.content_type));
+    if !no_content {
+        builder.raw_header("Content-Type", sanitize_header_value(&response.content_type));
+    }
 
     for PluginHeader { name, value } in response.headers {
         if !header_is_safe(&value) {
@@ -225,8 +247,12 @@ fn plugin_response_outcome<'r>(response: PluginEndpointResponse) -> route::Outco
         }
     }
 
-    let body_length = response.body.len();
-    builder.sized_body(body_length, Cursor::new(response.body));
+    // RFC 9110: 204 responses have no content. Avoid adding body and
+    // representation headers (including Content-Type) for no-content results.
+    if !no_content {
+        let body_length = response.body.len();
+        builder.sized_body(body_length, Cursor::new(response.body));
+    }
     route::Outcome::Success(builder.finalize())
 }
 
@@ -270,10 +296,7 @@ fn is_safe_local_location(value: &str) -> bool {
         header_is_safe(value)
 }
 
-fn openapi_content(
-    content_type: &str,
-    example: Option<&Value>
-) -> OpenApiMap<String, MediaType> {
+fn openapi_content(content_type: &str, example: Option<&Value>) -> OpenApiMap<String, MediaType> {
     let mut content = OpenApiMap::new();
 
     content.insert(content_type.to_owned(), MediaType {
@@ -336,6 +359,26 @@ fn openapi_operation(plugin_name: &str, endpoint: &PluginEndpointDescriptor) -> 
             ..Default::default()
         })
     );
+
+    // GET endpoints are read contracts; only command-like methods advertise
+    // the optional 204 no-content success response.
+    if
+        matches!(
+            endpoint.method,
+            PluginHttpMethod::Post |
+                PluginHttpMethod::Put |
+                PluginHttpMethod::Patch |
+                PluginHttpMethod::Delete
+        )
+    {
+        responses.responses.insert(
+            "204".to_owned(),
+            RefOr::Object(OpenApiResponse {
+                description: "Successful command without a response body".to_owned(),
+                ..Default::default()
+            })
+        );
+    }
 
     for (status, description) in [
         ("400", "Invalid plugin request"),
@@ -606,11 +649,13 @@ mod tests {
             PluginEndpointDescriptor::post("upload", "/upload")
                 .json_body(1024)
                 .request_body_description("Example upload payload")
-                .request_body_example(serde_json::json!({
+                .request_body_example(
+                    serde_json::json!({
                     "patient_ids": [
                         "00000000-0000-0000-0000-000000000001"
                     ]
-                }))
+                })
+                )
         );
 
         let catalog = PluginCatalog::from_manifests([manifest]).unwrap();
@@ -622,10 +667,7 @@ mod tests {
         let media_type = &request_body["content"]["application/json"];
 
         assert_eq!(request_body["description"], "Example upload payload");
-        assert_eq!(
-            media_type["example"]["patient_ids"][0],
-            "00000000-0000-0000-0000-000000000001"
-        );
+        assert_eq!(media_type["example"]["patient_ids"][0], "00000000-0000-0000-0000-000000000001");
     }
 
     #[test]
@@ -640,6 +682,48 @@ mod tests {
 
         let error = validate_plugin_response(&endpoint, response).unwrap_err();
         assert_eq!(error.code, "plugin_response_content_type_mismatch");
+    }
+
+    #[test]
+    fn rejects_error_statuses_returned_as_success_responses() {
+        let endpoint = PluginEndpointDescriptor::get("example", "/example");
+        let response = PluginEndpointResponse {
+            status: 500,
+            content_type: "application/json".to_owned(),
+            headers: Vec::new(),
+            body: br#"{"error":"failed"}"#.to_vec(),
+        };
+
+        let error = validate_plugin_response(&endpoint, response).unwrap_err();
+        assert_eq!(error.code, "plugin_response_status_invalid");
+        assert_eq!(error.status, 500);
+    }
+
+    #[test]
+    fn allows_no_content_for_endpoints_without_a_json_representation() {
+        let endpoint = PluginEndpointDescriptor::post("example", "/example");
+        let mut endpoint = endpoint;
+        endpoint.produces = "text/plain".to_owned();
+
+        let validated = validate_plugin_response(
+            &endpoint,
+            PluginEndpointResponse::no_content()
+        ).expect("204 has no representation content type to validate");
+        assert_eq!(validated.status, 204);
+    }
+
+    #[test]
+    fn rejects_a_204_response_with_a_body() {
+        let endpoint = PluginEndpointDescriptor::post("example", "/example");
+        let response = PluginEndpointResponse {
+            status: 204,
+            content_type: "application/json".to_owned(),
+            headers: Vec::new(),
+            body: b"null".to_vec(),
+        };
+
+        let error = validate_plugin_response(&endpoint, response).unwrap_err();
+        assert_eq!(error.code, "plugin_no_content_body");
     }
 
     #[test]

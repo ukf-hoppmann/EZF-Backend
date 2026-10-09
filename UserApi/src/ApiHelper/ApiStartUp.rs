@@ -197,9 +197,11 @@ pub fn startApi(
     let main_config = app_state.config().clone();
 
     let plugin_path = ApplicationConfig::plugin_root_dir();
-    let plugin_report = Factory::load_plugins_with_policy(
+    let plugin_runtime_config = PluginRuntimeConfig::from_environment();
+    let plugin_report = Factory::load_plugins_with_policy_and_config(
         &plugin_path,
-        PluginLoadPolicy::optional_all()
+        PluginLoadPolicy::optional_all(),
+        plugin_runtime_config
     ).map_err(ApiStartupError::Plugin)?;
 
     let catalog = Factory::plugin_catalog();
@@ -216,16 +218,17 @@ pub fn startApi(
     }
 
     Factory::check_readiness().map_err(ApiStartupError::PluginReadiness)?;
-    let plugin_runtime_config = PluginRuntimeConfig::from_environment();
 
     log::info!(target: crate::LOGGER_TARGET, "{}", format!(
-        "Plugin startup completed: loaded={}, skipped={}, optional failures={}, readiness=ready, call_timeout={:?}, unload_timeout={:?}, max_concurrent_calls={}",
+        "Plugin startup completed: loaded={}, skipped={}, optional failures={}, readiness=ready, call_timeout={:?}, unload_timeout={:?}, worker_threads={}, max_concurrent_calls={}, queue_capacity={}",
         plugin_report.loaded_count(),
         plugin_report.skipped_already_loaded.len(),
         plugin_report.failure_count(),
         plugin_runtime_config.call_timeout,
         plugin_runtime_config.unload_timeout,
-        plugin_runtime_config.max_concurrent_calls
+        plugin_runtime_config.worker_threads,
+        plugin_runtime_config.max_concurrent_calls,
+        plugin_runtime_config.queue_capacity
     ));
 
     let base_url_extension = main_config.baseUrlExtension.clone().unwrap_or_else(|| "/".to_owned());

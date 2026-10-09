@@ -1,12 +1,6 @@
 use base64::{ engine::general_purpose, Engine };
 use form_urlencoded::parse as parse_form_urlencoded;
-use crate::Entities::{
-    error::ProcessTrackerApiError,
-    field_extensions::FieldExtensions,
-    form::Form,
-    process::Process,
-    process_view::ViewByPatient,
-};
+use crate::Entities::{ form::Form, process::Process, process_view::ViewByPatient };
 use PluginContracts::ApiContract::{
     PluginEndpointError,
     PluginEndpointRequest,
@@ -32,10 +26,28 @@ use crate::{
     Application::{
         dataset_export::{ ExportDatasetRequest, export_dataset_with },
         dataset_import::{ ImportDatasetRequest, import_dataset_with },
-        field_extensions::{ GetFieldExtensionRequest, get_field_extension_with },
-        form_fields::{ FormFieldTarget, GetFormFieldsRequest, get_form_fields_with },
-        form_lists::{ GetProcessFormsRequest, ProcessFormTarget, get_process_forms_with },
-        patient_processes::{ ListPatientProcessesRequest, list_patient_processes_with },
+        field_extensions::{
+            GetFieldExtensionError,
+            GetFieldExtensionRequest,
+            get_field_extension_with,
+        },
+        form_fields::{
+            FormFieldTarget,
+            GetFormFieldsError,
+            GetFormFieldsRequest,
+            get_form_fields_with,
+        },
+        form_lists::{
+            GetProcessFormsError,
+            GetProcessFormsRequest,
+            ProcessFormTarget,
+            get_process_forms_with,
+        },
+        patient_processes::{
+            ListPatientProcessesError,
+            ListPatientProcessesRequest,
+            list_patient_processes_with,
+        },
         persist_process_form::{ PersistProcessFormRequest, persist_process_form_with },
         persist_process_template::{ PersistProcessTemplateRequest, persist_process_template_with },
         persist_recursive_process_form::{
@@ -43,7 +55,7 @@ use crate::{
             persist_recursive_process_form_with,
         },
         process_templates::{ ListProcessTemplatesRequest, list_process_templates_with },
-        process_view::{ GetProcessViewRequest, get_process_view_with },
+        process_view::{ GetProcessViewError, GetProcessViewRequest, get_process_view_with },
         recursive_form_fields::{ GetRecursiveFormFieldsRequest, get_recursive_form_fields_with },
         view_row_count::{ GetViewRowCountRequest, get_view_row_count_with },
     },
@@ -261,7 +273,7 @@ pub(crate) fn manifest() -> PluginManifest {
             "/getViewByProcessIdRowCount",
             "Returns the process view row count",
             Some("Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"),
-            false
+            true
         ),
         get(
             TITLE,
@@ -269,7 +281,7 @@ pub(crate) fn manifest() -> PluginManifest {
             "/getViewByProcessId",
             "Returns the process-oriented patient view",
             Some("Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"),
-            false
+            true
         ),
         post(
             TITLE,
@@ -436,24 +448,29 @@ fn validate_patient_table(query: &str) -> Result<(), PluginEndpointError> {
     )
 }
 
-fn error_data(message: &str, details: impl Into<String>) -> ProcessTrackerApiError {
-    ProcessTrackerApiError {
-        userMessage: message.to_owned(),
-        detailedMessage: Some(details.into()),
-    }
+fn missing_query_error() -> PluginEndpointError {
+    PluginEndpointError::bad_request(
+        "missing_query_parameter",
+        "The query parameter is required",
+        "Provide the endpoint query using query=<parameters>"
+    )
 }
 
-fn json_optional<T: serde::Serialize>(
-    value: Result<T, ProcessTrackerApiError>
+fn operation_error(message: &str, details: impl Into<String>) -> PluginEndpointError {
+    PluginEndpointError::internal("process_tracker_operation_failed", message, details)
+}
+
+fn json_result<T: serde::Serialize>(
+    value: Result<T, PluginEndpointError>
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
-    PluginEndpointResponse::json(200, &value.ok())
+    PluginEndpointResponse::json(200, &value?)
 }
 
 fn get_process_list_by_id(
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     let Some(query) = business_query_lower(request) else {
-        return PluginEndpointResponse::json(200, &Option::<Vec<Process>>::None);
+        return Err(missing_query_error());
     };
 
     let is_template = required_bool(
@@ -474,7 +491,9 @@ fn get_process_list_by_id(
             &MolgenProcessSource,
             &request.principal.user_id,
             &(ListProcessTemplatesRequest { include_inactive: include })
-        ).map_err(|error| { error_data("Failed to load process template list", error.to_string()) })
+        ).map_err(|error| {
+            operation_error("Failed to load process template list", error.to_string())
+        })
     } else {
         let patient_id = required_query(&query, UriQueryKey::PId, "Missing patient ID parameter")?;
         let patient_id = patient_id
@@ -490,24 +509,40 @@ fn get_process_list_by_id(
             &MolgenProcessSource,
             &request.principal.user_id,
             &(ListPatientProcessesRequest { patient_id })
-        ).map_err(|error| { error_data("Failed to load patient process list", error.to_string()) })
+        ).map_err(|error| {
+            match error {
+                ListPatientProcessesError::Source(details) =>
+                    operation_error("Failed to load patient process list", details),
+            }
+        })
     };
-    json_optional(result)
+    json_result(result)
 }
 
 fn get_process_by_id(
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     let Some(query) = business_query_lower(request) else {
-        return PluginEndpointResponse::json(200, &Option::<Process>::None);
+        return Err(missing_query_error());
     };
     let (target, include) = parse_get_process_by_id_request(&query)?;
     let result = get_process_forms_with(
         &MolgenProcessSource,
         &request.principal.user_id,
         &(GetProcessFormsRequest { target, include_inactive: include })
-    ).map_err(|error| error_data("Failed to load process forms", error.to_string()));
-    json_optional(result)
+    ).map_err(|error| {
+        match error {
+            GetProcessFormsError::NotFound(id) =>
+                PluginEndpointError::not_found(
+                    "process_not_found",
+                    "The requested process was not found",
+                    id.to_string()
+                ),
+            GetProcessFormsError::Source(details) =>
+                operation_error("Failed to load process forms", details),
+        }
+    });
+    json_result(result)
 }
 
 fn parse_get_process_by_id_request(
@@ -557,7 +592,7 @@ fn get_form_by_id(
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     let Some(query) = business_query_lower(request) else {
-        return PluginEndpointResponse::json(200, &Option::<Form>::None);
+        return Err(missing_query_error());
     };
     let is_template = required_bool(
         &query,
@@ -602,15 +637,26 @@ fn get_form_by_id(
         &MolgenProcessSource,
         &request.principal.user_id,
         &(GetFormFieldsRequest { target, form_id, include_inactive: include })
-    ).map_err(|error| error_data("Failed to load form fields", error.to_string()));
-    json_optional(result)
+    ).map_err(|error| {
+        match error {
+            GetFormFieldsError::NotFound(id) =>
+                PluginEndpointError::not_found(
+                    "form_not_found",
+                    "The requested form was not found",
+                    id.to_string()
+                ),
+            GetFormFieldsError::Source(details) =>
+                operation_error("Failed to load form fields", details),
+        }
+    });
+    json_result(result)
 }
 
 fn get_recursive_form_by_id(
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     let Some(query) = business_query_lower(request) else {
-        return PluginEndpointResponse::json(200, &Option::<Vec<Form>>::None);
+        return Err(missing_query_error());
     };
     let process_value_id = required_query(&query, UriQueryKey::PId, "Missing ID parameter")?
         .parse::<Uuid>()
@@ -661,15 +707,32 @@ fn get_recursive_form_by_id(
             parent_form_value_id: parent_id,
             child_form_value_id: child_id,
         })
-    ).map_err(|error| error_data("Failed to load recursive form fields", error.to_string()));
-    json_optional(result)
+    ).map_err(|error| {
+        match error {
+            crate::Application::recursive_form_fields::GetRecursiveFormFieldsError::NotFound(
+                id,
+            ) => {
+                PluginEndpointError::not_found(
+                    "recursive_form_not_found",
+                    "The requested recursive form was not found",
+                    id.to_string()
+                )
+            }
+            crate::Application::recursive_form_fields::GetRecursiveFormFieldsError::Source(
+                details,
+            ) => {
+                operation_error("Failed to load recursive form fields", details)
+            }
+        }
+    });
+    json_result(result)
 }
 
 fn get_field_extension(
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     let Some(query) = business_query_lower(request) else {
-        return PluginEndpointResponse::json(200, &Option::<FieldExtensions>::None);
+        return Err(missing_query_error());
     };
     let form_id = required_query(&query, UriExtensionQueryKey::FormId, "Missing form id parameter")?
         .parse::<Uuid>()
@@ -720,15 +783,26 @@ fn get_field_extension(
         &MolgenProcessSource,
         &request.principal.user_id,
         &(GetFieldExtensionRequest { form_id, field_id, option_names, form_value_id })
-    ).map_err(|error| error_data("Failed to load field extension", error.to_string()));
-    json_optional(result)
+    ).map_err(|error| {
+        match error {
+            GetFieldExtensionError::NotFound(id) =>
+                PluginEndpointError::not_found(
+                    "field_extension_not_found",
+                    "No field extensions were found",
+                    id.to_string()
+                ),
+            GetFieldExtensionError::Source(details) =>
+                operation_error("Failed to load field extension", details),
+        }
+    });
+    json_result(result)
 }
 
 fn get_view_row_count(
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     let Some(query) = business_query(request) else {
-        return PluginEndpointResponse::json(200, &Option::<u32>::None);
+        return Err(missing_query_error());
     };
     validate_patient_table(&query)?;
     let process_id = required_query(&query, UriQueryKey::PId, "Missing process ID parameter")?
@@ -777,15 +851,15 @@ fn get_view_row_count(
         &MolgenProcessSource,
         &request.principal.user_id,
         &(GetViewRowCountRequest { process_id, filter })
-    ).map_err(|error| error_data("Failed to load view row count", error.to_string()));
-    json_optional(result)
+    ).map_err(|error| operation_error("Failed to load view row count", error.to_string()));
+    json_result(result)
 }
 
 fn get_view(
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     let Some(query) = business_query(request) else {
-        return PluginEndpointResponse::json(200, &Option::<Vec<ViewByPatient>>::None);
+        return Err(missing_query_error());
     };
     validate_patient_table(&query)?;
     let process_id = required_query(&query, UriQueryKey::PId, "Missing process ID parameter")?
@@ -834,8 +908,13 @@ fn get_view(
         &MolgenProcessSource,
         &request.principal.user_id,
         &(GetProcessViewRequest { process_id, filter })
-    ).map_err(|error| error_data("Failed to load view by process data", error.to_string()));
-    json_optional::<Vec<ViewByPatient>>(result)
+    ).map_err(|error| {
+        match error {
+            GetProcessViewError::Source(details) =>
+                operation_error("Failed to load view by process data", details),
+        }
+    });
+    json_result::<Vec<ViewByPatient>>(result)
 }
 
 fn export_dataset(
@@ -977,7 +1056,7 @@ fn persist_process_template(
         )
     })?;
 
-    PluginEndpointResponse::json(200, &Option::<ProcessTrackerApiError>::None)
+    Ok(PluginEndpointResponse::no_content())
 }
 
 fn persist_process_form(
@@ -1021,7 +1100,7 @@ fn persist_process_form(
             )
         })?;
 
-    let result = persist_process_form_with(
+    persist_process_form_with(
         &MolgenFormPersistence,
         &request.principal.username,
         &(PersistProcessFormRequest {
@@ -1031,12 +1110,15 @@ fn persist_process_form(
             process_id,
             process_form: process.process_form,
         })
-    );
+    ).map_err(|error| {
+        PluginEndpointError::internal(
+            "process_form_persistence_failed",
+            "Failed to persist process form",
+            error.to_string()
+        )
+    })?;
 
-    let error = result
-        .err()
-        .map(|error| { error_data("Failed to persist process form", error.to_string()) });
-    PluginEndpointResponse::json(200, &error)
+    Ok(PluginEndpointResponse::no_content())
 }
 
 fn persist_recursive_process_form(
@@ -1071,7 +1153,7 @@ fn persist_recursive_process_form(
             )
         })?;
 
-    let result = persist_recursive_process_form_with(
+    persist_recursive_process_form_with(
         &MolgenRecursiveFormPersistence,
         &request.principal.username,
         &(PersistRecursiveProcessFormRequest {
@@ -1079,12 +1161,15 @@ fn persist_recursive_process_form(
             process_value_id,
             child_form: process.child_form,
         })
-    );
+    ).map_err(|error| {
+        PluginEndpointError::internal(
+            "recursive_process_form_persistence_failed",
+            "Failed to persist recursive process form",
+            error.to_string()
+        )
+    })?;
 
-    let error = result
-        .err()
-        .map(|error| { error_data("Failed to persist recursive process form", error.to_string()) });
-    PluginEndpointResponse::json(200, &error)
+    Ok(PluginEndpointResponse::no_content())
 }
 
 #[cfg(test)]
@@ -1110,7 +1195,7 @@ mod tests {
             .find(|endpoint| endpoint.path == "/getViewByProcessId")
             .expect("process view endpoint is missing");
         assert_eq!(process_view.query_parameters.len(), 1);
-        assert!(!process_view.query_parameters[0].required);
+        assert!(process_view.query_parameters[0].required);
 
         let template_endpoint = manifest.endpoints
             .iter()
@@ -1205,5 +1290,36 @@ mod get_process_by_id_parity_tests {
         )
         );
         assert!(!include);
+    }
+}
+
+#[cfg(test)]
+mod response_contract_tests {
+    use super::*;
+    use PluginContracts::ApiContract::{ PluginHttpMethod, PluginPrincipal };
+
+    #[test]
+    fn missing_query_is_a_bad_request_not_a_200_null_response() {
+        let request = PluginEndpointRequest {
+            endpoint_id: "get-process-list-by-id".to_owned(),
+            method: PluginHttpMethod::Get,
+            raw_path: "/getProcessListById".to_owned(),
+            base_path: String::new(),
+            raw_query: None,
+            content_type: None,
+            body: Vec::new(),
+            principal: PluginPrincipal {
+                user_id: "user-1".to_owned(),
+                username: "user-1".to_owned(),
+                given_name: String::new(),
+                family_name: String::new(),
+                groups: Vec::new(),
+                session_id: "session-1".to_owned(),
+            },
+        };
+
+        let error = handle(request).expect_err("query is required");
+        assert_eq!(error.status, 400);
+        assert_eq!(error.code, "missing_query_parameter");
     }
 }

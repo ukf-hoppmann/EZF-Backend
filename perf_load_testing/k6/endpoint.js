@@ -10,16 +10,21 @@ const RAMP_SECONDS = Number(__ENV.RAMP_SECONDS || 15);
 const SLEEP_SECONDS = Number(__ENV.SLEEP_SECONDS || 0.01);
 
 const endpointDuration = new Trend('endpoint_duration', true);
+const targetRequests = new Counter('target_requests');
 const overloadResponses = new Counter('overload_responses');
+const pluginRejectionResponses = new Counter('plugin_rejection_responses');
 const serverErrorResponses = new Counter('server_error_responses');
 
-const thresholds = {
-  http_req_failed: ['rate<0.01'],
-  checks: ['rate>0.99'],
-};
-
-if (__ENV.MAX_P95_MS) {
-  thresholds.endpoint_duration = [`p(95)<${Number(__ENV.MAX_P95_MS)}`];
+// Capacity-sizing runs must finish even when the backend starts rejecting work: those
+// rejections are measurements, not a reason to abort the matrix. Opt into pass/fail gates only
+// for a dedicated acceptance run with ENFORCE_THRESHOLDS=1.
+const thresholds = {};
+if (__ENV.ENFORCE_THRESHOLDS === '1') {
+  thresholds.http_req_failed = ['rate<0.01'];
+  thresholds.checks = ['rate>0.99'];
+  if (__ENV.MAX_P95_MS) {
+    thresholds.endpoint_duration = [`p(95)<${Number(__ENV.MAX_P95_MS)}`];
+  }
 }
 
 export const options = {
@@ -269,10 +274,16 @@ function requestTarget() {
 
 export default function () {
   const response = requestTarget();
+  targetRequests.add(1, { endpoint: TARGET });
   endpointDuration.add(response.timings.duration, { endpoint: TARGET });
 
   if (response.status === 503) {
     overloadResponses.add(1, { endpoint: TARGET });
+  }
+  // PluginHost overload maps to 503 today; include 429 as well for rate-limit middleware or
+  // future API mappings. This is the client-visible rejection count, not the internal host counter.
+  if (response.status === 429 || response.status === 503) {
+    pluginRejectionResponses.add(1, { endpoint: TARGET });
   }
   if (response.status >= 500) {
     serverErrorResponses.add(1, { endpoint: TARGET });

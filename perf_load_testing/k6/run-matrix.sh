@@ -6,8 +6,12 @@ HOLD_SECONDS="${HOLD_SECONDS:-60}"
 RAMP_SECONDS="${RAMP_SECONDS:-15}"
 SLEEP_SECONDS="${SLEEP_SECONDS:-0.01}"
 RESULT_ROOT="${RESULT_ROOT:-$(pwd)/results}"
+BACKEND_PID="${BACKEND_PID:-}"
+PROCESS_METRICS_INTERVAL_SECONDS="${PROCESS_METRICS_INTERVAL_SECONDS:-1}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+PROCESS_COLLECTOR="$REPO_ROOT/ops/collect-process-metrics.sh"
+export LC_ALL=C
 
 # Set K6_BIN explicitly when k6 is installed outside PATH, e.g.
 #   export K6_BIN=/opt/k6/k6
@@ -57,6 +61,11 @@ else
 fi
 
 mkdir -p "$RESULT_ROOT"
+
+if [[ -n "$BACKEND_PID" ]] && ! kill -0 "$BACKEND_PID" 2>/dev/null; then
+  echo "BACKEND_PID is set but process $BACKEND_PID is not running." >&2
+  exit 2
+fi
 
 resolve_k6() {
   if [[ -n "$K6_BIN" ]]; then
@@ -150,38 +159,88 @@ for target in "${TARGETS[@]}"; do
   mkdir -p "$RESULT_ROOT/$target"
   matrix="$RESULT_ROOT/$target/matrix.csv"
 
-  printf 'endpoint,vus,p50_ms,p95_ms,p99_ms,total_requests,failed_rate,overload_503s,server_5xx\n' > "$matrix"
+  printf 'endpoint,vus,p50_ms,p95_ms,p99_ms,total_requests,throughput_rps,failed_rate,plugin_rejection_responses,overload_503s,server_5xx,cpu_avg_pct,rss_avg_mb,rss_max_mb,threads_avg,threads_max\n' > "$matrix"
 
   for vus in "${LOADS[@]}"; do
     summary="$RESULT_ROOT/$target/${vus}.json"
     log="$RESULT_ROOT/$target/${vus}.log"
+    process_csv="$RESULT_ROOT/$target/process-${vus}.csv"
+    collector_log="$RESULT_ROOT/$target/process-${vus}.log"
+    collector_pid=""
+
+    stop_process_collector() {
+      if [[ -n "$collector_pid" ]]; then
+        kill "$collector_pid" 2>/dev/null || true
+        wait "$collector_pid" 2>/dev/null || true
+        collector_pid=""
+      fi
+    }
+
+    if [[ -n "$BACKEND_PID" ]]; then
+      PID="$BACKEND_PID" \
+      DURATION_SECONDS="$((2 * RAMP_SECONDS + HOLD_SECONDS + 10))" \
+      INTERVAL_SECONDS="$PROCESS_METRICS_INTERVAL_SECONDS" \
+      OUTPUT="$process_csv" \
+        "$PROCESS_COLLECTOR" >"$collector_log" 2>&1 &
+      collector_pid=$!
+    fi
 
     echo "=== ${target} @ ${vus} VUs ==="
 
-    TARGET_ENDPOINT="$target" \
-    BASE_URL="$BASE_URL" \
-    VUS="$vus" \
-    HOLD_SECONDS="$HOLD_SECONDS" \
-    RAMP_SECONDS="$RAMP_SECONDS" \
-    SLEEP_SECONDS="$SLEEP_SECONDS" \
-    "$K6" run \
-      --summary-export "$summary" \
-      "$SCRIPT_DIR/endpoint.js" \
-      >"$log" 2>&1
+    if TARGET_ENDPOINT="$target" \
+      BASE_URL="$BASE_URL" \
+      VUS="$vus" \
+      HOLD_SECONDS="$HOLD_SECONDS" \
+      RAMP_SECONDS="$RAMP_SECONDS" \
+      SLEEP_SECONDS="$SLEEP_SECONDS" \
+      "$K6" run \
+        --summary-export "$summary" \
+        "$SCRIPT_DIR/endpoint.js" \
+        >"$log" 2>&1; then
+      stop_process_collector
+    else
+      status=$?
+      stop_process_collector
+      echo "k6 failed for ${target} @ ${vus} VUs; see $log" >&2
+      exit "$status"
+    fi
 
     p50="$(jq -r '.metrics.endpoint_duration.values.med // 0' "$summary")"
     p95="$(jq -r '.metrics.endpoint_duration.values["p(95)"] // 0' "$summary")"
     p99="$(jq -r '.metrics.endpoint_duration.values["p(99)"] // 0' "$summary")"
     total="$(jq -r '.metrics.endpoint_duration.values.count // 0' "$summary")"
+    throughput="$(jq -r '.metrics.target_requests.values.rate // 0' "$summary")"
     failed="$(jq -r '.metrics.http_req_failed.values.rate // 0' "$summary")"
+    rejected="$(jq -r '.metrics.plugin_rejection_responses.values.count // 0' "$summary")"
     overload="$(jq -r '.metrics.overload_responses.values.count // 0' "$summary")"
     errors5xx="$(jq -r '.metrics.server_error_responses.values.count // 0' "$summary")"
 
-    printf '%s,%s,%s,%s,%s,%s,%s,%s,%s\n' \
-      "$target" "$vus" "$p50" "$p95" "$p99" "$total" "$failed" "$overload" "$errors5xx" \
+    cpu_avg="NA"
+    rss_avg_mb="NA"
+    rss_max_mb="NA"
+    threads_avg="NA"
+    threads_max="NA"
+    if [[ -s "$process_csv" ]]; then
+      read -r cpu_avg rss_avg_mb rss_max_mb threads_avg threads_max < <(
+        awk -F, 'NR > 1 && $3 != "" && $4 != "" && $5 != "" {
+          cpu += $3; rss += $4; threads += $5; n++;
+          if ($4 > maxrss) maxrss = $4;
+          if ($5 > maxthreads) maxthreads = $5;
+        } END {
+          if (n > 0) printf "%.2f %.2f %.2f %.2f %.0f\n", cpu/n, rss/n/1024, maxrss/1024, threads/n, maxthreads;
+        }' "$process_csv"
+      )
+    fi
+
+    printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' \
+      "$target" "$vus" "$p50" "$p95" "$p99" "$total" "$throughput" "$failed" "$rejected" "$overload" "$errors5xx" \
+      "$cpu_avg" "$rss_avg_mb" "$rss_max_mb" "$threads_avg" "$threads_max" \
       >> "$matrix"
   done
 done
 
 echo
 echo "Matrix runs completed. CSV summaries are under: $RESULT_ROOT/<endpoint>/matrix.csv"
+if [[ -z "$BACKEND_PID" ]]; then
+  echo "Note: process CPU/RSS/thread columns are NA; set BACKEND_PID to the backend process PID to collect them."
+fi
