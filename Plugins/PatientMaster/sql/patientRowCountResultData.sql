@@ -207,5 +207,5 @@ filteredPatients AS (
 SELECT COUNT(*) AS totalCount
 FROM filteredPatients fp
 JOIN patients pat ON pat.id = fp.patientId
-WHERE pat.created_by IN ({})
+WHERE pat.created_by IN (SELECT DISTINCT id FROM users)
 OPTION (MAXRECURSION 0);

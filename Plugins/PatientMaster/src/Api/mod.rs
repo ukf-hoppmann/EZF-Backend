@@ -221,23 +221,15 @@ fn get_patient_row_count(
                         error.to_string()
                     )
                 })?;
-            let value: Value = serde_json
-                ::from_slice(&decoded)
-                .map_err(|error| {
-                    PluginEndpointError::bad_request(
-                        "invalid_filter",
-                        "Filter must contain valid JSON",
-                        error.to_string()
-                    )
-                })?;
             let filter_root = serde_json
-                ::from_value::<FilterContracts::FilterRoot>(value.clone())
+                ::from_slice::<FilterContracts::FilterRoot>(&decoded)
                 .map_err(|error| {
-                    PluginEndpointError::bad_request(
-                        "invalid_filter",
-                        "Filter JSON has an invalid structure",
-                        error.to_string()
-                    )
+                    let message = if error.is_data() {
+                        "Filter JSON has an invalid structure"
+                    } else {
+                        "Filter must contain valid JSON"
+                    };
+                    PluginEndpointError::bad_request("invalid_filter", message, error.to_string())
                 })?;
             Ok::<FilterRoot, PluginEndpointError>(filter_root)
         })
@@ -277,23 +269,15 @@ fn get_patient_list(
                         error.to_string()
                     )
                 })?;
-            let value: Value = serde_json
-                ::from_slice(&decoded)
-                .map_err(|error| {
-                    PluginEndpointError::bad_request(
-                        "invalid_filter",
-                        "Filter must contain valid JSON",
-                        error.to_string()
-                    )
-                })?;
             let filter_root = serde_json
-                ::from_value::<FilterContracts::FilterRoot>(value.clone())
+                ::from_slice::<FilterContracts::FilterRoot>(&decoded)
                 .map_err(|error| {
-                    PluginEndpointError::bad_request(
-                        "invalid_filter",
-                        "Filter JSON has an invalid structure",
-                        error.to_string()
-                    )
+                    let message = if error.is_data() {
+                        "Filter JSON has an invalid structure"
+                    } else {
+                        "Filter must contain valid JSON"
+                    };
+                    PluginEndpointError::bad_request("invalid_filter", message, error.to_string())
                 })?;
             Ok::<FilterRoot, PluginEndpointError>(filter_root)
         })

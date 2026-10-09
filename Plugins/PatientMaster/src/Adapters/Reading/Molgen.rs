@@ -19,7 +19,7 @@ use DatabaseContracts::{
 };
 use crate::Entities::PatientCore::{ Identifier, PatientCore, Sex };
 use serde_json::json;
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 use uuid::Uuid;
 use rust_embed::RustEmbed;
 
@@ -102,13 +102,12 @@ fn map_sex(value: &str) -> Sex {
 
 fn map_patient_row(
     row: &DatabaseRow,
-    identifiers: &BTreeMap<Uuid, Vec<Identifier>>
+    identifiers: &mut HashMap<Uuid, Vec<Identifier>>
 ) -> Result<PatientCore, String> {
     let patient_id = required_uuid(row, "Id")?;
-    let identifiers = identifiers
-        .get(&patient_id)
-        .cloned()
-        .filter(|items| !items.is_empty());
+    // Each patient occurs at most once in the query result. Move its identifiers out of the
+    // map instead of cloning every Identifier and its String allocations for the HTTP response.
+    let identifiers = identifiers.remove(&patient_id).filter(|items| !items.is_empty());
 
     Ok(PatientCore {
         id: Some(patient_id.to_string()),
@@ -121,11 +120,8 @@ fn map_patient_row(
     })
 }
 
-fn build_patient_query(
-    filter: &FilterContracts::FilterRoot,
-    user_ids: &[Uuid]
-) -> Result<QueryRequest, String> {
-    let (statement, filter_json) = build_patient_sql(filter, user_ids)?;
+fn build_patient_query(filter: &FilterContracts::FilterRoot) -> Result<QueryRequest, String> {
+    let (statement, filter_json) = build_patient_sql(filter)?;
 
     Ok(QueryRequest {
         statement,
@@ -167,36 +163,17 @@ fn build_identifier_query(patient_ids: &[Uuid]) -> Result<QueryRequest, String> 
     })
 }
 
-fn build_user_ids_query() -> QueryRequest {
-    // Legacy `CreateUserGroupIds` effectively collected all user IDs from the users table.
-    // Keep that visibility contract for this migration step; the caller identity is retained
-    // as the application-level context, but is not used to narrow the legacy DB scope.
-    QueryRequest {
-        statement: "SELECT DISTINCT id FROM users".to_owned(),
-        parameters: Vec::<DatabaseParameter>::new(),
-        columns: vec![ResultColumn::new("id", DatabaseType::Uuid)],
-    }
-}
-
 fn execute_query(request: QueryRequest, operation: &str) -> Result<ResultSet, String> {
     PluginContracts::ApiContract::execute_database_query(DatabaseRequest::Query(request), operation)
 }
 
-pub(crate) fn load_user_ids() -> Result<Vec<Uuid>, String> {
-    let result_set = execute_query(build_user_ids_query(), "patient user scope")?;
-    result_set.rows
-        .iter()
-        .map(|row| required_uuid(row, "id"))
-        .collect()
-}
-
-fn load_identifiers(patient_ids: &[Uuid]) -> Result<BTreeMap<Uuid, Vec<Identifier>>, String> {
+fn load_identifiers(patient_ids: &[Uuid]) -> Result<HashMap<Uuid, Vec<Identifier>>, String> {
     if patient_ids.is_empty() {
-        return Ok(BTreeMap::new());
+        return Ok(HashMap::new());
     }
 
     let result_set = execute_query(build_identifier_query(patient_ids)?, "patient identifiers")?;
-    let mut identifier_map = BTreeMap::<Uuid, Vec<Identifier>>::new();
+    let mut identifier_map = HashMap::<Uuid, Vec<Identifier>>::with_capacity(patient_ids.len());
 
     for row in result_set.rows.iter() {
         let patient_id = required_uuid(row, "id")?;
@@ -440,20 +417,8 @@ fn build_pagination(root: &FilterContracts::FilterRoot) -> String {
     pagination
 }
 
-fn build_patient_sql(
-    filter: &FilterContracts::FilterRoot,
-    user_ids: &[Uuid]
-) -> Result<(String, String), String> {
-    if user_ids.is_empty() {
-        return Err("No database users detected for patient visibility".to_owned());
-    }
-
+fn build_patient_sql(filter: &FilterContracts::FilterRoot) -> Result<(String, String), String> {
     let filter_json = build_filter_conditions(filter)?;
-    let user_id_list = user_ids
-        .iter()
-        .map(|id| format!("'{}'", id))
-        .collect::<Vec<_>>()
-        .join(",");
 
     let statement = read_sql_asset::<SqlAssets>(PATIENT_LIST_SQL).ok_or_else(||
         format!("PatientManager SQL asset '{PATIENT_LIST_SQL}' is missing")
@@ -465,7 +430,6 @@ fn build_patient_sql(
     let sql = statement
         .replace("{{ordering}}", "{ordering}")
         .replace("{{rowlimitation}}", "{rowlimitation}")
-        .replace("{}", &user_id_list)
         .replace("{ordering}", &build_sorting(filter))
         .replace("{rowlimitation}", &build_pagination(filter));
 
@@ -478,11 +442,7 @@ impl PatientListSource for MolgenPatientSource {
         _user_id: &str,
         request: &GetPatientListRequest
     ) -> Result<Vec<PatientCore>, String> {
-        let user_ids = load_user_ids()?;
-        let patient_result = execute_query(
-            build_patient_query(&request.filter, &user_ids)?,
-            "patient list"
-        )?;
+        let patient_result = execute_query(build_patient_query(&request.filter)?, "patient list")?;
 
         if patient_result.rows.is_empty() {
             return Ok(Vec::new());
@@ -492,11 +452,11 @@ impl PatientListSource for MolgenPatientSource {
             .iter()
             .map(|row| required_uuid(row, "Id"))
             .collect::<Result<Vec<_>, _>>()?;
-        let identifiers = load_identifiers(&patient_ids)?;
+        let mut identifiers = load_identifiers(&patient_ids)?;
 
         patient_result.rows
             .iter()
-            .map(|row| map_patient_row(row, &identifiers))
+            .map(|row| map_patient_row(row, &mut identifiers))
             .collect()
     }
 }
@@ -805,12 +765,12 @@ mod tests {
 
     #[test]
     fn patient_query_accepts_a_missing_filter_like_the_legacy_flow() {
-        let patient_id = "33333333-3333-3333-3333-333333333333".parse().unwrap();
-        let query = build_patient_query(&FilterRoot::default(), &[patient_id]).expect(
+        let query = build_patient_query(&FilterRoot::default()).expect(
             "patient list without a filter should be valid"
         );
 
-        assert!(query.statement.contains("33333333-3333-3333-3333-333333333333"));
+        assert!(query.statement.contains("createdBy IN (SELECT DISTINCT id FROM users)"));
+        assert!(!query.statement.contains("IN ({})"));
         assert!(query.statement.contains("ORDER BY final.Id"));
         assert!(query.statement.contains("DECLARE @filterJson NVARCHAR(MAX) = @p1;"));
         assert_eq!(
@@ -852,7 +812,7 @@ mod tests {
             }],
         });
 
-        let query = build_patient_query(&malicious_root, &[Uuid::nil()]).expect(
+        let query = build_patient_query(&malicious_root).expect(
             "malicious filter should remain valid input data"
         );
 
@@ -877,15 +837,6 @@ mod tests {
         });
 
         assert_eq!(build_sorting(&malicious_root), "ORDER BY final.Id");
-    }
-
-    #[test]
-    fn user_scope_query_matches_legacy_user_id_collection() {
-        let query = build_user_ids_query();
-
-        assert_eq!(query.statement, "SELECT DISTINCT id FROM users");
-        assert_eq!(query.parameters, Vec::<DatabaseParameter>::new());
-        assert_eq!(query.columns, vec![ResultColumn::new("id", DatabaseType::Uuid)]);
     }
 
     #[test]
@@ -920,7 +871,7 @@ mod tests {
             ],
         };
 
-        let patient = map_patient_row(&row, &BTreeMap::new()).expect("patient should map");
+        let patient = map_patient_row(&row, &mut HashMap::new()).expect("patient should map");
 
         assert_eq!(patient.date_of_birth, json!(""));
         assert_eq!(patient.sex, Sex::Unknown);
@@ -964,7 +915,7 @@ mod tests {
             ],
         };
 
-        let mut identifier_map = BTreeMap::new();
+        let mut identifier_map = HashMap::new();
         identifier_map.insert(
             patient_id,
             vec![Identifier {
@@ -973,7 +924,7 @@ mod tests {
             }]
         );
 
-        let patient = map_patient_row(&row, &identifier_map).expect("patient should map");
+        let patient = map_patient_row(&row, &mut identifier_map).expect("patient should map");
 
         assert_eq!(patient.id.as_deref(), Some("11111111-1111-1111-1111-111111111111"));
         assert_eq!(patient.first_name, "Jane");

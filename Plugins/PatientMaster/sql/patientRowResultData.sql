@@ -244,7 +244,7 @@ PIVOT (
     MAX(aggregated_value)
     FOR columnLabel IN ([STATIC])
 ) AS final
-WHERE createdBy IN ({})
+WHERE createdBy IN (SELECT DISTINCT id FROM users)
 {{ordering}}
 {{rowlimitation}}
 OPTION (MAXRECURSION 0)

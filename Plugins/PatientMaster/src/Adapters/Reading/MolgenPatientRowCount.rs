@@ -2,7 +2,7 @@
 //!
 //! The SQL remains a database adapter concern. The adapter communicates with MolgenDB only
 //! through `DatabaseContracts` and reuses the PatientManager's neutral patient-filter compiler.
-use super::Molgen::{ build_filter_conditions, load_user_ids };
+use super::Molgen::build_filter_conditions;
 use crate::{
     Application::patient_row_count::{ GetPatientRowCountRequest, PatientRowCountSource },
     Support::read_sql_asset,
@@ -25,36 +25,23 @@ const PATIENT_ROW_COUNT_SQL: &str = "patientRowCountResultData.sql";
 struct SqlAssets;
 
 fn build_patient_row_count_sql(
-    filter: &FilterContracts::FilterRoot,
-    user_ids: &[uuid::Uuid]
+    filter: &FilterContracts::FilterRoot
 ) -> Result<(String, String), String> {
-    if user_ids.is_empty() {
-        return Err("No database users detected for patient visibility".to_owned());
-    }
-
     let filter_json = build_filter_conditions(filter)?;
-    let user_id_list = user_ids
-        .iter()
-        .map(|id| format!("'{}'", id))
-        .collect::<Vec<_>>()
-        .join(",");
 
     let statement = read_sql_asset::<SqlAssets>(PATIENT_ROW_COUNT_SQL).ok_or_else(||
         format!("PatientManager SQL asset '{PATIENT_ROW_COUNT_SQL}' is missing")
     )?;
 
-    // Filter JSON is supplied as a bound SQL parameter rather than interpolated into the
-    // statement. This keeps quotes and other SQL metacharacters in filter values data.
-    let sql = statement.replace("{}", &user_id_list);
-
-    Ok((sql, filter_json))
+    // User visibility is evaluated by SQL against the same users table as the former
+    // ID-list query. This avoids an extra database round trip and dynamically-built SQL.
+    Ok((statement, filter_json))
 }
 
 fn build_patient_row_count_query(
-    filter: &FilterContracts::FilterRoot,
-    user_ids: &[uuid::Uuid]
+    filter: &FilterContracts::FilterRoot
 ) -> Result<QueryRequest, String> {
-    let (statement, filter_json) = build_patient_row_count_sql(filter, user_ids)?;
+    let (statement, filter_json) = build_patient_row_count_sql(filter)?;
 
     Ok(QueryRequest {
         statement,
@@ -94,12 +81,8 @@ impl PatientRowCountSource for MolgenPatientRowCountSource {
         _user_id: &str,
         request: &GetPatientRowCountRequest
     ) -> Result<u32, String> {
-        let user_ids = load_user_ids()?;
         map_result(
-            execute_query(
-                build_patient_row_count_query(&request.filter, &user_ids)?,
-                "patient row count"
-            )?
+            execute_query(build_patient_row_count_query(&request.filter)?, "patient row count")?
         )
     }
 }
@@ -135,12 +118,12 @@ mod tests {
 
     #[test]
     fn count_query_accepts_the_unfiltered_patient_table_contract() {
-        let patient_id = "11111111-1111-1111-1111-111111111111".parse().unwrap();
-        let query = build_patient_row_count_query(&FilterRoot::default(), &[patient_id]).expect(
+        let query = build_patient_row_count_query(&FilterRoot::default()).expect(
             "patient count without a filter should be valid"
         );
 
-        assert!(query.statement.contains("11111111-1111-1111-1111-111111111111"));
+        assert!(query.statement.contains("pat.created_by IN (SELECT DISTINCT id FROM users)"));
+        assert!(!query.statement.contains("IN ({})"));
         assert!(query.statement.contains("DECLARE @filterJson NVARCHAR(MAX) = @p1;"));
         assert_eq!(
             query.parameters,
@@ -151,12 +134,11 @@ mod tests {
 
     #[test]
     fn count_query_accepts_no_query_like_the_legacy_api() {
-        let patient_id = "22222222-2222-2222-2222-222222222222".parse().unwrap();
-        let query = build_patient_row_count_query(&FilterRoot::default(), &[patient_id]).expect(
+        let query = build_patient_row_count_query(&FilterRoot::default()).expect(
             "an omitted table query should stay compatible with the legacy API"
         );
 
-        assert!(query.statement.contains("22222222-2222-2222-2222-222222222222"));
+        assert!(query.statement.contains("pat.created_by IN (SELECT DISTINCT id FROM users)"));
         assert!(query.statement.contains("DECLARE @filterJson NVARCHAR(MAX) = @p1;"));
         assert_eq!(
             query.parameters,
@@ -179,7 +161,7 @@ mod tests {
             }],
         });
 
-        let query = build_patient_row_count_query(&malicious_root, &[uuid::Uuid::nil()]).expect(
+        let query = build_patient_row_count_query(&malicious_root).expect(
             "malicious filter should remain valid input data"
         );
 
@@ -232,8 +214,7 @@ mod tests {
             ],
         });
 
-        let patient_id = "55555555-5555-5555-5555-555555555555".parse().unwrap();
-        let query = build_patient_row_count_query(&quick_search, &[patient_id]).expect(
+        let query = build_patient_row_count_query(&quick_search).expect(
             "quick search count query should build"
         );
 
