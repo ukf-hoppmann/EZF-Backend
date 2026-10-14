@@ -29,6 +29,8 @@ use crate::ApiHelper::{
 };
 use crate::ApiHelper::Http::AUTHORIZATION_BEARER_HEADER;
 
+const REFRESH_SKEW_SECONDS: i64 = 60;
+
 #[derive(Default, Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UserInfo {
@@ -948,8 +950,6 @@ impl AuthService {
         &self.cookie_policy
     }
 }
-
-const REFRESH_SKEW_SECONDS: i64 = 900;
 
 fn env_value_or_default(names: &[&str], default_value: &str) -> String {
     names

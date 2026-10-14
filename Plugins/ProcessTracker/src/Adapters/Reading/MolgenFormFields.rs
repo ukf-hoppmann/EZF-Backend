@@ -18,10 +18,7 @@ use DatabaseContracts::{
     ResultColumn,
     ResultSet,
 };
-use crate::Entities::{
-    field::{ EnumOption, Field, FieldOption, OptionValues },
-    form::Form,
-};
+use crate::Entities::{ field::{ EnumOption, Field, FieldOption, OptionValues }, form::Form };
 use rust_embed::RustEmbed;
 use serde_json::Value;
 use uuid::Uuid;

@@ -25,7 +25,6 @@ pub(crate) const LOGGER_TARGET: &str = "macos";
 #[cfg(target_os = "windows")]
 pub(crate) const LOGGER_TARGET: &str = "windows";
 
-
 pub mod ApiHelper;
 pub mod RestApi;
 pub(crate) mod Tests;

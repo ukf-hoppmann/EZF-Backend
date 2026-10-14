@@ -38,10 +38,7 @@ impl SnvLoadSource for MolgenSnvSource {
             columns: vec![ResultColumn::new("payload", DatabaseType::Text)],
         });
 
-        let result_set = PluginContracts::ApiContract::execute_database_query(
-            request,
-            "SNV load",
-        )?;
+        let result_set = PluginContracts::ApiContract::execute_database_query(request, "SNV load")?;
         let row = result_set.rows.first().ok_or_else(|| "SNV payload was not returned".to_owned())?;
         match row.get("payload") {
             Some(DatabaseValue::Text(payload)) => Ok(payload.clone()),
