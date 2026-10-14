@@ -9,6 +9,7 @@ docs/out
 docs/export*
 docs/*.sql
 Config/config.json
+perf_load_testing/*
 srvlog*.yml
 deployment
 log

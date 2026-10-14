@@ -20,6 +20,8 @@ use DatabaseContracts::{
 use crate::Entities::PatientCore::{ Identifier, PatientCore, Sex };
 use serde_json::json;
 use std::collections::HashMap;
+use std::sync::OnceLock;
+use std::time::Instant;
 use uuid::Uuid;
 use rust_embed::RustEmbed;
 
@@ -50,6 +52,16 @@ impl<'a> FilterValueType<'a> {
 struct FilterConditions {
     conditions: Vec<serde_json::Value>,
     logic: Option<String>,
+}
+
+fn db_timing_enabled() -> bool {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        std::env
+            ::var("EZF_DB_TIMING")
+            .map(|value| matches!(value.trim(), "1" | "true" | "yes" | "on"))
+            .unwrap_or(false)
+    })
 }
 
 fn database_error(message: impl Into<String>) -> String {
@@ -172,7 +184,17 @@ fn load_identifiers(patient_ids: &[Uuid]) -> Result<HashMap<Uuid, Vec<Identifier
         return Ok(HashMap::new());
     }
 
-    let result_set = execute_query(build_identifier_query(patient_ids)?, "patient identifiers")?;
+    let total_started = Instant::now();
+    let build_started = Instant::now();
+    let request = build_identifier_query(patient_ids)?;
+    let build_duration = build_started.elapsed();
+
+    let query_started = Instant::now();
+    let result_set = execute_query(request, "patient identifiers")?;
+    let query_duration = query_started.elapsed();
+
+    let map_started = Instant::now();
+    let rows_count = result_set.rows.len();
     let mut identifier_map = HashMap::<Uuid, Vec<Identifier>>::with_capacity(patient_ids.len());
 
     for row in result_set.rows.iter() {
@@ -188,6 +210,18 @@ fn load_identifiers(patient_ids: &[Uuid]) -> Result<HashMap<Uuid, Vec<Identifier
                 identifierType: identifier_type,
                 value: optional_text(row, "identifier_value")?,
             });
+    }
+    let map_duration = map_started.elapsed();
+
+    if db_timing_enabled() {
+        let identifier_count: usize = identifier_map.values().map(Vec::len).sum();
+        log::info!(
+            target: "PatientMaster_TIMING",
+            "PATIENT_TIMING stage=identifier_load total_us={} query_build_us={} database_call_us={} row_mapping_us={} patient_ids={} result_rows={} identifiers={}",
+            total_started.elapsed().as_micros(), build_duration.as_micros(),
+            query_duration.as_micros(), map_duration.as_micros(), patient_ids.len(),
+            rows_count, identifier_count,
+        );
     }
 
     Ok(identifier_map)
@@ -442,22 +476,60 @@ impl PatientListSource for MolgenPatientSource {
         _user_id: &str,
         request: &GetPatientListRequest
     ) -> Result<Vec<PatientCore>, String> {
-        let patient_result = execute_query(build_patient_query(&request.filter)?, "patient list")?;
+        let total_started = Instant::now();
+
+        let build_started = Instant::now();
+        let patient_query = build_patient_query(&request.filter)?;
+        let query_build_duration = build_started.elapsed();
+
+        let patient_query_started = Instant::now();
+        let patient_result = execute_query(patient_query, "patient list")?;
+        let patient_query_duration = patient_query_started.elapsed();
+        let patient_rows = patient_result.rows.len();
 
         if patient_result.rows.is_empty() {
+            if db_timing_enabled() {
+                log::info!(
+                    target: "PatientMaster_TIMING",
+                    "PATIENT_TIMING stage=getPatientList outcome=empty total_us={} query_build_us={} patient_database_call_us={} patient_rows=0 identifier_load_us=0 patient_id_extract_us=0 patient_mapping_us=0",
+                    total_started.elapsed().as_micros(), query_build_duration.as_micros(),
+                    patient_query_duration.as_micros(),
+                );
+            }
             return Ok(Vec::new());
         }
 
+        let id_extract_started = Instant::now();
         let patient_ids = patient_result.rows
             .iter()
             .map(|row| required_uuid(row, "Id"))
             .collect::<Result<Vec<_>, _>>()?;
-        let mut identifiers = load_identifiers(&patient_ids)?;
+        let id_extract_duration = id_extract_started.elapsed();
 
-        patient_result.rows
+        let identifier_load_started = Instant::now();
+        let mut identifiers = load_identifiers(&patient_ids)?;
+        let identifier_load_duration = identifier_load_started.elapsed();
+        let identifier_count: usize = identifiers.values().map(Vec::len).sum();
+
+        let patient_mapping_started = Instant::now();
+        let patients = patient_result.rows
             .iter()
             .map(|row| map_patient_row(row, &mut identifiers))
-            .collect()
+            .collect::<Result<Vec<_>, _>>()?;
+        let patient_mapping_duration = patient_mapping_started.elapsed();
+
+        if db_timing_enabled() {
+            log::info!(
+                target: "PatientMaster_TIMING",
+                "PATIENT_TIMING stage=getPatientList outcome=ok total_us={} query_build_us={} patient_database_call_us={} patient_rows={} patient_id_extract_us={} identifier_load_us={} patient_mapping_us={} patient_count={} identifier_count={}",
+                total_started.elapsed().as_micros(), query_build_duration.as_micros(),
+                patient_query_duration.as_micros(), patient_rows, id_extract_duration.as_micros(),
+                identifier_load_duration.as_micros(), patient_mapping_duration.as_micros(),
+                patients.len(), identifier_count,
+            );
+        }
+
+        Ok(patients)
     }
 }
 

@@ -281,18 +281,71 @@ die relevanten Überlastindikatoren.
 
 Das mitgelieferte Projektarchiv enthält laut Projekt-README umgebungsbezogene Credential-/Secret-Materialien. Für Lasttests ausschließlich frische, isolierte Test-Credentials verwenden.
 
-## Fokussierter getPatientList-DB-Konkurrenztest
+## Fokussierter getPatientList-DB-Konkurrenztest und Phasen-Timing
 
-Für die DB-Analyse wird ein separater Closed-Loop-Test mit genau einem Request pro VU verwendet:
+Der Test misst `getPatientList` über eine reproduzierbare VU-Matrix. Die Ergebnisse jeder Ausführung landen in einem eigenen Verzeichnis; `RUN_LABEL` benennt die Baseline bzw. den Vergleichslauf. Standardmäßig gibt es einen Warm-up und eine Abkühlpause zwischen den Laststufen.
+
+Vor dem Start des Backends für einen Messlauf `EZF_DB_TIMING=1` setzen und dessen append-only Log in eine Datei schreiben. Die Messung ergänzt Timing-Zeilen für:
+
+- Pool-Checkout: Semaphore-Wartezeit, Slot-Reservierung, `SELECT 1`-Ping, Neuverbindung und Belegung am Checkout.
+- Zeitbasierte Pool-Snapshots im Sekundentakt, damit die mittlere/maximale Belegung nicht nur von Checkout-Ankunftszeitpunkten abhängt.
+- Datenbankaufruf: Parameterbindung, Transaktionsbeginn, SQL-Ausführung/Zeilenabruf, Decode/Mapping der DB-Spalten, Commit und Gesamtdauer.
+- `getPatientList`: Query-Aufbau, Patientenabfrage, Identifier-Abfrage und -Mapping sowie das finale Patient-Mapping.
+
+Beispiel für eine gestartete Backend-Instanz, bei der die eigentliche Startkommandozeile durch die im Projekt vorhandene ersetzt wird:
 
 ```bash
+export EZF_DB_TIMING=1
+export EZF_MSSQL_POOL_VALIDATION_INTERVAL_SECS=0
+# Danach den üblichen Backend-Startbefehl mit diesem Environment ausführen
+# und dessen stdout/stderr nach /tmp/ezf-backend-perf.log umleiten.
+```
+
+`EZF_MSSQL_POOL_VALIDATION_INTERVAL_SECS=0` erhält das bisherige Verhalten: bei jeder Ausleihe wird `SELECT 1` ausgeführt. Ein positiver Wert, z. B. `30`, prüft eine Pool-Verbindung bei normaler Wiederverwendung erst erneut, wenn sie mindestens 30 Sekunden im Pool unbenutzt lag. Nach einem fehlgeschlagenen DB-Aufruf wird die nächste Ausleihe unabhängig von der Frist validiert; schlägt die Transaktionsbereinigung fehl, wird die Verbindung verworfen. Dieser Schalter ist zunächst für einen kontrollierten A/B-Test gedacht; bevor ein positiver Wert produktiv verwendet wird, müssen Fehler-/Reconnect-Verhalten und Resultate unter realer Last validiert werden.
+
+Baseline-Lauf (10/25/50 VUs dienen dazu, den Beginn der Sättigung zu erkennen; 100/250/500/1000 sind die gewünschten höheren Stufen):
+
+```bash
+cd perf_load_testing
+RUN_LABEL=ping-every-checkout \
 BASE_URL='http://127.0.0.1:8081' \
 SID_TOKEN='...' \
+BACKEND_PID='<backend-pid>' \
+BACKEND_LOG_FILE='/tmp/ezf-backend-perf.log' \
+PROCESS_METRICS_INTERVAL_SECONDS=1 DB_METRICS_INTERVAL_SECONDS=5 \
+DB_SERVER='<sql-server>' DB_NAME='<database>' DB_LOGIN='<app-login>' POOL_SIZE=10 \
 ./k6/run-getpatient-matrix.sh
 ```
 
-Laststufen: `10 / 25 / 50 / 100 / 250 / 500 / 1000 VUs`.
+Für den Vergleich das Backend mit identischer Konfiguration und Datenbasis neu starten, nur die Idle-Validierungsfrist ändern und einen neuen `RUN_LABEL` setzen:
 
-Zusätzlich werden HTTP-Statuscodes getrennt gezählt (`200/401/403/429/500/503/other`), damit Auth-/Routing-Fehler nicht die DB-Auswertung verfälschen.
+```bash
+export EZF_DB_TIMING=1
+export EZF_MSSQL_POOL_VALIDATION_INTERVAL_SECS=30
+# Backend neu starten und stdout/stderr diesmal nach /tmp/ezf-backend-perf-30s.log schreiben.
 
-Parallel dazu auf dem Backend hostseitig CPU/RSS/Threads sammeln und auf SQL Server die DMV-Auslastung beobachten.
+RUN_LABEL=ping-after-30s \
+BASE_URL='http://127.0.0.1:8081' SID_TOKEN='...' \
+BACKEND_PID='<backend-pid>' BACKEND_LOG_FILE='/tmp/ezf-backend-perf-30s.log' \
+PROCESS_METRICS_INTERVAL_SECONDS=1 DB_METRICS_INTERVAL_SECONDS=5 \
+DB_SERVER='<sql-server>' DB_NAME='<database>' DB_LOGIN='<app-login>' POOL_SIZE=10 \
+./k6/run-getpatient-matrix.sh
+```
+
+Die Skripte erfassen für jede VU-Stufe HTTP-p50/p95/p99, Durchsatz, Fehlerquote und Statuscodes. Mit `BACKEND_PID` kommen CPU/RSS/Thread-Zahlen hinzu; CPU wird als Prozess-CPU-Zeitdelta pro Sample gemessen (kann bei Nutzung mehrerer Kerne über 100 % liegen). Mit `DB_SERVER` und `DB_NAME` werden SQL-Server-DMV-Samples gesammelt. Die zeitbasierte aktive Pool-Belegung wird aus `DB_POOL_SNAPSHOT` berechnet und steht zusätzlich als `pool_active_avg`, `pool_active_max`, `pool_util_avg_pct`, `pool_util_p95_pct` und `pool_util_max_pct` in `matrix.csv`; `timing-summary.csv` enthält die vollständige Verteilung. `DB_POOL_TIMING` ergänzt Checkout-Zeitpunkte. Der zusätzliche Wert `sql_sessions_pool_ratio_avg_pct` ist nur das Verhältnis von SQL-Sessions zur konfigurierten Poolgröße und ausdrücklich **keine** Messung der aktiven Pool-Belegung.
+
+`EZF_DB_TIMING=1` erzeugt absichtlich zusätzliche Log-Zeilen. Für einen fairen A/B-Vergleich muss die Option in beiden Läufen aktiv sein. Nach Identifikation der relevanten Phasen den Durchsatz einmal zusätzlich ohne detailliertes Timing-Logging verifizieren, um den Logging-Einfluss abzuschätzen.
+
+Pro Lauf entstehen u. a.:
+
+```text
+results/getPatientList-db/<RUN_LABEL>/
+  matrix.csv              # HTTP, Prozess- und SQL-Kennzahlen pro VU-Stufe
+  timing-summary.csv      # Mittelwert, p50, p95, p99 und Maximum je Backend-Timing-Phase
+  <VUs>.json / <VUs>.log  # k6-Rohsummary und Lauf-Log je Stufe
+  timing-<VUs>.log        # Backend-Timing-Zeilen dieser Stufe
+  process-<VUs>.csv       # CPU/RSS/Threads, falls BACKEND_PID gesetzt
+  db-<VUs>.csv            # SQL-Server-DMV-Samples, falls DB_SERVER/DB_NAME gesetzt
+```
+
+Die Standardmatrix ist `10 25 50 100 250 500 1000`; per `LOADS='100 250 500 1000'` lässt sie sich auf genau die vier höheren Stufen reduzieren. `SID_TOKEN` genügt für einen einzelnen Test-Session-Cookie; `SID_TOKENS` kann eine kommaseparierte Liste mehrerer gültiger Test-Sessions enthalten, um einen einzelnen Cookie nicht für alle VUs gemeinsam zu verwenden. Ein Performance-SLO lässt sich optional über `P95_THRESHOLD_MS=5000` setzen. Ohne diesen Parameter bricht k6 den Kapazitätstest nicht allein deshalb ab, weil p95 bei Überlast zu hoch wird.

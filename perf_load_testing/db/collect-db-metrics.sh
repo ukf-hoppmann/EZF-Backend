@@ -25,7 +25,7 @@ printf 'timestamp,user_sessions,running_requests,sum_cpu_ms,sum_wait_ms,max_elap
 
 end=$((SECONDS + DURATION_SECONDS))
 while (( SECONDS < end )); do
-  now="$(date -Is)"
+  now="$(date '+%Y-%m-%dT%H:%M:%S%z')"
 
   result="$(
     sqlcmd -S "$DB_SERVER" -d "$DB_NAME" ${SQLCMD_EXTRA_ARGS:-} -W -h -1 -s '|' -Q "

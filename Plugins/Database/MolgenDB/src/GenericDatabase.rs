@@ -19,10 +19,20 @@ use DatabaseContracts::{
     ResultSet,
 };
 use PluginContracts::ApiContract::PluginCancellation;
+use std::sync::OnceLock;
 use std::time::Instant;
 use uuid::Uuid;
 use welds::{ Client, TransactStart };
 use welds::connections::Param;
+
+fn db_timing_enabled() -> bool {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        std::env::var("EZF_DB_TIMING")
+            .map(|value| matches!(value.trim(), "1" | "true" | "yes" | "on"))
+            .unwrap_or(false)
+    })
+}
 
 fn log_sql(level: log::LevelFilter, operation: &str, statement: &str) {
     if level == log::LevelFilter::Debug {
@@ -160,22 +170,35 @@ async fn query(
         Some(request.columns.len())
     );
 
+    let bind_started = Instant::now();
     let bound: Vec<Box<dyn Param + Sync>> = request.parameters.iter().map(bind_parameter).collect();
     let parameters: Vec<&(dyn Param + Sync)> = bound.iter().map(Box::as_ref).collect();
+    let bind_duration = bind_started.elapsed();
+
+    let begin_started = Instant::now();
     let transaction = match connector.begin().await {
         Ok(transaction) => transaction,
         Err(error) => {
             let error = database_error(DatabaseErrorKind::Connection, error);
+            if db_timing_enabled() {
+                log::info!(target: "MolgenDB_TIMING", "DB_QUERY_TIMING operation=Query outcome=begin_error bind_us={} begin_us={} total_us={}", bind_duration.as_micros(), begin_started.elapsed().as_micros(), started.elapsed().as_micros());
+            }
             log_request_failed("Query", &started.elapsed(), &error);
             return Err(error);
         }
     };
+    let begin_duration = begin_started.elapsed();
+
+    let sql_started = Instant::now();
     let rows = transaction
         .fetch_rows(&request.statement, &parameters).await
         .map_err(|error| database_error(DatabaseErrorKind::Query, error));
+    let sql_duration = sql_started.elapsed();
 
     match rows {
         Ok(rows) => {
+            let row_count_raw = rows.len();
+            let decode_started = Instant::now();
             let decoded = (|| {
                 let mut decoded_rows = Vec::with_capacity(rows.len());
                 for row in rows {
@@ -190,25 +213,44 @@ async fn query(
                 }
                 Ok::<_, DatabaseError>(decoded_rows)
             })();
+            let decode_duration = decode_started.elapsed();
             let decoded_rows = match decoded {
                 Ok(rows) => rows,
                 Err(error) => {
+                    let rollback_started = Instant::now();
                     let _ = transaction.rollback().await;
+                    if db_timing_enabled() {
+                        log::info!(target: "MolgenDB_TIMING", "DB_QUERY_TIMING operation=Query outcome=decode_error bind_us={} begin_us={} sql_us={} decode_us={} rollback_us={} transaction_us={} total_us={}", bind_duration.as_micros(), begin_duration.as_micros(), sql_duration.as_micros(), decode_duration.as_micros(), rollback_started.elapsed().as_micros(), begin_started.elapsed().as_micros(), started.elapsed().as_micros());
+                    }
                     log_request_failed("Query", &started.elapsed(), &error);
                     return Err(error);
                 }
             };
+
+            let commit_started = Instant::now();
             if let Err(error) = transaction.commit().await {
+                let commit_duration = commit_started.elapsed();
                 let error = database_error(DatabaseErrorKind::Query, error);
+                if db_timing_enabled() {
+                    log::info!(target: "MolgenDB_TIMING", "DB_QUERY_TIMING operation=Query outcome=commit_error bind_us={} begin_us={} sql_us={} decode_us={} commit_us={} transaction_us={} total_us={}", bind_duration.as_micros(), begin_duration.as_micros(), sql_duration.as_micros(), decode_duration.as_micros(), commit_duration.as_micros(), begin_started.elapsed().as_micros(), started.elapsed().as_micros());
+                }
                 log_request_failed("Query", &started.elapsed(), &error);
                 return Err(error);
             }
+            let commit_duration = commit_started.elapsed();
             let row_count = decoded_rows.len().to_string();
+            if db_timing_enabled() {
+                log::info!(target: "MolgenDB_TIMING", "DB_QUERY_TIMING operation=Query outcome=ok bind_us={} begin_us={} sql_us={} decode_us={} commit_us={} transaction_us={} total_us={} rows={}", bind_duration.as_micros(), begin_duration.as_micros(), sql_duration.as_micros(), decode_duration.as_micros(), commit_duration.as_micros(), begin_started.elapsed().as_micros(), started.elapsed().as_micros(), row_count_raw);
+            }
             log_request_finished("Query", &started.elapsed(), &format!("rows: {}", row_count));
             Ok(DatabaseResponse::Query(ResultSet { rows: decoded_rows }))
         }
         Err(error) => {
+            let rollback_started = Instant::now();
             let _ = transaction.rollback().await;
+            if db_timing_enabled() {
+                log::info!(target: "MolgenDB_TIMING", "DB_QUERY_TIMING operation=Query outcome=sql_error bind_us={} begin_us={} sql_us={} rollback_us={} transaction_us={} total_us={}", bind_duration.as_micros(), begin_duration.as_micros(), sql_duration.as_micros(), rollback_started.elapsed().as_micros(), begin_started.elapsed().as_micros(), started.elapsed().as_micros());
+            }
             log_request_failed("Query", &started.elapsed(), &error);
             Err(error)
         }
@@ -231,41 +273,61 @@ async fn execute_statement(
     let started = Instant::now();
     log_request_started("Execute", &request.statement, request.parameters.len(), None);
 
+    let bind_started = Instant::now();
     let bound: Vec<Box<dyn Param + Sync>> = request.parameters.iter().map(bind_parameter).collect();
     let parameters: Vec<&(dyn Param + Sync)> = bound.iter().map(Box::as_ref).collect();
+    let bind_duration = bind_started.elapsed();
+
+    let begin_started = Instant::now();
     let transaction = match connector.begin().await {
         Ok(transaction) => transaction,
         Err(error) => {
             let error = database_error(DatabaseErrorKind::Connection, error);
+            if db_timing_enabled() {
+                log::info!(target: "MolgenDB_TIMING", "DB_QUERY_TIMING operation=Execute outcome=begin_error bind_us={} begin_us={} total_us={}", bind_duration.as_micros(), begin_started.elapsed().as_micros(), started.elapsed().as_micros());
+            }
             log_request_failed("Execute", &started.elapsed(), &error);
             return Err(error);
         }
     };
+    let begin_duration = begin_started.elapsed();
+
+    let sql_started = Instant::now();
     let result = transaction
         .execute(&request.statement, &parameters).await
         .map_err(|error| database_error(DatabaseErrorKind::Query, error));
+    let sql_duration = sql_started.elapsed();
 
     match result {
         Ok(result) => {
             let rows_affected = result.rows_affected();
+            let commit_started = Instant::now();
             if let Err(error) = transaction.commit().await {
+                let commit_duration = commit_started.elapsed();
                 let error = database_error(DatabaseErrorKind::Query, error);
+                if db_timing_enabled() {
+                    log::info!(target: "MolgenDB_TIMING", "DB_QUERY_TIMING operation=Execute outcome=commit_error bind_us={} begin_us={} sql_us={} commit_us={} transaction_us={} total_us={}", bind_duration.as_micros(), begin_duration.as_micros(), sql_duration.as_micros(), commit_duration.as_micros(), begin_started.elapsed().as_micros(), started.elapsed().as_micros());
+                }
                 log_request_failed("Execute", &started.elapsed(), &error);
                 return Err(error);
+            }
+            let commit_duration = commit_started.elapsed();
+            if db_timing_enabled() {
+                log::info!(target: "MolgenDB_TIMING", "DB_QUERY_TIMING operation=Execute outcome=ok bind_us={} begin_us={} sql_us={} commit_us={} transaction_us={} total_us={} rows_affected={}", bind_duration.as_micros(), begin_duration.as_micros(), sql_duration.as_micros(), commit_duration.as_micros(), begin_started.elapsed().as_micros(), started.elapsed().as_micros(), rows_affected);
             }
             log_request_finished(
                 "Execute",
                 &started.elapsed(),
                 &format!("rows affected: {}", rows_affected)
             );
-            Ok(
-                DatabaseResponse::Execute(ExecutionResult {
-                    rows_affected,
-                })
-            )
+            Ok(DatabaseResponse::Execute(ExecutionResult { rows_affected }))
         }
         Err(error) => {
+            let rollback_started = Instant::now();
             let _ = transaction.rollback().await;
+            if db_timing_enabled() {
+                log::info!(target: "MolgenDB_TIMING", "DB_QUERY_TIMING operation=Execute outcome=sql_error bind_us={} begin_us={} sql_us={} rollback_us={} transaction_us={} total_us={}", bind_duration.as_micros(), begin_duration.as_micros(), sql_duration.as_micros(), rollback_started.elapsed().as_micros(), begin_started.elapsed().as_micros(), started.elapsed().as_micros());
+            }
             log_request_failed("Execute", &started.elapsed(), &error);
             Err(error)
         }

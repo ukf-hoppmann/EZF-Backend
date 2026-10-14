@@ -7,7 +7,7 @@ use tiberius::{ AuthMethod, Config as TiberiusConfig, EncryptionLevel };
 use welds::Client;
 use welds_connections::mssql::MssqlClient;
 
-use super::{resolve_placeholder, Config};
+use super::{ resolve_placeholder, Config };
 
 const USERNAME: &str = "USERNAME";
 const PASSWORD: &str = "PASSWORD";
@@ -139,15 +139,14 @@ async fn create_mssql_connection(
         configured_value: &str,
         field_name: &str
     | -> anyhow::Result<String, welds_connections::Error> {
-        resolve_placeholder(&placeholder_file, placeholder, configured_value)
-            .map_err(|error| {
-                let message: &'static str = Box::leak(
-                    format!("Config value {field_name} could not be solved: {error}").into_boxed_str()
-                );
-                welds_connections::Error::Tiberius(
-                    tiberius::error::Error::Conversion(std::borrow::Cow::Borrowed(message))
-                )
-            })
+        resolve_placeholder(&placeholder_file, placeholder, configured_value).map_err(|error| {
+            let message: &'static str = Box::leak(
+                format!("Config value {field_name} could not be solved: {error}").into_boxed_str()
+            );
+            welds_connections::Error::Tiberius(
+                tiberius::error::Error::Conversion(std::borrow::Cow::Borrowed(message))
+            )
+        })
     };
 
     let db_user = resolve(USERNAME, &config.user, "user")?;

@@ -6,7 +6,8 @@ use bb8::ManageConnection;
 use bb8_tiberius::ConnectionManager;
 use std::ops::DerefMut;
 use std::sync::Arc;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use tokio::sync::{ mpsc, Semaphore };
 
 // ******************************************************************************
@@ -32,19 +33,93 @@ pub(crate) type TiberiusConn = tiberius::Client<tokio_util::compat::Compat<tokio
 mod pooledconnection;
 pub(crate) use pooledconnection::PooledConnection;
 
-type ReturnMessage = (TiberiusConn, ConnectionStatus, tokio::sync::OwnedSemaphorePermit);
+type ReturnMessage = (TiberiusConn, ConnectionStatus, tokio::sync::OwnedSemaphorePermit, bool);
+
+fn db_timing_enabled() -> bool {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        std::env::var("EZF_DB_TIMING")
+            .map(|value| matches!(value.trim(), "1" | "true" | "yes" | "on"))
+            .unwrap_or(false)
+    })
+}
+
+fn should_validate_connection(
+    idle_duration: Duration,
+    validation_interval: Duration,
+    force_validation: bool,
+) -> bool {
+    force_validation || validation_interval.is_zero() || idle_duration >= validation_interval
+}
+
+fn log_checkout_timing(
+    total: Duration,
+    semaphore_wait: Duration,
+    reserve: Duration,
+    validation: Duration,
+    connect: Duration,
+    pool_size: usize,
+    active: usize,
+    mode: &str,
+    validation_interval: Duration,
+) {
+    if !db_timing_enabled() {
+        return;
+    }
+    let utilization = if pool_size == 0 {
+        0.0
+    } else {
+        active as f64 * 100.0 / pool_size as f64
+    };
+    log::info!(
+        target: "MSSQL_POOL_TIMING",
+        "DB_POOL_TIMING checkout total_us={} wait_us={} reserve_us={} ping_us={} connect_us={} active={} capacity={} utilization_pct={:.2} validation_mode={} validation_interval_secs={}",
+        total.as_micros(), semaphore_wait.as_micros(), reserve.as_micros(),
+        validation.as_micros(), connect.as_micros(), active, pool_size,
+        utilization, mode, validation_interval.as_secs(),
+    );
+}
+
+fn log_pool_snapshot(pool: &Pool) {
+    if !db_timing_enabled() {
+        return;
+    }
+
+    let mut active = 0usize;
+    let mut empty = 0usize;
+    let mut available = 0usize;
+    for slot in &pool.slots {
+        match &*slot.lock().unwrap() {
+            Slot::Checkedout => active += 1,
+            Slot::Empty => empty += 1,
+            Slot::Avalable(_, _, _) => available += 1,
+        }
+    }
+    let capacity = pool.slots.len();
+    let utilization = if capacity == 0 { 0.0 } else { active as f64 * 100.0 / capacity as f64 };
+    log::info!(
+        target: "MSSQL_POOL_TIMING",
+        "DB_POOL_SNAPSHOT active={} available={} empty={} capacity={} utilization_pct={:.2}",
+        active, available, empty, capacity, utilization,
+    );
+}
 
 pub struct Pool {
     mgr: ConnectionManager,
     slots: Vec<Mutex<Slot>>,
     round_robin_next: Mutex<usize>,
     capacity: Arc<Semaphore>,
+    validation_interval: Duration,
     tx: mpsc::UnboundedSender<ReturnMessage>,
 }
 
 impl Pool {
     /// Create a new connection pool
-    pub fn new(mgr: ConnectionManager, poolsize: usize) -> Arc<Self> {
+    pub fn new(
+        mgr: ConnectionManager,
+        poolsize: usize,
+        validation_interval: Duration,
+    ) -> Arc<Self> {
         assert!(poolsize > 0, "MSSQL connection pool size must be greater than zero");
 
         let size = poolsize;
@@ -60,10 +135,26 @@ impl Pool {
             slots,
             round_robin_next: Mutex::new(0),
             capacity: Arc::new(Semaphore::new(size)),
+            validation_interval,
             tx,
         });
         let return_ref = me.clone();
         tokio::spawn(async move { pool_return(return_ref, rx).await });
+
+        // A periodic, time-weighted snapshot complements checkout-time samples. It is
+        // opt-in so normal requests do not pay for metric sampling or log output.
+        if db_timing_enabled() {
+            let weak_pool = Arc::downgrade(&me);
+            tokio::spawn(async move {
+                let mut ticker = tokio::time::interval(Duration::from_secs(1));
+                ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                loop {
+                    ticker.tick().await;
+                    let Some(pool) = weak_pool.upgrade() else { break; };
+                    log_pool_snapshot(&pool);
+                }
+            });
+        }
         me
     }
 
@@ -73,41 +164,92 @@ impl Pool {
     /// and yielding the executor. This gives bounded, event-driven waiting when
     /// the pool is saturated.
     pub async fn get(&self) -> Result<PooledConnection> {
+        let checkout_started = Instant::now();
+        let wait_started = Instant::now();
         let permit = self.capacity
             .clone()
             .acquire_owned().await
             .map_err(|_| PoolError)?;
+        let semaphore_wait = wait_started.elapsed();
+        let active_after_acquire = self.slots.len().saturating_sub(self.capacity.available_permits());
 
         // Reserve a concrete slot synchronously before awaiting any database I/O.
-        // Merely reading the round-robin cursor here is not enough: several callers
-        // can otherwise read the same index and race for the same slot even though
-        // the semaphore has given each of them a distinct permit.
+        // This prevents callers from racing for the same slot despite distinct permits.
+        let reserve_started = Instant::now();
         let (slot_index, slot) = reserve_slot(&self.slots, &self.round_robin_next)?;
-        // A cancelled future must not leave the selected slot permanently marked
-        // as checked out. Until the PooledConnection is returned, this guard restores
-        // the slot to Empty on every early return, error, or cancellation.
+        let reserve_duration = reserve_started.elapsed();
+        // A cancelled future must not leave the selected slot permanently checked out.
         let mut reservation = SlotReservation::new(slot_index, &self.slots);
 
+        let mut validation_duration = Duration::ZERO;
+        let mut connect_duration = Duration::ZERO;
+        let mut validation_mode: &'static str;
         let checked_out = match slot {
-            Slot::Avalable(mut conn) => {
-                // Validate an existing connection. If it is stale, replace it.
-                if conn.execute("SELECT 1", &[]).await.is_err() {
-                    log::debug!("MSSQL POOL rebuild Connection");
-                    self.mgr.connect().await?
+            Slot::Avalable(mut conn, returned_at, force_validation) => {
+                let must_validate = should_validate_connection(
+                    returned_at.elapsed(), self.validation_interval, force_validation,
+                );
+                if must_validate {
+                    validation_mode = if force_validation { "ping_forced_after_error" } else { "ping" };
+                    let ping_started = Instant::now();
+                    let validation = conn.execute("SELECT 1", &[]).await;
+                    validation_duration = ping_started.elapsed();
+                    if validation.is_err() {
+                        log::debug!("MSSQL POOL rebuilding stale connection after checkout validation");
+                        let connect_started = Instant::now();
+                        let replacement = self.mgr.connect().await;
+                        connect_duration = connect_started.elapsed();
+                        match replacement {
+                            Ok(replacement) => {
+                                validation_mode = "reconnected";
+                                replacement
+                            },
+                            Err(error) => {
+                                log_checkout_timing(
+                                    checkout_started.elapsed(), semaphore_wait, reserve_duration,
+                                    validation_duration, connect_duration, self.slots.len(),
+                                    active_after_acquire, "reconnect_failed", self.validation_interval,
+                                );
+                                return Err(error.into());
+                            }
+                        }
+                    } else {
+                        conn
+                    }
                 } else {
+                    validation_mode = "skipped_recently_returned";
                     conn
                 }
             }
             Slot::Empty => {
-                log::debug!("MSSQL POOL adding Connection");
-                self.mgr.connect().await?
+                validation_mode = "new_connection";
+                let connect_started = Instant::now();
+                let result = self.mgr.connect().await;
+                connect_duration = connect_started.elapsed();
+                match result {
+                    Ok(conn) => conn,
+                    Err(error) => {
+                        log_checkout_timing(
+                            checkout_started.elapsed(), semaphore_wait, reserve_duration,
+                            validation_duration, connect_duration, self.slots.len(),
+                            active_after_acquire, "connect_failed", self.validation_interval,
+                        );
+                        return Err(error.into());
+                    }
+                }
             }
             Slot::Checkedout => unreachable!("reserve_slot must never return a checked-out slot"),
         };
 
-        // The slot remains Checkedout for the lifetime of PooledConnection. It is
-        // only restored by pool_return_inner after the connection is safely stored.
+        // The slot remains Checkedout for the lifetime of PooledConnection.
         reservation.disarm();
+
+        let total_duration = checkout_started.elapsed();
+        log_checkout_timing(
+            total_duration, semaphore_wait, reserve_duration, validation_duration,
+            connect_duration, self.slots.len(), active_after_acquire, validation_mode,
+            self.validation_interval,
+        );
 
         let tiberius_conn = AsyncMutex::new(Some(checked_out));
         Ok(PooledConnection {
@@ -115,6 +257,7 @@ impl Pool {
             tiberius_conn,
             conn_return: self.tx.clone(),
             permit: Some(permit),
+            validate_before_reuse: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
@@ -126,7 +269,7 @@ impl Pool {
             let guard = slot.lock().unwrap();
             let slot_guard: &Slot = &guard;
             match slot_guard {
-                Slot::Avalable(_) => display.push('A'),
+                Slot::Avalable(_, _, _) => display.push('A'),
                 Slot::Empty => display.push('.'),
                 Slot::Checkedout => display.push('C'),
             }
@@ -198,7 +341,7 @@ fn restore_slot(index: usize, slots: &[Mutex<Slot>]) {
 }
 
 pub(crate) enum Slot {
-    Avalable(TiberiusConn),
+    Avalable(TiberiusConn, Instant, bool),
     Checkedout,
     Empty,
 }
@@ -219,12 +362,21 @@ async fn pool_return(pool: Arc<Pool>, mut rx: mpsc::UnboundedReceiver<ReturnMess
 }
 
 async fn pool_return_inner(pool: Arc<Pool>, tuple: ReturnMessage) -> Result<()> {
-    let (mut conn, status, permit) = tuple;
+    let (mut conn, status, permit, force_validation) = tuple;
 
-    // before putting the connection back in the pool, rollback the transaction if needed
-    if let ConnectionStatus::NeedsRollback(_trans_name) = status {
+    // Before putting the connection back, clean up any open transaction. If this fails,
+    // the connection may be broken: discard it rather than reusing it after a skipped ping.
+    let mut discard_connection = false;
+    if let ConnectionStatus::NeedsRollback(ref trans_name) = status {
         let sql = "WHILE @@TRANCOUNT > 0 BEGIN ROLLBACK TRANSACTION; END";
-        let _ = conn.simple_query(sql).await;
+        if let Err(error) = conn.simple_query(sql).await {
+            log::warn!(
+                target: "MSSQL_POOL_TIMING",
+                "DB_POOL_DISCARD reason=rollback_failure transaction={} error={}",
+                trans_name, error,
+            );
+            discard_connection = true;
+        }
     }
 
     // best guess where to start returning into the pool, doesn't need to be perfect
@@ -247,8 +399,15 @@ async fn pool_return_inner(pool: Arc<Pool>, tuple: ReturnMessage) -> Result<()> 
         }
 
         if is_checkout {
-            // return the connection to the pool
-            let mut returning = Slot::Avalable(conn);
+            // Only put a cleanable connection back into the pool. On cleanup failure
+            // replace the slot with Empty; the next checkout creates a fresh connection.
+            let replacement_slot = if discard_connection {
+                drop(conn);
+                Slot::Empty
+            } else {
+                Slot::Avalable(conn, Instant::now(), force_validation)
+            };
+            let mut returning = replacement_slot;
             std::mem::swap(&mut returning, slot_guard);
             // Release the slot mutex before acquiring the round-robin mutex. The
             // reservation path locks them in the opposite nesting order.
@@ -278,6 +437,19 @@ mod reservation_tests {
     use std::collections::HashSet;
     use std::sync::{Arc, Barrier, Mutex};
     use std::thread;
+
+    #[test]
+    fn checkout_validation_policy_preserves_default_and_supports_idle_interval() {
+        use super::should_validate_connection;
+        use std::time::Duration;
+
+        assert!(should_validate_connection(Duration::ZERO, Duration::ZERO, false));
+        assert!(should_validate_connection(Duration::from_millis(1), Duration::ZERO, false));
+        assert!(!should_validate_connection(Duration::from_secs(29), Duration::from_secs(30), false));
+        assert!(should_validate_connection(Duration::from_secs(30), Duration::from_secs(30), false));
+        assert!(should_validate_connection(Duration::from_secs(31), Duration::from_secs(30), false));
+        assert!(should_validate_connection(Duration::ZERO, Duration::from_secs(30), true));
+    }
 
     #[test]
     fn concurrent_reservations_claim_distinct_slots() {

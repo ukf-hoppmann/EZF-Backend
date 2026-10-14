@@ -11,6 +11,7 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 DatabaseContracts = {path = "../../DatabaseContracts"}
 FilterContracts = {path = "../../FilterContracts"}
 PluginContracts = {path = "../../PluginContracts"}
+log = "0.4.20"
 base64 = "0.22.0"
 form_urlencoded = "1.2.2"
 serde = "*"

@@ -98,10 +98,13 @@ impl ConfigBuilder {
 pub(crate) fn resolve_placeholder(
     ini_path: &std::path::Path,
     token: &str,
-    configured_value: &str,
+    configured_value: &str
 ) -> Result<String, String> {
-    let content = std::fs::read_to_string(ini_path)
-        .map_err(|error| format!("failed to read placeholder file '{}': {error}", ini_path.display()))?;
+    let content = std::fs
+        ::read_to_string(ini_path)
+        .map_err(|error|
+            format!("failed to read placeholder file '{}': {error}", ini_path.display())
+        )?;
 
     let value = content
         .lines()
