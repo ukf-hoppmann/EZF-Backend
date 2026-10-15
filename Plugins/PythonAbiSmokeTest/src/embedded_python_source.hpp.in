@@ -1,0 +1,7 @@
+#pragma once
+
+namespace ezf_python_plugin_detail {
+inline constexpr char kEmbeddedPythonSource[] = R"EZFPYTHON(
+@EMBEDDED_PYTHON_SOURCE@
+)EZFPYTHON";
+} // namespace ezf_python_plugin_detail
