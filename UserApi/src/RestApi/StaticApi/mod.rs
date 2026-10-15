@@ -35,6 +35,7 @@ use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
 use crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken;
 use crate::ApiHelper::RequestGuards::{ AuthError, SID_TOKEN };
 use crate::{ ApiHelper::RequestGuards::{ Redirector::Redirector } };
+use PluginContracts::ApiContract::{ PluginKind, PluginManifest };
 use rocket::response::content::{ RawCss, RawJavaScript };
 use rocket::{ get, options, post };
 use base64::Engine;
@@ -53,6 +54,14 @@ pub struct RedirectQuery {
     pub code: Option<String>,
     pub error: Option<String>,
     pub error_description: Option<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ReadinessResponse {
+    pub status: String,
+    pub missing_required_api_endpoints: Vec<String>,
+    pub unhealthy_required_api_plugins: Vec<String>,
+    pub database: String,
 }
 
 fn read_backend_version(config: &ApplicationConfig::MainConfig) -> Result<String, NetworkResponse> {
@@ -170,54 +179,8 @@ fn constant_time_equal(left: &str, right: &str) -> bool {
         .fold(0u8, |difference, (a, b)| difference | (a ^ b)) == 0
 }
 
-#[derive(Debug, Serialize, JsonSchema)]
-pub struct ReadinessResponse {
-    pub status: String,
-    pub missing_required_api_endpoints: Vec<String>,
-    pub unhealthy_required_api_plugins: Vec<String>,
-    pub database: String,
-}
-
-#[openapi(skip = true)]
-#[get("/healthz")]
-pub fn healthz() -> &'static str {
-    "ok"
-}
-
-/// Returns HTTP 200 only while the application can serve the required API surface and database.
-/// During graceful shutdown readiness becomes false so a load balancer can stop routing new
-/// traffic before plugins are drained and unloaded.
-#[openapi(skip = true)]
-#[get("/readyz")]
-pub async fn readyz(state: &State<AppState>) -> (Status, Json<ReadinessResponse>) {
-    if state.is_shutting_down() {
-        return (
-            Status::ServiceUnavailable,
-            Json(ReadinessResponse {
-                status: "shutting_down".to_owned(),
-                missing_required_api_endpoints: Vec::new(),
-                unhealthy_required_api_plugins: Vec::new(),
-                database: "not_checked".to_owned(),
-            }),
-        );
-    }
-
-    let report = rocket::tokio::task::spawn_blocking(build_readiness_report).await;
-    match report {
-        Ok(response) => response,
-        Err(error) => {
-            log::error!(target: crate::LOGGER_TARGET, "Readiness worker failed: {}", error);
-            (
-                Status::ServiceUnavailable,
-                Json(ReadinessResponse {
-                    status: "not_ready".to_owned(),
-                    missing_required_api_endpoints: Vec::new(),
-                    unhealthy_required_api_plugins: Vec::new(),
-                    database: "unavailable".to_owned(),
-                }),
-            )
-        }
-    }
+fn is_domain_plugin_catalog_manifest(manifest: &PluginManifest) -> bool {
+    manifest.kind == PluginKind::Domain && !manifest.endpoints.is_empty()
 }
 
 fn build_readiness_report() -> (Status, Json<ReadinessResponse>) {
@@ -266,6 +229,58 @@ fn build_readiness_report() -> (Status, Json<ReadinessResponse>) {
     } else {
         (Status::ServiceUnavailable, Json(response))
     }
+}
+
+#[openapi(skip = true)]
+#[get("/healthz")]
+pub fn healthz() -> &'static str {
+    "ok"
+}
+
+#[openapi(skip = true)]
+#[get("/readyz")]
+pub async fn readyz(state: &State<AppState>) -> (Status, Json<ReadinessResponse>) {
+    if state.is_shutting_down() {
+        return (
+            Status::ServiceUnavailable,
+            Json(ReadinessResponse {
+                status: "shutting_down".to_owned(),
+                missing_required_api_endpoints: Vec::new(),
+                unhealthy_required_api_plugins: Vec::new(),
+                database: "not_checked".to_owned(),
+            }),
+        );
+    }
+
+    let report = rocket::tokio::task::spawn_blocking(build_readiness_report).await;
+    match report {
+        Ok(response) => response,
+        Err(error) => {
+            log::error!(target: crate::LOGGER_TARGET, "Readiness worker failed: {}", error);
+            (
+                Status::ServiceUnavailable,
+                Json(ReadinessResponse {
+                    status: "not_ready".to_owned(),
+                    missing_required_api_endpoints: Vec::new(),
+                    unhealthy_required_api_plugins: Vec::new(),
+                    database: "unavailable".to_owned(),
+                }),
+            )
+        }
+    }
+}
+
+#[function_name::named]
+#[openapi(skip = true)]
+#[get("/pluginCatalog")]
+pub fn getPluginCatalog(
+    token: Result<AuthorizeToken<'_>, NetworkResponse>
+) -> Result<Json<Vec<PluginManifest>>, NetworkResponse> {
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
+
+    let catalog = PluginHost::Factory::plugin_catalog();
+    Ok(Json(catalog.plugins.into_values().filter(is_domain_plugin_catalog_manifest).collect()))
 }
 
 #[options("/<_..>")]
@@ -482,4 +497,37 @@ pub fn persistLogFromUi(
         authorized.user.family_name
     );
     persist_log_from_ui(message, Some(user_prefix))
+}
+
+#[cfg(test)]
+mod plugin_catalog_filter_tests {
+    use super::is_domain_plugin_catalog_manifest;
+    use PluginContracts::ApiContract::{ PluginEndpointDescriptor, PluginKind, PluginManifest };
+
+    #[test]
+    fn domain_catalog_includes_only_domain_plugins_with_endpoints() {
+        let mut domain_with_endpoint = PluginManifest::new(
+            "DomainApi",
+            "1.0.0",
+            PluginKind::Domain
+        );
+        domain_with_endpoint.endpoints.push(PluginEndpointDescriptor::get("list", "/list"));
+
+        let domain_without_endpoints = PluginManifest::new(
+            "DomainLibrary",
+            "1.0.0",
+            PluginKind::Domain
+        );
+
+        let mut data_source_with_endpoint = PluginManifest::new(
+            "Database",
+            "1.0.0",
+            PluginKind::DataSource
+        );
+        data_source_with_endpoint.endpoints.push(PluginEndpointDescriptor::get("query", "/query"));
+
+        assert!(is_domain_plugin_catalog_manifest(&domain_with_endpoint));
+        assert!(!is_domain_plugin_catalog_manifest(&domain_without_endpoints));
+        assert!(!is_domain_plugin_catalog_manifest(&data_source_with_endpoint));
+    }
 }

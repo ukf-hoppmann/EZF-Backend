@@ -97,7 +97,9 @@ mod tests {
     impl PluginTestGuard {
         fn new() -> Self {
             Self {
-                _lock: TEST_LOCK.lock().expect("API test lock must not be poisoned"),
+                // A failed API assertion must not cascade into unrelated test failures.
+                // Recover the guard if an earlier test panicked while holding the lock.
+                _lock: TEST_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner()),
                 initial_plugin_ids: Factory::loaded_plugin_ids(),
             }
         }
@@ -213,6 +215,7 @@ mod tests {
         vec![
             EndpointCase { method: HttpMethod::Get, uri: "/getlogout", body: None },
             EndpointCase { method: HttpMethod::Get, uri: "/getLogoutUrl", body: None },
+            EndpointCase { method: HttpMethod::Get, uri: "/pluginCatalog", body: None },
             EndpointCase { method: HttpMethod::Get, uri: "/isAuthenticated", body: None },
 
             EndpointCase {
@@ -444,6 +447,18 @@ mod tests {
         let response = client.get("/version").dispatch();
 
         assert_ne!(response.status(), Status::NotFound);
+    }
+
+    #[test]
+    fn plugin_catalog_endpoint_requires_authentication() {
+        let client = client();
+        let response = client.get("/pluginCatalog").dispatch();
+
+        assert_eq!(
+            response.status(),
+            Status::Unauthorized,
+            "pluginCatalog must reject requests without a session cookie"
+        );
     }
 
     #[test]

@@ -1,6 +1,7 @@
 {
   "authorization_lists": [
     [{ "key": "/version" }, "WhiteList"],
+    [{ "key": "/pluginCatalog" }, "WhiteList"],
     [{ "key": "/getlogouturl" }, "WhiteList"],
     [{ "key": "/getlogout" }, "WhiteList"],
     [{ "key": "/gettablerowcount" }, "WhiteList"],

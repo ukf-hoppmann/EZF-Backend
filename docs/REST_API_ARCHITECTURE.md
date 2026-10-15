@@ -113,11 +113,13 @@ These routes remain in the static `UserApi` module:
 | `GET`     | `/getLogoutUrl`    | `baseUrlExtension` | Return the provider logout URL                        |
 | `GET`     | `/getlogout`       | `baseUrlExtension` | Remove backend session and cookie                     |
 | `GET`     | `/version`         | `baseUrlExtension` | Backend version                                       |
+| `GET`     | `/pluginCatalog`   | `baseUrlExtension` | JSON list of manifests for Domain plugins that declare at least one endpoint |
 | `OPTIONS` | `/<_..>`           | server root        | CORS preflight                                        |
 | `GET`     | `/openapi.json`    | `baseUrlExtension` | Merged OpenAPI document                               |
 | `GET`     | `/docs`            | `baseUrlExtension` | Swagger UI                                            |
 
 Login, Keycloak/LDAP brokering, JWKS validation, token refresh, session cookies, and UMA authorization remain entirely inside `UserApi`.
+The plugin catalog endpoint reads the registered runtime catalog and returns only Domain-plugin manifests that declare at least one endpoint, as a JSON array ordered by plugin name. Data-source plugins and endpoint-less Domain plugins are omitted. Filtering is local to this HTTP endpoint; the factory catalog remains unchanged. The route is reserved to the static API so a plugin cannot shadow it.
 
 ### 3.2 PatientMaster domain endpoints
 

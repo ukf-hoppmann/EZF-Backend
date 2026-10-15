@@ -106,11 +106,14 @@ Diese Routen bleiben im statischen Modul `UserApi`:
 | `GET`     | `/getLogoutUrl`    | `baseUrlExtension` | Provider-Logout-URL                                        |
 | `GET`     | `/getlogout`       | `baseUrlExtension` | Backend-Session und Cookie entfernen                       |
 | `GET`     | `/version`         | `baseUrlExtension` | Backend-Version                                            |
+| `GET`     | `/pluginCatalog`   | `baseUrlExtension` | Manifeste von Domain-Plugins mit mindestens einem deklarierten Endpunkt |
 | `OPTIONS` | `/<_..>`           | Server-Root        | CORS-Preflight                                             |
 | `GET`     | `/openapi.json`    | `baseUrlExtension` | Zusammengeführte OpenAPI-Spezifikation                     |
 | `GET`     | `/docs`            | `baseUrlExtension` | Swagger UI                                                 |
 
 Login, Keycloak-/LDAP-Vermittlung, JWKS-Prüfung, Token-Refresh, Session-Cookies und UMA bleiben vollständig in `UserApi`.
+
+Der Pluginkatalog-Endpunkt liefert ausschließlich Manifeste vom Typ `Domain`, die mindestens einen Endpunkt deklarieren. Datenquellen-Plugins und Domain-Plugins ohne Endpunkte werden für diese HTTP-Antwort herausgefiltert; der Katalog der Factory selbst wird nicht verändert. Die Route ist statisch reserviert und kann nicht durch Plugin-Routen überschrieben werden.
 
 ### 3.2 Fachendpunkte von PatientMaster
 

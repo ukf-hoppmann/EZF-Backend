@@ -289,7 +289,12 @@ pub fn preapreRocketRestApi(
     api = api.mount("/", routes![StaticApi::healthz, StaticApi::readyz]);
     api = api.mount(
         &base_url_extension,
-        routes![StaticApi::getLogout, StaticApi::getLogoutUrl, StaticApi::getVersion]
+        routes![
+            StaticApi::getLogout,
+            StaticApi::getLogoutUrl,
+            StaticApi::getVersion,
+            StaticApi::getPluginCatalog
+        ]
     );
 
     for routes in routes_map.into_values() {

@@ -1206,6 +1206,7 @@ Alle HTTP-/Security-Belange liegen in `UserApi`. Dynamische Domain-Plugins liefe
 | GET | `/healthz` | Liveness-Probe |
 | GET | `/readyz` | Readiness für Plugins + Datenbank |
 | GET | `/version` | Backend-Version |
+| GET | `/pluginCatalog` | JSON-Liste der Domain-Plugin-Manifeste mit mindestens einem deklarierten Endpunkt |
 | GET | `/getLoginUrl` | konfigurierte Login-URL |
 | GET | `/getLogoutUrl` | konfigurierte Logout-URL |
 | GET | `/getTableRowCount` | Patientenzahl |

@@ -1207,6 +1207,7 @@ All HTTP/security concerns remain in `UserApi`. Dynamic domain plugins provide e
 | GET | `/healthz` | liveness probe |
 | GET | `/readyz` | readiness probe for plugins + database |
 | GET | `/version` | backend version |
+| GET | `/pluginCatalog` | JSON list of manifests for Domain plugins that declare at least one endpoint |
 | GET | `/getLoginUrl` | configured login URL |
 | GET | `/getLogoutUrl` | configured logout URL |
 | GET | `/getTableRowCount` | patient row count |
