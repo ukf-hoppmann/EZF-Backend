@@ -159,7 +159,7 @@ for target in "${TARGETS[@]}"; do
   mkdir -p "$RESULT_ROOT/$target"
   matrix="$RESULT_ROOT/$target/matrix.csv"
 
-  printf 'endpoint,vus,p50_ms,p95_ms,p99_ms,total_requests,throughput_rps,failed_rate,plugin_rejection_responses,overload_503s,server_5xx,cpu_avg_pct,rss_avg_mb,rss_max_mb,threads_avg,threads_max\n' > "$matrix"
+  printf 'endpoint,vus,p50_ms,p95_ms,p99_ms,total_requests,throughput_rps,failed_rate,plugin_rejection_responses,overload_503s,api_dispatch_rejections,plugin_host_overload_responses,dispatch_tasks_inferred,dispatch_tasks_admitted_snapshot_max,dispatch_tasks_started_snapshot_max,dispatch_rejections_snapshot_max,dispatch_active_snapshot_max,dispatch_max_active_snapshot_max,server_5xx,cpu_avg_pct,rss_avg_mb,rss_max_mb,threads_avg,threads_max\n' > "$matrix"
 
   for vus in "${LOADS[@]}"; do
     summary="$RESULT_ROOT/$target/${vus}.json"
@@ -214,6 +214,14 @@ for target in "${TARGETS[@]}"; do
     rejected="$(jq -r '.metrics.plugin_rejection_responses.values.count // 0' "$summary")"
     overload="$(jq -r '.metrics.overload_responses.values.count // 0' "$summary")"
     errors5xx="$(jq -r '.metrics.server_error_responses.values.count // 0' "$summary")"
+    api_gate_rejected="$(jq -r '.metrics.api_dispatch_rejections.values.count // 0' "$summary")"
+    host_overload="$(jq -r '.metrics.plugin_host_overload_responses.values.count // 0' "$summary")"
+    dispatch_tasks="$(jq -r '.metrics.dispatch_tasks_inferred.values.count // 0' "$summary")"
+    tasks_admitted_snapshot="$(jq -r '.metrics.dispatch_tasks_admitted_snapshot.values.max // 0' "$summary")"
+    tasks_started_snapshot="$(jq -r '.metrics.dispatch_tasks_started_snapshot.values.max // 0' "$summary")"
+    rejected_snapshot="$(jq -r '.metrics.dispatch_rejections_snapshot.values.max // 0' "$summary")"
+    active_snapshot="$(jq -r '.metrics.dispatch_active_snapshot.values.max // 0' "$summary")"
+    max_active_snapshot="$(jq -r '.metrics.dispatch_max_active_snapshot.values.max // 0' "$summary")"
 
     cpu_avg="NA"
     rss_avg_mb="NA"
@@ -232,9 +240,10 @@ for target in "${TARGETS[@]}"; do
       )
     fi
 
-    printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' \
-      "$target" "$vus" "$p50" "$p95" "$p99" "$total" "$throughput" "$failed" "$rejected" "$overload" "$errors5xx" \
-      "$cpu_avg" "$rss_avg_mb" "$rss_max_mb" "$threads_avg" "$threads_max" \
+    printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' \
+      "$target" "$vus" "$p50" "$p95" "$p99" "$total" "$throughput" "$failed" "$rejected" "$overload" \
+      "$api_gate_rejected" "$host_overload" "$dispatch_tasks" "$tasks_admitted_snapshot" "$tasks_started_snapshot" "$rejected_snapshot" \
+      "$active_snapshot" "$max_active_snapshot" "$errors5xx" "$cpu_avg" "$rss_avg_mb" "$rss_max_mb" "$threads_avg" "$threads_max" \
       >> "$matrix"
   done
 done

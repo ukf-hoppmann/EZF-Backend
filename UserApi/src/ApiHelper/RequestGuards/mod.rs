@@ -92,6 +92,7 @@ pub enum AuthError {
     TokenExpired,
     Forbidden,
     KeycloakError,
+    PluginDispatcherOverloaded(String),
     OtherError(String),
 }
 

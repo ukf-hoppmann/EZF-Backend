@@ -14,6 +14,14 @@ const targetRequests = new Counter('target_requests');
 const overloadResponses = new Counter('overload_responses');
 const pluginRejectionResponses = new Counter('plugin_rejection_responses');
 const serverErrorResponses = new Counter('server_error_responses');
+const apiDispatchRejections = new Counter('api_dispatch_rejections');
+const pluginHostOverloadResponses = new Counter('plugin_host_overload_responses');
+const dispatchTasksInferred = new Counter('dispatch_tasks_inferred');
+const dispatchTasksAdmittedSnapshot = new Trend('dispatch_tasks_admitted_snapshot');
+const dispatchTasksStartedSnapshot = new Trend('dispatch_tasks_started_snapshot');
+const dispatchRejectionsSnapshot = new Trend('dispatch_rejections_snapshot');
+const dispatchActiveSnapshot = new Trend('dispatch_active_snapshot');
+const dispatchMaxActiveSnapshot = new Trend('dispatch_max_active_snapshot');
 
 // Capacity-sizing runs must finish even when the backend starts rejecting work: those
 // rejections are measurements, not a reason to abort the matrix. Opt into pass/fail gates only
@@ -277,16 +285,60 @@ export default function () {
   targetRequests.add(1, { endpoint: TARGET });
   endpointDuration.add(response.timings.duration, { endpoint: TARGET });
 
+  let errorPayload = null;
+  if (response.status >= 400) {
+    try {
+      errorPayload = response.json();
+    } catch (_) {
+      errorPayload = null;
+    }
+  }
+
+  const detail = String(errorPayload?.detailed_message || errorPayload?.detailedMessage || '');
+  const legacyAuthGateRejection = response.status === 503 &&
+    errorPayload?.userMessage === 'The plugin dispatcher is at capacity';
+  const rejectedAtApiGate = response.status === 503 &&
+    (detail.startsWith('api-dispatch-gate:') || legacyAuthGateRejection);
+  if (rejectedAtApiGate) {
+    apiDispatchRejections.add(1, { endpoint: TARGET });
+    const snapshotValue = (name) => {
+      const match = detail.match(new RegExp(`${name}=(\\d+)`));
+      return match ? Number(match[1]) : null;
+    };
+    const tasksAdmitted = snapshotValue('tasks_admitted_total');
+    const tasksStarted = snapshotValue('tasks_started_total');
+    const rejectedTotal = snapshotValue('rejected_total');
+    const active = snapshotValue('active');
+    const maxActive = snapshotValue('max_active');
+    if (tasksAdmitted !== null) dispatchTasksAdmittedSnapshot.add(tasksAdmitted, { endpoint: TARGET });
+    if (tasksStarted !== null) dispatchTasksStartedSnapshot.add(tasksStarted, { endpoint: TARGET });
+    if (rejectedTotal !== null) dispatchRejectionsSnapshot.add(rejectedTotal, { endpoint: TARGET });
+    if (active !== null) dispatchActiveSnapshot.add(active, { endpoint: TARGET });
+    if (maxActive !== null) dispatchMaxActiveSnapshot.add(maxActive, { endpoint: TARGET });
+  } else if (response.status === 503 && errorPayload?.code === 'plugin_overloaded') {
+    pluginHostOverloadResponses.add(1, { endpoint: TARGET });
+  }
+
   if (response.status === 503) {
     overloadResponses.add(1, { endpoint: TARGET });
   }
-  // PluginHost overload maps to 503 today; include 429 as well for rate-limit middleware or
-  // future API mappings. This is the client-visible rejection count, not the internal host counter.
+  // 429/503 are client-visible capacity rejections; the two overload counters above distinguish
+  // an API-boundary rejection from a downstream PluginHost rejection.
   if (response.status === 429 || response.status === 503) {
     pluginRejectionResponses.add(1, { endpoint: TARGET });
   }
   if (response.status >= 500) {
     serverErrorResponses.add(1, { endpoint: TARGET });
+  }
+
+  // For dynamic plugin endpoints, count responses that passed the API admission gate. This is a
+  // client-side cross-check of the server's cumulative task-started snapshot, not a replacement
+  // for the server-side counter. Authentication/body-validation failures are excluded.
+  const staticEndpoint = TARGET === 'isAuthenticated' || TARGET === 'auth-refresh';
+  const failedBeforeDispatch = [401, 403, 412, 413, 415, 429].includes(response.status);
+  const legacyOverload = response.status === 503 && !errorPayload?.code;
+  if (!staticEndpoint && !rejectedAtApiGate && !failedBeforeDispatch && !legacyOverload) {
+    dispatchTasksInferred.add(1, { endpoint: TARGET });
   }
 
   check(response, {

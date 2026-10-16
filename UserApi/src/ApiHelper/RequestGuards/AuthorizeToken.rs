@@ -38,7 +38,6 @@ use std::collections::HashMap;
 use crate::ApiHelper::Http::{ AUTHORIZATION_BASIC_HEADER, FORM_HEADER };
 use crate::ApiHelper::RequestGuards::SID_TOKEN;
 use ApplicationConfig::{ MappingKey, find_keys_for_value };
-use crate::ApiHelper::ApiError::ApiError;
 use ApplicationConfig::MainConfig;
 use ApplicationConfig::home_dir;
 use base64::{ Engine, engine::general_purpose };
@@ -99,11 +98,17 @@ struct ProcessLookupResult {
     process_id: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ProcessLookupFailure {
+    DispatcherOverloaded(String),
+}
+
 async fn get_process_id(
+    state: &AppState,
     user_id: &str,
     process_value_id: &str,
     include_inactives: bool
-) -> Result<Option<String>, ApiError> {
+) -> Result<Option<String>, ProcessLookupFailure> {
     let inner_query = format!(
         "template=false&pid={}&includeInactives={}",
         urlencoding::encode(process_value_id),
@@ -127,85 +132,97 @@ async fn get_process_id(
         },
     };
 
-    let response = rocket::tokio::task
-        ::spawn_blocking(move || { PluginHost::Factory::handle_endpoint(request) }).await
-        .map_err(|error| {
-            ApiError::new("Failed to load process.", Some(format!("Plugin worker failed: {error}")))
-        })?
-        .map_err(|error| ApiError::new(error.user_message, error.detailed_message))?;
+    // This internal authorization lookup enters the same synchronous plugin dispatcher as a
+    // dynamic endpoint. Apply the same non-blocking admission gate before creating its blocking
+    // task. Capacity rejection is preserved separately so it can become HTTP 503, rather than
+    // being disguised as a generic authorization failure.
+    let mut dispatch_permit = state
+        .try_acquire_plugin_dispatch()
+        .map_err(|rejection|
+            ProcessLookupFailure::DispatcherOverloaded(rejection.detailed_message())
+        )?;
+    let response = rocket::tokio::task::spawn_blocking(move || {
+        dispatch_permit.mark_task_started();
+        PluginHost::Factory::handle_endpoint(request)
+    }).await;
 
+    // Keep the previous authorization behavior for plugin/transport/parse failures: they produce
+    // no process claim. Only dispatcher admission is promoted to an explicit overload response.
+    let Ok(Ok(response)) = response else {
+        return Ok(None);
+    };
     if !(200..300).contains(&response.status) {
-        return Err(
-            ApiError::new(
-                "Failed to load process.",
-                Some(
-                    format!(
-                        "HTTP status {}: {}",
-                        response.status,
-                        String::from_utf8_lossy(&response.body)
-                    )
-                )
-            )
-        );
+        return Ok(None);
     }
 
-    serde_json
-        ::from_slice::<Option<ProcessLookupResult>>(&response.body)
-        .map(|process| process.and_then(|value| value.process_id))
-        .map_err(|error| {
-            ApiError::new("Failed to parse process result.", Some(error.to_string()))
-        })
+    let process = match serde_json::from_slice::<Option<ProcessLookupResult>>(&response.body) {
+        Ok(process) => process,
+        Err(_) => {
+            return Ok(None);
+        }
+    };
+    Ok(process.and_then(|value| value.process_id))
 }
 
 async fn get_process_id_from_query(
+    state: &AppState,
     resource: &str,
     user_id: &str,
     queries: &HashMap<String, String>,
     authorization_lists: &HashMap<MappingKey, String>
-) -> Option<String> {
+) -> Result<Option<String>, AuthError> {
     let template_key = UriQueryKey::Template.to_string().to_ascii_lowercase();
     let process_id_key = UriQueryKey::PId.to_string().to_ascii_lowercase();
-    let binding = get_resource_template_related_list(authorization_lists);
-    let found_resource = binding.iter().find(|candidate| resource.eq(&candidate.key));
+    let template_binding = get_resource_template_related_list(authorization_lists);
+    let found_template_resource = template_binding
+        .iter()
+        .find(|candidate| resource.eq(&candidate.key));
 
-    let result = if found_resource.is_some() {
+    let result = if found_template_resource.is_some() {
         let is_template = queries
             .get(&template_key)
             .is_some_and(|value| value.eq_ignore_ascii_case("true"));
-        let id = queries.get(&process_id_key)?.to_string();
+        let Some(id) = queries.get(&process_id_key).cloned() else {
+            return Ok(None);
+        };
 
         if is_template {
-            Ok(Some(id))
+            Some(id)
         } else {
-            get_process_id(user_id, &id, false).await
+            get_process_id(state, user_id, &id, false).await.map_err(|failure| {
+                match failure {
+                    ProcessLookupFailure::DispatcherOverloaded(detail) =>
+                        AuthError::PluginDispatcherOverloaded(detail),
+                }
+            })?
         }
     } else {
-        let binding = get_resource_process_related_list(authorization_lists);
-        let found_resource = binding.iter().find(|candidate| resource.eq(&candidate.key));
+        let process_binding = get_resource_process_related_list(authorization_lists);
+        let found_process_resource = process_binding
+            .iter()
+            .find(|candidate| resource.eq(&candidate.key));
 
-        if found_resource.is_some() {
-            let id = queries.get(&process_id_key)?.to_string();
-            Ok(Some(id))
+        if found_process_resource.is_some() {
+            let Some(id) = queries.get(&process_id_key).cloned() else {
+                return Ok(None);
+            };
+            Some(id)
         } else {
-            Err(ApiError::new("Resource is not in the process-related black list", None))
+            None
         }
     };
 
-    let result = match result {
-        Ok(process_id) => process_id.map(|id| id.to_uppercase()),
-        Err(_) => None,
-    };
-
-    result
+    Ok(result.map(|id| id.to_uppercase()))
 }
 
 async fn prepare_resource_claims(
+    state: &AppState,
     resource: &str,
     user_id: &str,
     user_group: &str,
     queries: &HashMap<String, String>,
     authorization_lists: &HashMap<MappingKey, String>
-) -> Option<(String, String)> {
+) -> Result<Option<(String, String)>, AuthError> {
     let resource_uri = match
         get_resource_template_related_list(authorization_lists)
             .iter()
@@ -222,23 +239,29 @@ async fn prepare_resource_claims(
             {
                 Some(found_resource) => found_resource.key.clone(),
                 None => {
-                    return None;
+                    return Ok(None);
                 }
             }
     };
 
-    let claim_part = resource_uri.strip_prefix('/')?;
-    let process_id = get_process_id_from_query(
+    let Some(claim_part) = resource_uri.strip_prefix('/') else {
+        return Ok(None);
+    };
+    let Some(process_id) = get_process_id_from_query(
+        state,
         resource,
         user_id,
         queries,
         authorization_lists
-    ).await?;
+    ).await? else {
+        return Ok(None);
+    };
+
     let claim_name = format!("claim-{claim_part}-{user_group}").to_lowercase();
     let claim_json = json!({ claim_name: [process_id] });
     let claim_token = general_purpose::STANDARD.encode(claim_json.to_string());
 
-    Some((format!("{resource_uri}-{user_group}").to_lowercase(), claim_token))
+    Ok(Some((format!("{resource_uri}-{user_group}").to_lowercase(), claim_token)))
 }
 
 fn decode_query_component(value: &str) -> String {
@@ -298,6 +321,14 @@ fn auth_error_response(error: AuthError) -> (Status, NetworkResponse) {
                 Status::Unauthorized,
                 NetworkResponse::Unauthorized("Authentication failed".to_string()),
             ),
+        AuthError::PluginDispatcherOverloaded(detail) =>
+            (
+                Status::ServiceUnavailable,
+                NetworkResponse::ServiceUnavailable {
+                    message: PluginContracts::ApiContract::PLUGIN_OVERLOADED_USER_MESSAGE.to_owned(),
+                    detailed_message: Some(detail),
+                },
+            ),
         AuthError::KeycloakError | AuthError::OtherError(_) =>
             (
                 Status::PreconditionFailed,
@@ -337,6 +368,7 @@ fn is_mv_group(group: &str) -> Option<&str> {
 }
 
 async fn check_permission_with_keycloak(
+    state: &AppState,
     config: &MainConfig,
     user: &AuthenticateToken,
     resource: &str,
@@ -364,12 +396,13 @@ async fn check_permission_with_keycloak(
             continue;
         };
         let resource_claim = prepare_resource_claims(
+            state,
             resource,
             &user.user_id,
             user_group,
             queries,
             &main_config.authorization_lists
-        ).await.ok_or(AuthError::KeycloakError)?;
+        ).await?.ok_or(AuthError::KeycloakError)?;
 
         let keycloak_resource = match scope {
             AuthScope::Read => format!("{}#read", resource_claim.0),
@@ -470,7 +503,16 @@ impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
 
         let queries = parse_query_parameters(&uri);
         let scope = authorization_scope(request.method());
-        match check_permission_with_keycloak(main_config, user, &resource, &queries, scope).await {
+        match
+            check_permission_with_keycloak(
+                state,
+                main_config,
+                user,
+                &resource,
+                &queries,
+                scope
+            ).await
+        {
             Ok(true) => Outcome::Success(AuthorizeToken { user, permission: true }),
             Ok(false) => {
                 let user_label = format!(

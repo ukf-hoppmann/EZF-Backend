@@ -214,6 +214,11 @@ pub fn startApi(
     let config = prepareRocketConfig();
     let thread_name = "EZFService".to_owned();
     let main_config = app_state.config().clone();
+    log::info!(
+        target: crate::LOGGER_TARGET,
+        "Plugin API dispatch admission configured: capacity={} (EZF_API_PLUGIN_DISPATCH_CAPACITY)",
+        app_state.plugin_dispatch_capacity()
+    );
 
     let plugin_path = ApplicationConfig::plugin_root_dir();
     let plugin_runtime_config = PluginRuntimeConfig::from_environment();

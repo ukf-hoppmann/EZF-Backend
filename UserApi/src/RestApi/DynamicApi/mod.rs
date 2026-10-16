@@ -38,9 +38,12 @@ use PluginContracts::{
         PluginPrincipal,
         PluginQueryParameterDescriptor,
         MAX_PLUGIN_REQUEST_BODY_BYTES,
+        PLUGIN_OVERLOADED_CODE,
+        PLUGIN_OVERLOADED_USER_MESSAGE,
     },
 };
 use PluginHost::Factory;
+use crate::ApiHelper::AppState::AppState;
 use rocket::{
     Data,
     Request,
@@ -387,6 +390,7 @@ fn openapi_operation(plugin_name: &str, endpoint: &PluginEndpointDescriptor) -> 
         ("404", "Plugin resource not found"),
         ("413", "Request body is too large"),
         ("415", "Unsupported media type"),
+        ("503", "Plugin dispatcher is at capacity"),
         ("500", "Plugin execution failed"),
     ] {
         responses.responses.insert(
@@ -541,7 +545,37 @@ impl Handler for PluginEndpointHandler {
             principal,
         };
 
+        // Admission happens before `spawn_blocking`: when the dispatcher is saturated we reject
+        // immediately instead of adding more work to Tokio's blocking queue. The permit moves into
+        // the closure and remains held until the synchronous plugin call has actually returned.
+        let state = match request.rocket().state::<AppState>() {
+            Some(state) => state,
+            None => {
+                return plugin_error_outcome(
+                    PluginEndpointError::internal(
+                        "application_state_unavailable",
+                        "The application is not ready to dispatch plugin requests",
+                        "AppState was not registered with Rocket"
+                    )
+                );
+            }
+        };
+        let mut dispatch_permit = match state.try_acquire_plugin_dispatch() {
+            Ok(permit) => permit,
+            Err(rejection) => {
+                return plugin_error_outcome(
+                    PluginEndpointError::new(
+                        503,
+                        PLUGIN_OVERLOADED_CODE,
+                        PLUGIN_OVERLOADED_USER_MESSAGE,
+                        Some(rejection.detailed_message())
+                    )
+                );
+            }
+        };
+
         let execution = rocket::tokio::task::spawn_blocking(move || {
+            dispatch_permit.mark_task_started();
             Factory::handle_endpoint(plugin_request)
         }).await;
 
@@ -589,6 +623,7 @@ mod tests {
             .expect("GET /example is missing");
 
         assert!(operation.responses.responses.contains_key("200"));
+        assert!(operation.responses.responses.contains_key("503"));
 
         assert!(
             operation.responses.extensions.is_empty(),

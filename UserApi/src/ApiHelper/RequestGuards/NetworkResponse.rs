@@ -6,6 +6,8 @@
 /// A network error is never represented as a successful HTTP response. Successful route values
 /// must be returned by the route itself (`Json<T>`, `String`, `Status`, ...).
 use std::io::Cursor;
+use schemars::JsonSchema;
+use serde::Serialize;
 
 use rocket::{ http::{ ContentType, Status }, response::{ self, Responder, Response }, Request };
 use rocket_okapi::{
@@ -24,6 +26,10 @@ pub enum NetworkResponse {
     Forbidden(String),
     NotFound(String),
     Conflict(String),
+    ServiceUnavailable {
+        message: String,
+        detailed_message: Option<String>,
+    },
     InternalServerError(String),
 }
 
@@ -35,6 +41,7 @@ impl NetworkResponse {
             Self::Forbidden(_) => Status::Forbidden,
             Self::NotFound(_) => Status::NotFound,
             Self::Conflict(_) => Status::Conflict,
+            Self::ServiceUnavailable { .. } => Status::ServiceUnavailable,
             Self::InternalServerError(_) => Status::InternalServerError,
         }
     }
@@ -46,20 +53,44 @@ impl NetworkResponse {
             | Self::Unauthorized(message)
             | Self::Forbidden(message)
             | Self::NotFound(message)
-            | Self::Conflict(message) => message.clone(),
+            | Self::Conflict(message)
+            | Self::ServiceUnavailable { message, .. } => message.clone(),
         }
     }
 
     fn error_body(&self) -> ApiError {
         ApiError::new(self.public_message(), None)
     }
+
+    fn serialized_body(&self) -> Result<String, serde_json::Error> {
+        match self {
+            Self::ServiceUnavailable { message, detailed_message } => {
+                serde_json::to_string(
+                    &(PluginDispatchOverloadBody {
+                        status: 503,
+                        code: PluginContracts::ApiContract::PLUGIN_OVERLOADED_CODE.to_owned(),
+                        user_message: message.clone(),
+                        detailed_message: detailed_message.clone(),
+                    })
+                )
+            }
+            _ => serde_json::to_string(&self.error_body()),
+        }
+    }
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+struct PluginDispatchOverloadBody {
+    status: u16,
+    code: String,
+    user_message: String,
+    detailed_message: Option<String>,
 }
 
 impl<'r> Responder<'r, 'static> for NetworkResponse {
     fn respond_to(self, _request: &'r Request<'_>) -> response::Result<'static> {
         let status = self.status();
-        let body = self.error_body();
-        let json = serde_json::to_string(&body).map_err(|_| Status::InternalServerError)?;
+        let json = self.serialized_body().map_err(|_| Status::InternalServerError)?;
 
         Response::build()
             .status(status)
@@ -80,9 +111,15 @@ impl OpenApiResponderInner for NetworkResponse {
             (403, "Authenticated user is not authorized"),
             (404, "Resource not found"),
             (409, "Request conflicts with current state"),
+            (503, "Plugin dispatcher is at capacity"),
             (500, "Internal server error"),
         ] {
-            add_schema_response(&mut responses, status, "application/json", error_schema.clone())?;
+            let schema = if status == 503 {
+                generator.json_schema::<PluginDispatchOverloadBody>()
+            } else {
+                error_schema.clone()
+            };
+            add_schema_response(&mut responses, status, "application/json", schema)?;
             if let Some(RefOr::Object(response)) = responses.responses.get_mut(&status.to_string()) {
                 response.description = description.to_owned();
             }
@@ -108,6 +145,32 @@ mod tests {
 
         assert_eq!(json["userMessage"], "Internal server error");
         assert!(json["detailedMessage"].is_null());
+    }
+
+    #[test]
+    fn service_unavailable_uses_the_shared_plugin_overload_envelope() {
+        let response = NetworkResponse::ServiceUnavailable {
+            message: PluginContracts::ApiContract::PLUGIN_OVERLOADED_USER_MESSAGE.to_owned(),
+            detailed_message: Some(
+                "api-dispatch-gate: capacity=1 active=1 rejected_total=1 tasks_admitted_total=1 tasks_started_total=1 tasks_completed_total=0 max_active=1".to_owned()
+            ),
+        };
+
+        assert_eq!(response.status(), Status::ServiceUnavailable);
+        assert_eq!(
+            response.public_message(),
+            PluginContracts::ApiContract::PLUGIN_OVERLOADED_USER_MESSAGE
+        );
+        let json: serde_json::Value = serde_json
+            ::from_str(&response.serialized_body().unwrap())
+            .unwrap();
+        assert_eq!(json["status"], 503);
+        assert_eq!(json["code"], PluginContracts::ApiContract::PLUGIN_OVERLOADED_CODE);
+        assert_eq!(
+            json["user_message"],
+            PluginContracts::ApiContract::PLUGIN_OVERLOADED_USER_MESSAGE
+        );
+        assert!(json["detailed_message"].as_str().unwrap().starts_with("api-dispatch-gate:"));
     }
 
     #[test]

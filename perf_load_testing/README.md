@@ -77,6 +77,37 @@ export PATIENT_ID='...'
 
 Das führt standardmäßig die nicht-destruktiven bzw. read-orientierten Endpunkte aus.
 
+## API-seitige Backpressure vor `spawn_blocking`
+
+Die API begrenzt dynamische Plugin-Aufrufe zusätzlich mit einem gemeinsamen, nicht wartenden
+Admission-Gate. Das Gate wird vor `spawn_blocking` geprüft. Bei voller Kapazität erhält der Client
+sofort HTTP 503 mit `code=plugin_overloaded`; es wird kein zusätzlicher Blocking-Task für diesen
+Request gestartet. Derselbe Gate-Check gilt für interne `getProcessById`-Aufrufe während der
+Autorisierung.
+
+| Variable | Default | Bedeutung |
+|---|---:|---|
+| `EZF_API_PLUGIN_DISPATCH_CAPACITY` | `32` | Maximale Anzahl gleichzeitig zugelassener API-zu-Plugin-Dispatches, einschließlich bereits gestarteter Blocking-Tasks |
+
+Das Gate hält einen Permit bis zum tatsächlichen Ende der synchronen Plugin-Ausführung. Die Zahl
+ist global für die API, nicht pro Plugin. Sie kann unabhängig von den PluginHost-Limits eingestellt
+werden. Ändern erfordert einen Neustart des Backends.
+
+Die Load-Test-Ausgabe ergänzt die 503-Zählung um API-Gate-Ablehnungen, PluginHost-Overloads, eine
+clientseitige Anzahl zugelassener Plugin-Requests sowie kumulative serverseitige Snapshots der
+eingeplanten und gestarteten Tasks und der gleichzeitigen Auslastung. Task-Snapshots entstehen bei API-Gate-Ablehnungen;
+bei kleinen Laststufen ohne Ablehnungen bleibt dieser Snapshot leer bzw. `0`. Für diese Stufen ist
+`dispatch_tasks_inferred` der clientseitige Cross-Check.
+
+Gezielter Lauf nur für den Haupt-Hotspot mit allen vier Laststufen:
+
+```bash
+export BACKEND_PID=12345  # durch die PID des laufenden Backend-Prozesses ersetzen
+ENDPOINTS=getPatientList \
+RESULT_ROOT="$PWD/results/dispatch-backpressure" \
+./k6/run-matrix.sh
+```
+
 ## Plugin-Worker-Kapazität
 
 Der PluginHost trennt drei unabhängige Grenzen pro Plugin. Sie werden beim Laden der Plugins
