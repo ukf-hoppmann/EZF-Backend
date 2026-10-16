@@ -10,6 +10,15 @@ use serde_json;
 use DatabaseContracts::{ DatabaseRequest, DatabaseResponse, ExecutionResult, ResultSet };
 use PluginContracts::ApiContract::PluginCancellation;
 
+/// Discriminates a Result envelope without constructing a successful DatabaseResponse. IgnoredAny
+/// traverses the success JSON to validate its syntax but does not allocate rows/columns/values.
+#[allow(dead_code)]
+#[derive(serde::Deserialize)]
+enum DatabaseResponseEnvelope {
+    Ok(serde::de::IgnoredAny),
+    Err(DatabaseContracts::DatabaseError),
+}
+
 fn log_request(level: log::LevelFilter, operation: &str, message: &str) {
     match level {
         log::LevelFilter::Error =>
@@ -26,28 +35,11 @@ fn log_request(level: log::LevelFilter, operation: &str, message: &str) {
     }
 }
 
-fn ensure_database_plugin_available(operation: &str) -> Result<(), String> {
-    // Plugin discovery belongs to the application startup path. A request must never mutate the
-    // plugin registry by lazily loading the database capability on its own.
-    if PluginHost::Factory::has_database_plugin() {
-        return Ok(());
-    }
-
-    log_request(
-        log::LevelFilter::Error,
-        operation,
-        "database data-source plugin is not loaded; startup readiness should have rejected this state"
-    );
-    Err(format!("no database data-source plugin is loaded for {operation}"))
-}
-
 fn execute_raw(
     request: DatabaseRequest,
     operation: &str,
     cancellation: PluginCancellation
 ) -> Result<DatabaseResponse, String> {
-    ensure_database_plugin_available(operation)?;
-
     let request_kind = match &request {
         DatabaseRequest::Query(_) => "query",
         DatabaseRequest::Execute(_) => "execute",
@@ -61,9 +53,24 @@ fn execute_raw(
         request_kind
     );
 
-    let result = PluginHost::Factory::with_database_plugin(|plugin| {
-        plugin.execute_database(request, &cancellation)
-    })?.map_err(|error| error.to_string());
+    // Resolve the cached DataSource selection only once. A separate availability check would
+    // acquire the manager lock again immediately before this lookup without adding information.
+    let result = match
+        PluginHost::Factory::with_database_plugin(|plugin| {
+            plugin.execute_database(request, &cancellation)
+        })
+    {
+        Ok(result) => result.map_err(|error| error.to_string()),
+        Err(error) if error == "no database data-source plugin is loaded" => {
+            log_request(
+                log::LevelFilter::Error,
+                operation,
+                "database data-source plugin is not loaded; startup readiness should have rejected this state"
+            );
+            Err(format!("no database data-source plugin is loaded for {operation}"))
+        }
+        Err(error) => Err(error),
+    };
 
     match &result {
         Ok(DatabaseResponse::Query(result_set)) => {
@@ -168,7 +175,9 @@ pub unsafe extern "C" fn execute_database_callback(
                 return PluginAbi::PLUGIN_STATUS_INVALID_ARGUMENT;
             };
 
-            let request = match
+            // Keep the established early rejection for malformed requests, but forward the
+            // original bytes instead of decoding and re-encoding DatabaseRequest on the host.
+            let parsed_request = match
                 serde_json::from_slice::<DatabaseContracts::DatabaseRequest>(&request_bytes)
             {
                 Ok(request) => request,
@@ -176,25 +185,109 @@ pub unsafe extern "C" fn execute_database_callback(
                     return PluginAbi::PLUGIN_STATUS_SERIALIZATION;
                 }
             };
-
-            let result = execute_raw(
-                request,
-                "plugin-host-database-capability",
-                cancellation
-            ).map_err(|error|
-                DatabaseContracts::DatabaseError::new(
-                    DatabaseContracts::DatabaseErrorKind::Query,
-                    error
-                )
+            let request_kind = match parsed_request {
+                DatabaseContracts::DatabaseRequest::Query(_) => "query",
+                DatabaseContracts::DatabaseRequest::Execute(_) => "execute",
+            };
+            log::debug!(
+                target: crate::LOGGER_TARGET,
+                "DatabaseExecutor plugin-host-database-capability -> dispatching {} request",
+                request_kind
             );
 
-            let payload = match serde_json::to_vec(&result) {
-                Ok(payload) => payload,
-                Err(_) => {
+            let payload_result: Result<Vec<u8>, String> = match
+                PluginHost::Factory::execute_database_raw(request_bytes, cancellation.as_abi())
+            {
+                Ok(response_bytes) =>
+                    match serde_json::from_slice::<DatabaseResponseEnvelope>(&response_bytes) {
+                        // A successful response is syntax-checked without materializing the potentially
+                        // large row/column tree, then forwarded byte-for-byte.
+                        Ok(DatabaseResponseEnvelope::Ok(_)) => {
+                            log::debug!(
+                            target: crate::LOGGER_TARGET,
+                            "DatabaseExecutor plugin-host-database-capability -> {} request succeeded",
+                            request_kind
+                        );
+                            Ok(response_bytes)
+                        }
+                        // Match the former typed bridge: DataSource errors are surfaced as Query errors
+                        // with the established context prefix.
+                        Ok(DatabaseResponseEnvelope::Err(error)) => {
+                            let message = format!(
+                                "plugin database operation failed: {}",
+                                error.message
+                            );
+                            log_request(
+                                log::LevelFilter::Error,
+                                "plugin-host-database-capability",
+                                &format!("database request failed: {message}")
+                            );
+                            serde_json
+                                ::to_vec(
+                                    &Result::<
+                                        DatabaseResponse,
+                                        DatabaseContracts::DatabaseError
+                                    >::Err(
+                                        DatabaseContracts::DatabaseError::new(
+                                            DatabaseContracts::DatabaseErrorKind::Query,
+                                            message
+                                        )
+                                    )
+                                )
+                                .map_err(|error| error.to_string())
+                        }
+                        Err(error) => {
+                            let message = format!("failed to decode plugin response: {error}");
+                            log_request(
+                                log::LevelFilter::Error,
+                                "plugin-host-database-capability",
+                                &format!("database request failed: {message}")
+                            );
+                            serde_json
+                                ::to_vec(
+                                    &Result::<
+                                        DatabaseResponse,
+                                        DatabaseContracts::DatabaseError
+                                    >::Err(
+                                        DatabaseContracts::DatabaseError::new(
+                                            DatabaseContracts::DatabaseErrorKind::Query,
+                                            message
+                                        )
+                                    )
+                                )
+                                .map_err(|error| error.to_string())
+                        }
+                    }
+                Err(error) => {
+                    // Preserve the old operation-specific diagnostic for a missing DataSource.
+                    let message = if error.message == "no database data-source plugin is loaded" {
+                        "no database data-source plugin is loaded for plugin-host-database-capability".to_owned()
+                    } else {
+                        error.message
+                    };
+                    log_request(
+                        log::LevelFilter::Error,
+                        "plugin-host-database-capability",
+                        &format!("database request failed: {message}")
+                    );
+                    serde_json
+                        ::to_vec(
+                            &Result::<DatabaseResponse, DatabaseContracts::DatabaseError>::Err(
+                                DatabaseContracts::DatabaseError::new(
+                                    DatabaseContracts::DatabaseErrorKind::Query,
+                                    message
+                                )
+                            )
+                        )
+                        .map_err(|error| error.to_string())
+                }
+            };
+            let payload = match payload_result {
+                Ok(payload) if !payload.is_empty() => payload,
+                _ => {
                     return PluginAbi::PLUGIN_STATUS_SERIALIZATION;
                 }
             };
-
             unsafe {
                 *response_out = PluginAbi::AbiBuffer::from_vec(payload);
             }
@@ -211,4 +304,40 @@ pub unsafe extern "C" fn execute_database_callback(
 /// Frees a response buffer allocated by the host database callback.
 pub unsafe extern "C" fn free_database_callback_buffer(buffer: PluginAbi::AbiBuffer) {
     unsafe { buffer.free() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use DatabaseContracts::{ DatabaseError, DatabaseErrorKind };
+
+    #[test]
+    fn response_envelope_accepts_success_without_materializing_database_response() {
+        let response: Result<DatabaseResponse, DatabaseError> = Ok(
+            DatabaseResponse::Query(ResultSet::default())
+        );
+        let bytes = serde_json::to_vec(&response).expect("success response must serialize");
+        assert!(
+            matches!(
+                serde_json::from_slice::<DatabaseResponseEnvelope>(&bytes),
+                Ok(DatabaseResponseEnvelope::Ok(_))
+            )
+        );
+    }
+
+    #[test]
+    fn response_envelope_preserves_database_error_for_normalization() {
+        let expected = DatabaseError::new(DatabaseErrorKind::Connection, "database unavailable");
+        let response: Result<DatabaseResponse, DatabaseError> = Err(expected.clone());
+        let bytes = serde_json::to_vec(&response).expect("error response must serialize");
+
+        match
+            serde_json
+                ::from_slice::<DatabaseResponseEnvelope>(&bytes)
+                .expect("error response envelope must deserialize")
+        {
+            DatabaseResponseEnvelope::Err(actual) => assert_eq!(actual, expected),
+            DatabaseResponseEnvelope::Ok(_) => panic!("error response must remain an Err variant"),
+        }
+    }
 }

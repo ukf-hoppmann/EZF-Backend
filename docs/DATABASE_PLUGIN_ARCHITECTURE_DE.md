@@ -62,21 +62,26 @@ und `/readyz` verwenden denselben Readiness-Bericht einschließlich einer echten
 Datenbankzugriffe zur Request-Zeit lösen ausschließlich das bereits geladene, eindeutige Plugin auf,
 dessen Manifest `PluginKind::DataSource` deklariert; sie verändern die Plugin-Registry nicht durch
 Lazy-Loading. Eigenständige CLI-Einstiegspunkte initialisieren die Datenbank-Capability explizit vor
-der Ausführung. Danach erfolgt der Aufruf über `IPlugin::execute_database`; Query- und
-Execute-Ergebnisse werden zentral geprüft. Die Adapter bleiben für SQL-Aufbau, Parameter-Mapping und
-das fachliche Ergebnis-Mapping verantwortlich.
+der Ausführung. Die DataSource-Auswahl wird bei Plugin-Registrierung und -Entfernung vorbereitet;
+Requests durchsuchen deshalb nicht erneut alle geladenen Plugins. An der Host-Service-ABI werden
+Request-JSON-Bytes direkt weitergereicht. Erfolgreiche Antwort-Bytes werden in hosteigenen Speicher
+kopiert; der ursprüngliche ABI-Puffer wird mit dem Allocator des DataSource-Plugins freigegeben. Die
+hosteigene Kopie wird ohne Aufbau und erneute Serialisierung des gesamten `DatabaseResponse`-Objektbaums zurückgegeben. Fehlerantworten werden weiterhin in das etablierte
+`DatabaseError`-Format normalisiert, Cancellation bleibt an die Plugin-Aufrufgrenze gebunden und jeder
+ABI-Puffer wird durch den zuständigen Allocator freigegeben. Die Adapter bleiben für SQL-Aufbau,
+Parameter-Mapping und das fachliche Ergebnis-Mapping verantwortlich.
 
 ## Verantwortlichkeiten
 
-| Komponente | Verantwortlich für | Nicht verantwortlich für |
-|---|---|---|
-| `DatabaseContracts` | skalare Typen, Parameter, Query-/Execute-Requests, Resultsets, Ausführungsergebnisse, Datenbankfehler | SNV-, Prozess-, API- oder Cache-Begriffe |
-| `PluginContracts::IPlugin` | optionale `execute_database`-Capability und deren Unsupported-Default | SQL und Ergebnis-Mapping |
-| `MolgenDB::GenericDatabase` | Verbindung, Transaktion, Binding, Ausführung, typisierte Dekodierung | SNV-SQL und Domain-DTOs |
-| `VariantFilter::Adapters::Molgen` | SNV-SQL, Kodierung der Patienten-IDs, Ergebnisspalten, Payload-Extraktion | Plugin-Laden, Cache-Transaktion und Domain-Validierung |
-| `VariantFilter::Application::load` | Request-Prüfung, Load-Ticket, Normalisierung, Modellvalidierung, Cache-Publish | Connector-Details |
-| `ProcessTracker` | Prozess-Use-Cases, SQL und Ergebnis-Mapping in den Adaptern | Laden des Plugins und generische Datenbankausführung |
-| Domänenmodelle | liegen in den jeweiligen UseCases bzw. Plugins an ihrer fachlichen Grenze | zentrale Legacy-DTO-Sammlung |
+| Komponente                         | Verantwortlich für                                                                                    | Nicht verantwortlich für                               |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| `DatabaseContracts`                | skalare Typen, Parameter, Query-/Execute-Requests, Resultsets, Ausführungsergebnisse, Datenbankfehler | SNV-, Prozess-, API- oder Cache-Begriffe               |
+| `PluginContracts::IPlugin`         | optionale `execute_database`-Capability und deren Unsupported-Default                                 | SQL und Ergebnis-Mapping                               |
+| `MolgenDB::GenericDatabase`        | Verbindung, Transaktion, Binding, Ausführung, typisierte Dekodierung                                  | SNV-SQL und Domain-DTOs                                |
+| `VariantFilter::Adapters::Molgen`  | SNV-SQL, Kodierung der Patienten-IDs, Ergebnisspalten, Payload-Extraktion                             | Plugin-Laden, Cache-Transaktion und Domain-Validierung |
+| `VariantFilter::Application::load` | Request-Prüfung, Load-Ticket, Normalisierung, Modellvalidierung, Cache-Publish                        | Connector-Details                                      |
+| `ProcessTracker`                   | Prozess-Use-Cases, SQL und Ergebnis-Mapping in den Adaptern                                           | Laden des Plugins und generische Datenbankausführung   |
+| Domänenmodelle                     | liegen in den jeweiligen UseCases bzw. Plugins an ihrer fachlichen Grenze                             | zentrale Legacy-DTO-Sammlung                           |
 
 ## Database-Contracts
 
@@ -153,25 +158,25 @@ routet den SNV-Load nicht mehr über `KindOfUserFunction`.
 
 ## Migrationsstand
 
-| Änderung | Stand |
-|---|---|
-| Neutrale Datenbank-Contracts | aktiv |
-| Generische Query-/Execute-Capability in MolgenDB | aktiv |
-| VariantFilter-Molgen-Adapter | aktiv |
-| SNV-Load-Application-Service | aktiv |
-| `SNVLOAD` und `SNVCACHE` aus globalem `KindOfUserFunction` entfernt | abgeschlossen |
-| SNV-Route aus aktivem MolgenDB-Modulgraph entfernt | abgeschlossen |
-| ProcessTracker-Read der Template-Liste | neutraler Adapter aktiv |
-| ProcessTracker-Read der Patientenprozessliste | neutraler Adapter aktiv |
-| ProcessTracker-Read der Prozess-/Formularliste | neutraler Adapter aktiv |
-| ProcessTracker-Read der Formularfelder | neutraler Adapter aktiv |
-| ProcessTracker-Read der rekursiven Formularfelder | neutraler Adapter aktiv |
-| ProcessTracker-Read der Field-Extensions | neutraler Adapter aktiv |
-| ProcessTracker-Read des Process-View-Row-Counts | neutraler Adapter aktiv |
-| ProcessTracker-Read der Process-View | neutraler Adapter aktiv |
-| ProcessTracker-Dataset-Export | neutraler Adapter aktiv |
-| Übrige ProcessTracker-Umstellung | offen; Legacy-Pfad bleibt aktiv |
-| Alle inaktiven SNV-Legacy-Dateien physisch löschen | abgeschlossen |
+| Änderung                                                            | Stand                           |
+| ------------------------------------------------------------------- | ------------------------------- |
+| Neutrale Datenbank-Contracts                                        | aktiv                           |
+| Generische Query-/Execute-Capability in MolgenDB                    | aktiv                           |
+| VariantFilter-Molgen-Adapter                                        | aktiv                           |
+| SNV-Load-Application-Service                                        | aktiv                           |
+| `SNVLOAD` und `SNVCACHE` aus globalem `KindOfUserFunction` entfernt | abgeschlossen                   |
+| SNV-Route aus aktivem MolgenDB-Modulgraph entfernt                  | abgeschlossen                   |
+| ProcessTracker-Read der Template-Liste                              | neutraler Adapter aktiv         |
+| ProcessTracker-Read der Patientenprozessliste                       | neutraler Adapter aktiv         |
+| ProcessTracker-Read der Prozess-/Formularliste                      | neutraler Adapter aktiv         |
+| ProcessTracker-Read der Formularfelder                              | neutraler Adapter aktiv         |
+| ProcessTracker-Read der rekursiven Formularfelder                   | neutraler Adapter aktiv         |
+| ProcessTracker-Read der Field-Extensions                            | neutraler Adapter aktiv         |
+| ProcessTracker-Read des Process-View-Row-Counts                     | neutraler Adapter aktiv         |
+| ProcessTracker-Read der Process-View                                | neutraler Adapter aktiv         |
+| ProcessTracker-Dataset-Export                                       | neutraler Adapter aktiv         |
+| Übrige ProcessTracker-Umstellung                                    | offen; Legacy-Pfad bleibt aktiv |
+| Alle inaktiven SNV-Legacy-Dateien physisch löschen                  | abgeschlossen                   |
 
 Die migrierten REST-Endpunkte verwenden weder `PROCESSLISTTEMPLATES` noch
 `PROCESSLISTBYPATIENTID`, `FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`,
@@ -226,15 +231,15 @@ gegen eine dedizierte Nicht-Produktions-MSSQL-Datenbank prüfen.
 
 ## Relevante Dateien
 
-| Zweck | Pfad |
-|---|---|
-| Neutrale Contracts | `DatabaseContracts/src/lib.rs` |
-| Plugin-Capability | `PluginContracts/src/IPlugin.rs` |
-| Generische MSSQL-Ausführung | `Plugins/Database/MolgenDB/src/GenericDatabase.rs` |
-| MolgenDB-Capability-Implementierung | `Plugins/Database/MolgenDB/src/lib.rs` |
-| VariantFilter-Port und Load-Service | `Plugins/VariantFilter/src/Application/load.rs` |
-| VariantFilter-Molgen-Adapter | `Plugins/VariantFilter/src/Adapters/Molgen.rs` |
-| VariantFilter-eigenes SQL | `Plugins/VariantFilter/sql/snv_loaded.sql` |
-| ProcessTracker-Ports und -Services für Reads | `Plugins/ProcessTracker/src/Application/` |
-| ProcessTracker-Molgen-Adapter | `Plugins/ProcessTracker/src/Adapters/` |
-| ProcessTracker-eigenes SQL | `Plugins/ProcessTracker/sql/` |
+| Zweck                                        | Pfad                                               |
+| -------------------------------------------- | -------------------------------------------------- |
+| Neutrale Contracts                           | `DatabaseContracts/src/lib.rs`                     |
+| Plugin-Capability                            | `PluginContracts/src/IPlugin.rs`                   |
+| Generische MSSQL-Ausführung                  | `Plugins/Database/MolgenDB/src/GenericDatabase.rs` |
+| MolgenDB-Capability-Implementierung          | `Plugins/Database/MolgenDB/src/lib.rs`             |
+| VariantFilter-Port und Load-Service          | `Plugins/VariantFilter/src/Application/load.rs`    |
+| VariantFilter-Molgen-Adapter                 | `Plugins/VariantFilter/src/Adapters/Molgen.rs`     |
+| VariantFilter-eigenes SQL                    | `Plugins/VariantFilter/sql/snv_loaded.sql`         |
+| ProcessTracker-Ports und -Services für Reads | `Plugins/ProcessTracker/src/Application/`          |
+| ProcessTracker-Molgen-Adapter                | `Plugins/ProcessTracker/src/Adapters/`             |
+| ProcessTracker-eigenes SQL                   | `Plugins/ProcessTracker/sql/`                      |

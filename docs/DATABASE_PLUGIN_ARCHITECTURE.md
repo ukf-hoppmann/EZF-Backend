@@ -58,25 +58,31 @@ implementation such as MolgenDB. During API startup, the composition root explic
 database plugins below the runtime `plugins/database` directory before evaluating readiness. Startup
 and `/readyz` share the same readiness report, including a live database probe. Request-time database
 execution only resolves the already-loaded, unique plugin whose manifest declares
-`PluginKind::DataSource`; it never mutates the plugin registry through lazy loading. Standalone CLI
-entry points explicitly initialize the database capability before running database operations. The
-executor then dispatches through `IPlugin::execute_database` and validates query versus execute results.
-The adapters remain responsible for SQL construction, parameter mapping, and domain/result mapping.
+`PluginKind::DataSource`; it never mutates the plugin registry through lazy loading. The unique
+DataSource selection is prepared when plugins are registered or removed, so requests do not rescan all
+loaded plugins. At the host-service ABI, request JSON bytes are forwarded directly. Successful response bytes are
+copied into host-owned memory and the original ABI buffer is released using the DataSource plugin
+allocator. The host-owned copy is then returned without materializing and re-serializing the full
+`DatabaseResponse` object graph. Error envelopes are
+still normalized to the established `DatabaseError` format, cancellation remains bound to the plugin
+call, and every ABI buffer is freed by the allocator that owns it. Standalone CLI entry points
+explicitly initialize the database capability before running database operations. The adapters remain
+responsible for SQL construction, parameter mapping, and domain/result mapping.
 
 ## Responsibilities
 
-| Component | Owns | Must not own |
-|---|---|---|
-| `DatabaseContracts` | scalar types, parameters, query/execute requests, result sets, execution results, database errors | SNV, process, API, or cache concepts |
-| `PluginContracts::IPlugin` | optional `execute_database` capability and its unsupported default | SQL or result mapping |
-| `MolgenDB::GenericDatabase` | connection, transaction, binding, execution, typed decoding | SNV SQL or domain DTOs |
-| `VariantFilter::Adapters::Molgen` | SNV SQL, patient-ID encoding, requested columns, payload extraction | plugin loading, cache transactions, and domain validation |
-| `VariantFilter::Application::load` | request checks, load ticket, normalization, model validation, cache publication | connector details |
-| `PatientMaster` | patient master-data use cases, filter/query semantics, SQL assets, result mapping, patient endpoint contract | HTTP/Rocket, connection management, generic database implementation |
-| `UseCases::UserIdentity` | user-persistence application contract and user model | patient master-data behavior and SQL adapter details |
-| `Infrastructure::UserIdentity` | concrete user-persistence adapter and wiring | patient endpoints and domain rules |
-| `ProcessTracker` | process use cases, SQL, and result mapping in its adapters | plugin loading and generic database execution |
-| Domain models | live in their respective use-case or plugin boundaries | centralized legacy DTO collection |
+| Component                          | Owns                                                                                                         | Must not own                                                        |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| `DatabaseContracts`                | scalar types, parameters, query/execute requests, result sets, execution results, database errors            | SNV, process, API, or cache concepts                                |
+| `PluginContracts::IPlugin`         | optional `execute_database` capability and its unsupported default                                           | SQL or result mapping                                               |
+| `MolgenDB::GenericDatabase`        | connection, transaction, binding, execution, typed decoding                                                  | SNV SQL or domain DTOs                                              |
+| `VariantFilter::Adapters::Molgen`  | SNV SQL, patient-ID encoding, requested columns, payload extraction                                          | plugin loading, cache transactions, and domain validation           |
+| `VariantFilter::Application::load` | request checks, load ticket, normalization, model validation, cache publication                              | connector details                                                   |
+| `PatientMaster`                    | patient master-data use cases, filter/query semantics, SQL assets, result mapping, patient endpoint contract | HTTP/Rocket, connection management, generic database implementation |
+| `UseCases::UserIdentity`           | user-persistence application contract and user model                                                         | patient master-data behavior and SQL adapter details                |
+| `Infrastructure::UserIdentity`     | concrete user-persistence adapter and wiring                                                                 | patient endpoints and domain rules                                  |
+| `ProcessTracker`                   | process use cases, SQL, and result mapping in its adapters                                                   | plugin loading and generic database execution                       |
+| Domain models                      | live in their respective use-case or plugin boundaries                                                       | centralized legacy DTO collection                                   |
 
 ## Database contracts
 
@@ -151,25 +157,25 @@ routes SNV loading through `KindOfUserFunction`.
 
 ## Migration state
 
-| Change | State |
-|---|---|
-| Neutral database contracts | active |
-| Generic Query/Execute capability in MolgenDB | active |
-| VariantFilter Molgen adapter | active |
-| SNV load application service | active |
-| `SNVLOAD` and `SNVCACHE` removed from the global `KindOfUserFunction` | complete |
-| SNV route removed from the active MolgenDB module graph | complete |
-| ProcessTracker template-list read | active neutral adapter |
-| ProcessTracker patient-process-list read | active neutral adapter |
-| ProcessTracker process/form-list read | active neutral adapter |
-| ProcessTracker form-field read | active neutral adapter |
-| ProcessTracker recursive form-field read | active neutral adapter |
-| ProcessTracker field-extension read | active neutral adapter |
-| ProcessTracker process-view row-count read | active neutral adapter |
-| ProcessTracker process-view read | active neutral adapter |
-| ProcessTracker dataset export | active neutral adapter |
-| Remaining ProcessTracker conversion | pending; legacy path remains active |
-| Physical deletion of every dormant SNV legacy source file | complete |
+| Change                                                                | State                               |
+| --------------------------------------------------------------------- | ----------------------------------- |
+| Neutral database contracts                                            | active                              |
+| Generic Query/Execute capability in MolgenDB                          | active                              |
+| VariantFilter Molgen adapter                                          | active                              |
+| SNV load application service                                          | active                              |
+| `SNVLOAD` and `SNVCACHE` removed from the global `KindOfUserFunction` | complete                            |
+| SNV route removed from the active MolgenDB module graph               | complete                            |
+| ProcessTracker template-list read                                     | active neutral adapter              |
+| ProcessTracker patient-process-list read                              | active neutral adapter              |
+| ProcessTracker process/form-list read                                 | active neutral adapter              |
+| ProcessTracker form-field read                                        | active neutral adapter              |
+| ProcessTracker recursive form-field read                              | active neutral adapter              |
+| ProcessTracker field-extension read                                   | active neutral adapter              |
+| ProcessTracker process-view row-count read                            | active neutral adapter              |
+| ProcessTracker process-view read                                      | active neutral adapter              |
+| ProcessTracker dataset export                                         | active neutral adapter              |
+| Remaining ProcessTracker conversion                                   | pending; legacy path remains active |
+| Physical deletion of every dormant SNV legacy source file             | complete                            |
 
 The migrated REST endpoints no longer use `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`,
 `FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`, or
@@ -233,15 +239,15 @@ contract against a dedicated non-production MSSQL database.
 
 ## Relevant files
 
-| Purpose | Path |
-|---|---|
-| Neutral contracts | `DatabaseContracts/src/lib.rs` |
-| Plugin capability | `PluginContracts/src/IPlugin.rs` |
-| Generic MSSQL execution | `Plugins/Database/MolgenDB/src/GenericDatabase.rs` |
-| MolgenDB capability implementation | `Plugins/Database/MolgenDB/src/lib.rs` |
-| VariantFilter application port and load service | `Plugins/VariantFilter/src/Application/load.rs` |
-| VariantFilter Molgen adapter | `Plugins/VariantFilter/src/Adapters/Molgen.rs` |
-| VariantFilter-owned SQL | `Plugins/VariantFilter/sql/snv_loaded.sql` |
-| ProcessTracker read ports and services | `Plugins/ProcessTracker/src/Application/` |
-| ProcessTracker Molgen adapters | `Plugins/ProcessTracker/src/Adapters/` |
-| ProcessTracker-owned SQL | `Plugins/ProcessTracker/sql/` |
+| Purpose                                         | Path                                               |
+| ----------------------------------------------- | -------------------------------------------------- |
+| Neutral contracts                               | `DatabaseContracts/src/lib.rs`                     |
+| Plugin capability                               | `PluginContracts/src/IPlugin.rs`                   |
+| Generic MSSQL execution                         | `Plugins/Database/MolgenDB/src/GenericDatabase.rs` |
+| MolgenDB capability implementation              | `Plugins/Database/MolgenDB/src/lib.rs`             |
+| VariantFilter application port and load service | `Plugins/VariantFilter/src/Application/load.rs`    |
+| VariantFilter Molgen adapter                    | `Plugins/VariantFilter/src/Adapters/Molgen.rs`     |
+| VariantFilter-owned SQL                         | `Plugins/VariantFilter/sql/snv_loaded.sql`         |
+| ProcessTracker read ports and services          | `Plugins/ProcessTracker/src/Application/`          |
+| ProcessTracker Molgen adapters                  | `Plugins/ProcessTracker/src/Adapters/`             |
+| ProcessTracker-owned SQL                        | `Plugins/ProcessTracker/sql/`                      |
