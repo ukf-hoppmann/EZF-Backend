@@ -106,6 +106,8 @@ pub(crate) fn create_system_user(main_config: &MainConfig) -> Result<String, Str
         api_key: None,
     };
 
+    load_database_plugins_for_cli("system-user provisioning")?;
+
     let user_service = Infrastructure::UserIdentity::build_service();
     user_service
         .persist_user(&username, true, &main_config.systemuser, user)
@@ -134,6 +136,10 @@ pub(crate) fn export_files(args: &Args, username: &str) -> Option<CliError> {
         })
         .unwrap_or(());
 
+    if let Err(error) = load_database_plugins_for_cli("dataset export") {
+        return Some(make_error("Failed to load database plugin for export.", Some(&error)));
+    }
+
     let dataset_transfer = Infrastructure::DataTransfer::build_service();
     dataset_transfer
         .export_dataset(username, path, args.template)
@@ -155,6 +161,10 @@ pub(crate) fn import_files(args: &Args, username: &str) -> Result<(), CliError> 
         return Ok(());
     }
 
+    load_database_plugins_for_cli("dataset import").map_err(|error| {
+        make_error("Failed to load database plugin for import.", Some(&error))
+    })?;
+
     let dataset_transfer = Infrastructure::DataTransfer::build_service();
 
     for (index, filename) in files.iter().enumerate() {
@@ -166,7 +176,26 @@ pub(crate) fn import_files(args: &Args, username: &str) -> Result<(), CliError> 
     Ok(())
 }
 
+/// CLI database operations are standalone entry points and therefore initialize the database
+/// capability explicitly. API request paths only verify that startup already loaded it.
+fn load_database_plugins_for_cli(operation: &str) -> Result<(), String> {
+    Factory::load_database_plugins().map_err(|error| {
+        format!("failed to load database plugins for {operation}: {error}")
+    })?;
+
+    if Factory::has_database_plugin() {
+        Ok(())
+    } else {
+        Err(format!("no database data-source plugin is loaded for {operation}"))
+    }
+}
+
 pub(crate) fn test_database_connection() -> bool {
+    if let Err(error) = load_database_plugins_for_cli("database connectivity test") {
+        log::error!(target: crate::LOGGER_TARGET, "Database plugin loading failed: {}", error);
+        return false;
+    }
+
     match Infrastructure::Datasource::DatabaseExecutor::test_connection() {
         Ok(()) => {
             log::info!(target: crate::LOGGER_TARGET, "Database capability connectivity test succeeded");

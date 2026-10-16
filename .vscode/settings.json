@@ -34,5 +34,6 @@
   "lldb.displayFormat": "auto",
   "lldb.showDisassembly": "auto",
   "lldb.dereferencePointers": true,
-  "lldb.consoleMode": "evaluate"
+  "lldb.consoleMode": "evaluate",
+  "cmake.sourceDirectory": "/Users/georgkohnke/Development/projects/EZF-Backend/Plugins/Cpp23AbiSmokeTest"
 }

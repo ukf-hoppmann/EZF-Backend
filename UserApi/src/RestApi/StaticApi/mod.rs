@@ -183,18 +183,18 @@ fn is_domain_plugin_catalog_manifest(manifest: &PluginManifest) -> bool {
     manifest.kind == PluginKind::Domain && !manifest.endpoints.is_empty()
 }
 
-fn build_readiness_report() -> (Status, Json<ReadinessResponse>) {
-    let catalog = PluginHost::Factory::plugin_catalog();
-    let missing_required_api_endpoints =
-        crate::ApiHelper::ApiStartUp::missing_required_api_endpoints(&catalog);
-    let required_api_plugins = crate::ApiHelper::ApiStartUp::required_api_plugin_names(&catalog);
+pub(crate) fn build_readiness_report() -> (Status, Json<ReadinessResponse>) {
+    let (missing_required_api_endpoints, required_api_plugins) =
+        crate::ApiHelper::ApiStartUp::required_api_endpoint_status();
     let unhealthy_required_api_plugins = required_api_plugins
         .iter()
         .filter_map(|required| {
-            let snapshot = PluginHost::Factory::plugin_health_by_name(required)?;
-            (snapshot.state != PluginHost::Factory::PluginHealthState::Ready).then(||
-                required.clone()
-            )
+            match PluginHost::Factory::plugin_health_by_name(required) {
+                Some(snapshot) if snapshot.state == PluginHost::Factory::PluginHealthState::Ready =>
+                    None,
+                // A required endpoint without a corresponding runtime-health entry is not ready.
+                Some(_) | None => Some(required.clone()),
+            }
         })
         .collect::<Vec<_>>();
 
@@ -279,8 +279,8 @@ pub fn getPluginCatalog(
     let authorized = token?;
     crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
 
-    let catalog = PluginHost::Factory::plugin_catalog();
-    Ok(Json(catalog.plugins.into_values().filter(is_domain_plugin_catalog_manifest).collect()))
+    let manifests = PluginHost::Factory::plugin_manifests();
+    Ok(Json(manifests.into_iter().filter(is_domain_plugin_catalog_manifest).collect()))
 }
 
 #[options("/<_..>")]

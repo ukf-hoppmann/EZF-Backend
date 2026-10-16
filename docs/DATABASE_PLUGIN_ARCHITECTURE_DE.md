@@ -56,12 +56,15 @@ flowchart TB
 der migrierten Adapter von `UserIdentity`, ProcessTracker und VariantFilter. `PatientMaster` greift
 über die registrierte Host-Service-Capability des Plugin-Hosts auf dieselbe neutrale Datenbank-
 Capability zu. Er kennt
-keine konkrete Datenbankimplementierung wie MolgenDB. Stattdessen fordert er vom Plugin-Factory das
-aktuell eindeutig geladene Plugin an, dessen Manifest `PluginKind::DataSource` deklariert. Falls noch
-kein solches Plugin geladen ist, werden Datenbank-Plugins unterhalb von `plugins/database` des
-Runtime-Verzeichnisses lazy entdeckt. Anschließend erfolgt der Aufruf über
-`IPlugin::execute_database`; Query- und Execute-Ergebnisse werden zentral geprüft. Die Adapter bleiben
-für SQL-Aufbau, Parameter-Mapping und das fachliche Ergebnis-Mapping verantwortlich.
+keine konkrete Datenbankimplementierung wie MolgenDB. Beim API-Start lädt der Composition Root die
+Datenbank-Plugins unterhalb von `plugins/database` explizit, bevor Readiness ausgewertet wird. Start
+und `/readyz` verwenden denselben Readiness-Bericht einschließlich einer echten Datenbankprobe.
+Datenbankzugriffe zur Request-Zeit lösen ausschließlich das bereits geladene, eindeutige Plugin auf,
+dessen Manifest `PluginKind::DataSource` deklariert; sie verändern die Plugin-Registry nicht durch
+Lazy-Loading. Eigenständige CLI-Einstiegspunkte initialisieren die Datenbank-Capability explizit vor
+der Ausführung. Danach erfolgt der Aufruf über `IPlugin::execute_database`; Query- und
+Execute-Ergebnisse werden zentral geprüft. Die Adapter bleiben für SQL-Aufbau, Parameter-Mapping und
+das fachliche Ergebnis-Mapping verantwortlich.
 
 ## Verantwortlichkeiten
 

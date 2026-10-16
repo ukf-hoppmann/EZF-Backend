@@ -85,6 +85,25 @@ pub fn required_api_plugin_names(catalog: &PluginCatalog) -> Vec<String> {
     names
 }
 
+/// Resolves the required endpoint set directly through the precomputed PluginHost route index.
+/// This is used by per-request readiness checks so they do not clone the full plugin catalog.
+pub fn required_api_endpoint_status() -> (Vec<String>, Vec<String>) {
+    let owners = Factory::plugin_names_for_endpoints(REQUIRED_API_ENDPOINTS);
+    let mut missing = Vec::new();
+    let mut names = Vec::new();
+
+    for ((method, path), owner) in REQUIRED_API_ENDPOINTS.iter().zip(owners) {
+        match owner {
+            Some(name) => names.push(name),
+            None => missing.push(format!("{} {}", method, path)),
+        }
+    }
+
+    names.sort_by_key(|name| name.to_ascii_lowercase());
+    names.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
+    (missing, names)
+}
+
 #[derive(Debug)]
 pub enum ApiStartupError {
     Plugin(PluginManagerError),
@@ -204,24 +223,52 @@ pub fn startApi(
         plugin_runtime_config
     ).map_err(ApiStartupError::Plugin)?;
 
-    let catalog = Factory::plugin_catalog();
-    let missing_required = missing_required_api_endpoints(&catalog);
-    if !missing_required.is_empty() {
+    // Database capability is part of the startup contract. Load it explicitly before the first
+    // readiness evaluation; request handlers must not be responsible for making the service ready.
+    let (database_plugins_loaded, database_load_error) = match
+        Factory::load_database_plugins_with_config(plugin_runtime_config)
+    {
+        Ok(loaded) => (loaded, None),
+        Err(error) => {
+            // Still evaluate the shared readiness report. A previously loaded data source may
+            // remain usable, while an unavailable data source will be reflected as database=unavailable.
+            log::error!(target: crate::LOGGER_TARGET, "Database plugin startup load failed: {}", error);
+            (0, Some(error))
+        }
+    };
+
+    // Use exactly the same readiness calculation as /readyz. This keeps startup gating and the
+    // runtime readiness endpoint aligned for required API endpoints, plugin health and DB probing.
+    let (readiness_status, readiness_json) = StaticApi::build_readiness_report();
+    if readiness_status != rocket::http::Status::Ok {
+        let readiness = readiness_json.into_inner();
+        let load_error = database_load_error
+            .as_deref()
+            .map(|error| format!(", database_plugin_load_error={error}"))
+            .unwrap_or_default();
         return Err(
             ApiStartupError::PluginReadiness(
                 format!(
-                    "required API endpoints are not provided by loaded plugins: {}",
-                    missing_required.join(", ")
+                    "startup readiness failed: status={}, missing_required_api_endpoints=[{}], unhealthy_required_api_plugins=[{}], database={}{}",
+                    readiness.status,
+                    readiness.missing_required_api_endpoints.join(", "),
+                    readiness.unhealthy_required_api_plugins.join(", "),
+                    readiness.database,
+                    load_error
                 )
             )
         );
     }
 
-    Factory::check_readiness().map_err(ApiStartupError::PluginReadiness)?;
+    if let Some(error) = database_load_error {
+        log::warn!(target: crate::LOGGER_TARGET, "Database plugin loading reported an error, but the shared readiness probe passed: {}", error);
+    }
 
+    let catalog = Factory::plugin_catalog();
     log::info!(target: crate::LOGGER_TARGET, "{}", format!(
-        "Plugin startup completed: loaded={}, skipped={}, optional failures={}, readiness=ready, call_timeout={:?}, unload_timeout={:?}, worker_threads={}, max_concurrent_calls={}, queue_capacity={}",
+        "Plugin startup completed: api_loaded={}, database_loaded={}, skipped={}, optional_failures={}, readiness=ready, database=ok, call_timeout={:?}, unload_timeout={:?}, worker_threads={}, max_concurrent_calls={}, queue_capacity={}",
         plugin_report.loaded_count(),
+        database_plugins_loaded,
         plugin_report.skipped_already_loaded.len(),
         plugin_report.failure_count(),
         plugin_runtime_config.call_timeout,

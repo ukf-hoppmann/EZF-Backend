@@ -51,7 +51,7 @@ mod infrastructure_integration_tests {
     }
 
     fn runtime_molgendb_dir() -> PathBuf {
-        runtime_plugin_root().join("Database").join(MOLGEN_DB)
+        runtime_plugin_root().join("database").join(MOLGEN_DB)
     }
 
     fn database_ini_path() -> PathBuf {
@@ -108,6 +108,11 @@ mod infrastructure_integration_tests {
         query: &str
     ) -> TestResult<String> {
         setup_runtime_environment()?;
+        PluginHost::Factory::load_database_plugins().map_err(|error| anyhow::anyhow!(error))?;
+        anyhow::ensure!(
+            PluginHost::Factory::has_database_plugin(),
+            "database data-source plugin must be loaded before integration endpoint execution"
+        );
 
         let user = test_user();
         let request = PluginEndpointRequest {
@@ -145,6 +150,11 @@ mod infrastructure_integration_tests {
     #[ignore = "requires deployed database plugins and a reachable database"]
     fn database_connection_can_be_verified_through_database_capability() -> TestResult {
         setup_runtime_environment()?;
+        PluginHost::Factory::load_database_plugins().map_err(|error| anyhow::anyhow!(error))?;
+        anyhow::ensure!(
+            PluginHost::Factory::has_database_plugin(),
+            "database data-source plugin must be loaded before the connectivity probe"
+        );
 
         crate::Datasource::DatabaseExecutor
             ::test_connection()

@@ -26,28 +26,19 @@ fn log_request(level: log::LevelFilter, operation: &str, message: &str) {
     }
 }
 
-fn ensure_database_plugin_loaded(operation: &str) -> Result<(), String> {
+fn ensure_database_plugin_available(operation: &str) -> Result<(), String> {
+    // Plugin discovery belongs to the application startup path. A request must never mutate the
+    // plugin registry by lazily loading the database capability on its own.
     if PluginHost::Factory::has_database_plugin() {
         return Ok(());
     }
 
     log_request(
-        log::LevelFilter::Info,
+        log::LevelFilter::Error,
         operation,
-        "database plugin not loaded; requesting plugin discovery"
+        "database data-source plugin is not loaded; startup readiness should have rejected this state"
     );
-
-    PluginHost::Factory::load_database_plugins().map_err(|error|
-        format!("failed to load database plugins for {operation}: {error}")
-    )?;
-
-    if PluginHost::Factory::has_database_plugin() {
-        log_request(log::LevelFilter::Info, operation, "database plugin is available");
-        Ok(())
-    } else {
-        log_request(log::LevelFilter::Error, operation, "no database data-source plugin is loaded");
-        Err(format!("no database data-source plugin is loaded for {operation}"))
-    }
+    Err(format!("no database data-source plugin is loaded for {operation}"))
 }
 
 fn execute_raw(
@@ -55,7 +46,7 @@ fn execute_raw(
     operation: &str,
     cancellation: PluginCancellation
 ) -> Result<DatabaseResponse, String> {
-    ensure_database_plugin_loaded(operation)?;
+    ensure_database_plugin_available(operation)?;
 
     let request_kind = match &request {
         DatabaseRequest::Query(_) => "query",

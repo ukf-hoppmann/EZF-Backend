@@ -54,11 +54,14 @@ flowchart TB
 `Infrastructure::Datasource::DatabaseExecutor` remains the runtime boundary for the migrated
 `UserIdentity`, `ProcessTracker`, and `VariantFilter` adapters. `PatientMaster` accesses the same
 neutral database capability through the plugin host's registered host-service capability. It does not identify a concrete database
-implementation such as MolgenDB. Instead, it asks the plugin factory for the unique loaded plugin whose
-manifest declares `PluginKind::DataSource`, and it lazily discovers database plugins below the runtime
-`plugins/database` directory when necessary. It then dispatches through `IPlugin::execute_database`
-and validates query versus execute results. The adapters remain responsible for SQL construction,
-parameter mapping, and domain/result mapping.
+implementation such as MolgenDB. During API startup, the composition root explicitly discovers and loads
+database plugins below the runtime `plugins/database` directory before evaluating readiness. Startup
+and `/readyz` share the same readiness report, including a live database probe. Request-time database
+execution only resolves the already-loaded, unique plugin whose manifest declares
+`PluginKind::DataSource`; it never mutates the plugin registry through lazy loading. Standalone CLI
+entry points explicitly initialize the database capability before running database operations. The
+executor then dispatches through `IPlugin::execute_database` and validates query versus execute results.
+The adapters remain responsible for SQL construction, parameter mapping, and domain/result mapping.
 
 ## Responsibilities
 
