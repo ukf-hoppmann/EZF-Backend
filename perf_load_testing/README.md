@@ -323,13 +323,14 @@ Vor dem Start des Backends für einen Messlauf `EZF_DB_TIMING=1` setzen und dess
 - Datenbankaufruf: Parameterbindung, Transaktionsbeginn, SQL-Ausführung/Zeilenabruf, Decode/Mapping der DB-Spalten, Commit und Gesamtdauer.
 - `getPatientList`: Query-Aufbau, Patientenabfrage, Identifier-Abfrage und -Mapping sowie das finale Patient-Mapping.
 
-Beispiel für eine gestartete Backend-Instanz, bei der die eigentliche Startkommandozeile durch die im Projekt vorhandene ersetzt wird:
+Beispiel für eine gestartete Backend-Instanz, bei der die eigentliche Startkommandozeile durch die im Projekt vorhandene ersetzt wird. `BACKEND_LOG_FILE` muss auf die vom Backend-Logger verwendete Datei zeigen, standardmäßig `$EZFBACKEND_HOME/log/backend.log`; eine reine stdout/stderr-Umleitung ist nicht die maßgebliche Timing-Quelle.
 
 ```bash
+export EZFBACKEND_HOME="/pfad/zum/EZF-Backend"
 export EZF_DB_TIMING=1
 export EZF_MSSQL_POOL_VALIDATION_INTERVAL_SECS=0
-# Danach den üblichen Backend-Startbefehl mit diesem Environment ausführen
-# und dessen stdout/stderr nach /tmp/ezf-backend-perf.log umleiten.
+export BACKEND_LOG_FILE="$EZFBACKEND_HOME/log/backend.log"
+# Danach den üblichen Backend-Startbefehl mit diesem Environment ausführen.
 ```
 
 `EZF_MSSQL_POOL_VALIDATION_INTERVAL_SECS=0` erhält das bisherige Verhalten: bei jeder Ausleihe wird `SELECT 1` ausgeführt. Ein positiver Wert, z. B. `30`, prüft eine Pool-Verbindung bei normaler Wiederverwendung erst erneut, wenn sie mindestens 30 Sekunden im Pool unbenutzt lag. Nach einem fehlgeschlagenen DB-Aufruf wird die nächste Ausleihe unabhängig von der Frist validiert; schlägt die Transaktionsbereinigung fehl, wird die Verbindung verworfen. Dieser Schalter ist zunächst für einen kontrollierten A/B-Test gedacht; bevor ein positiver Wert produktiv verwendet wird, müssen Fehler-/Reconnect-Verhalten und Resultate unter realer Last validiert werden.
@@ -342,7 +343,7 @@ RUN_LABEL=ping-every-checkout \
 BASE_URL='http://127.0.0.1:8081' \
 SID_TOKEN='...' \
 BACKEND_PID='<backend-pid>' \
-BACKEND_LOG_FILE='/tmp/ezf-backend-perf.log' \
+BACKEND_LOG_FILE="$EZFBACKEND_HOME/log/backend.log" \
 PROCESS_METRICS_INTERVAL_SECONDS=1 DB_METRICS_INTERVAL_SECONDS=5 \
 DB_SERVER='<sql-server>' DB_NAME='<database>' DB_LOGIN='<app-login>' POOL_SIZE=10 \
 ./k6/run-getpatient-matrix.sh
@@ -353,11 +354,11 @@ Für den Vergleich das Backend mit identischer Konfiguration und Datenbasis neu 
 ```bash
 export EZF_DB_TIMING=1
 export EZF_MSSQL_POOL_VALIDATION_INTERVAL_SECS=30
-# Backend neu starten und stdout/stderr diesmal nach /tmp/ezf-backend-perf-30s.log schreiben.
+# Backend neu starten; die Anwendungslogdatei bleibt $EZFBACKEND_HOME/log/backend.log.
 
 RUN_LABEL=ping-after-30s \
 BASE_URL='http://127.0.0.1:8081' SID_TOKEN='...' \
-BACKEND_PID='<backend-pid>' BACKEND_LOG_FILE='/tmp/ezf-backend-perf-30s.log' \
+BACKEND_PID='<backend-pid>' BACKEND_LOG_FILE="$EZFBACKEND_HOME/log/backend.log" \
 PROCESS_METRICS_INTERVAL_SECONDS=1 DB_METRICS_INTERVAL_SECONDS=5 \
 DB_SERVER='<sql-server>' DB_NAME='<database>' DB_LOGIN='<app-login>' POOL_SIZE=10 \
 ./k6/run-getpatient-matrix.sh
@@ -374,9 +375,78 @@ results/getPatientList-db/<RUN_LABEL>/
   matrix.csv              # HTTP, Prozess- und SQL-Kennzahlen pro VU-Stufe
   timing-summary.csv      # Mittelwert, p50, p95, p99 und Maximum je Backend-Timing-Phase
   <VUs>.json / <VUs>.log  # k6-Rohsummary und Lauf-Log je Stufe
-  timing-<VUs>.log        # Backend-Timing-Zeilen dieser Stufe
+  timing-<VUs>.log        # gefilterte Backend-Timing-Zeilen dieser Stufe
+  timing-<VUs>.raw.log    # live erfasster Rohabschnitt während der Laststufe
+  timing-<VUs>.tail.log   # Diagnosemeldungen des Log-Followers
   process-<VUs>.csv       # CPU/RSS/Threads, falls BACKEND_PID gesetzt
   db-<VUs>.csv            # SQL-Server-DMV-Samples, falls DB_SERVER/DB_NAME gesetzt
 ```
 
 Die Standardmatrix ist `10 25 50 100 250 500 1000`; per `LOADS='100 250 500 1000'` lässt sie sich auf genau die vier höheren Stufen reduzieren. `SID_TOKEN` genügt für einen einzelnen Test-Session-Cookie; `SID_TOKENS` kann eine kommaseparierte Liste mehrerer gültiger Test-Sessions enthalten, um einen einzelnen Cookie nicht für alle VUs gemeinsam zu verwenden. Ein Performance-SLO lässt sich optional über `P95_THRESHOLD_MS=5000` setzen. Ohne diesen Parameter bricht k6 den Kapazitätstest nicht allein deshalb ab, weil p95 bei Überlast zu hoch wird.
+
+## Verifizierter Timing-Lauf für `getPatientList`
+
+`run-getpatient-matrix.sh` liest die k6-Metriken sowohl aus älteren Summary-Dateien mit
+`.metrics.<name>.values.*` als auch aus neueren Dateien mit direkt unter
+`.metrics.<name>.*` gespeicherten Werten. Die Matrix wird mit einem CSV-Writer erzeugt;
+`LC_NUMERIC=C` hält zusätzlich die von `awk` formatierten Dezimalzahlen unabhängig von der
+Host-Locale bei einem Punkt als Dezimaltrenner.
+
+Die Standardausgabe liegt unabhängig vom aktuellen Arbeitsverzeichnis immer unter
+`perf_load_testing/results/getPatientList-db/<RUN_LABEL>/`. Der Runner gibt den tatsächlich
+verwendeten Pfad zu Beginn aus. Damit ist es unerheblich, ob du ihn aus der Projektwurzel oder
+aus `perf_load_testing/` startest. `RESULT_BASE` und `RESULT_ROOT` können weiterhin explizit
+gesetzt werden.
+
+Für die interne Zeitmessung muss `EZF_DB_TIMING=1` **vor dem Backend-Start** gesetzt werden.
+Das nachträgliche Setzen in der k6-Shell aktiviert die in `OnceLock` zwischengespeicherten
+Messschalter nicht. Entscheidend ist, dass der Runner die von `log4rs` konfigurierte Anwendungslogdatei
+überwacht (`$EZFBACKEND_HOME/log/backend.log`) und nicht nur die umgeleitete Konsolenausgabe. Plugin-Logs
+werden über den ABI-Logger an den Host weitergereicht; die Diagnosemeldungen für `PatientMaster` und
+`MolgenDB` werden deshalb beim Plugin-Start geschrieben. Die Konsolenausgabe wird separat erfasst.
+
+**Terminal 1 – Backend mit aktivierter Messung starten:**
+
+```bash
+cd /pfad/zum/EZF-Backend
+export EZFBACKEND_HOME="$PWD"
+export BACKEND_LOG_FILE="$EZFBACKEND_HOME/log/backend.log"
+export BACKEND_CONSOLE_LOG_FILE="$PWD/perf_load_testing/results/backend-console.log"
+BACKEND_LOG_FILE="$BACKEND_LOG_FILE" BACKEND_CONSOLE_LOG_FILE="$BACKEND_CONSOLE_LOG_FILE" \
+  ./perf_load_testing/ops/start-backend-with-db-timing.sh -- ./02-ezf-backend.sh server &
+echo "Backend-PID: $!"
+```
+
+Warte, bis das Backend vollständig gestartet ist. Führe anschließend im selben oder in einem zweiten
+Terminal den Lastlauf aus. Bei einem zweiten Terminal den ausgegebenen PID-Wert übernehmen:
+
+```bash
+cd /pfad/zum/EZF-Backend
+export EZFBACKEND_HOME="$PWD"
+export BACKEND_LOG_FILE="$EZFBACKEND_HOME/log/backend.log"
+export BACKEND_CONSOLE_LOG_FILE="$PWD/perf_load_testing/results/backend-console.log"
+export BACKEND_PID=12345  # durch den zuvor ausgegebenen Backend-PID ersetzen
+export SID_TOKEN='...'    # gültiger Test-Session-Token
+
+LOADS="100" ./perf_load_testing/k6/run-getpatient-matrix.sh
+```
+
+Der Wrapper verwendet `exec`, damit `BACKEND_PID` auf den eigentlichen Backend-Prozess zeigt.
+Der Runner kontrolliert – sofern das Betriebssystem dies erlaubt – den Prozess-Environment-Eintrag
+`EZF_DB_TIMING`. Die Diagnose für `PatientMaster` und `MolgenDB` wird beim jeweiligen Plugin-Start
+über den ABI-Logger ausgegeben; `MSSQL_POOL` meldet seine Konfiguration beim ersten Checkout. Damit
+lassen sich Logger-Transport, Plugin-Laden und Ausführung des Pool-Pfads getrennt beurteilen. Nach jeder
+Laststufe müssen außerdem mindestens je ein Eintrag mit den Markern
+`PATIENT_TIMING`, `DB_QUERY_TIMING` und `DB_POOL_TIMING` im neu hinzugekommenen Logabschnitt
+vorhanden sein. Der Runner verfolgt die Anwendungslogdatei während jeder Laststufe live (statt sich
+auf einen Byte-Offset vor/nach dem Lauf zu verlassen); damit werden auch Rotation bzw. erneutes Öffnen
+der Logdatei besser behandelt. `timing-<VUs>.raw.log` und `timing-<VUs>.tail.log` bleiben zur Diagnose
+erhalten. Auch wenn Timing-Datensätze fehlen oder der Summarizer keine Werte extrahiert, wird die
+HTTP-Messzeile zuerst in `matrix.csv` gesichert. Die Spalte `timing_status` markiert den Status (`ok`,
+`missing_markers`, `unparsed`, `capture_failed` oder `summary_failed`); der Runner beendet den Lauf
+anschließend mit Fehlercode 3, damit die Timing-Auswertung nicht versehentlich als vollständig gilt.
+
+Die Standardkonfiguration verlangt die Timing-Prüfung. Für einen rein HTTP-seitigen Lauf ohne
+Timing-Instrumentierung kann sie bewusst mit `REQUIRE_TIMING_LOGS=0` deaktiviert werden. Auf einem
+System, auf dem der Prozess-Environment nicht ausgelesen werden kann, akzeptiert der Runner nur nach
+expliziter Prüfung `BACKEND_TIMING_ENV_CONFIRMED=1`; vorzuziehen ist der oben gezeigte Start-Wrapper.

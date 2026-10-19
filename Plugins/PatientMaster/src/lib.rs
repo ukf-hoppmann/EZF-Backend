@@ -56,6 +56,14 @@ impl IPlugin for PatientMaster {
 
     fn on_load_with_host(&mut self, host_services: &PluginHostServices) -> bool {
         self.database_executor = host_services.database;
+        let raw = std::env::var("EZF_DB_TIMING").unwrap_or_default();
+        let enabled = matches!(raw.trim(), "1" | "true" | "yes" | "on");
+        log::info!(
+            target: "PatientMaster_TIMING",
+            "DB_TIMING_CONFIG component=PatientMaster enabled={} env_present={}",
+            enabled,
+            !raw.is_empty(),
+        );
         self.on_load()
     }
 

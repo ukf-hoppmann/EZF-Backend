@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Keep awk/printf decimal separators stable so decimal commas never corrupt CSV columns.
+export LC_NUMERIC=C
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PERF_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+
 BASE_URL="${BASE_URL:-http://127.0.0.1:8081}"
 HOLD_SECONDS="${HOLD_SECONDS:-60}"
 RAMP_SECONDS="${RAMP_SECONDS:-15}"
@@ -8,11 +14,16 @@ SLEEP_SECONDS="${SLEEP_SECONDS:-0.01}"
 WARMUP_SECONDS="${WARMUP_SECONDS:-20}"
 COOLDOWN_SECONDS="${COOLDOWN_SECONDS:-10}"
 RUN_LABEL="${RUN_LABEL:-$(date +%Y%m%d-%H%M%S)}"
-RESULT_BASE="${RESULT_BASE:-$(pwd)/results/getPatientList-db}"
+# Anchor default artifacts to perf_load_testing, not to the caller's current directory.
+# The README invokes this script both from the project root and from perf_load_testing.
+RESULT_BASE="${RESULT_BASE:-$PERF_ROOT/results/getPatientList-db}"
 RESULT_ROOT="${RESULT_ROOT:-$RESULT_BASE/$RUN_LABEL}"
 K6_BIN="${K6_BIN:-}"
 BACKEND_PID="${BACKEND_PID:-}"
 BACKEND_LOG_FILE="${BACKEND_LOG_FILE:-}"
+REQUIRE_TIMING_LOGS="${REQUIRE_TIMING_LOGS:-1}"
+BACKEND_TIMING_ENV_CONFIRMED="${BACKEND_TIMING_ENV_CONFIRMED:-0}"
+TIMING_TAIL_STARTUP_DELAY_SECONDS="${TIMING_TAIL_STARTUP_DELAY_SECONDS:-0.25}"
 PROCESS_METRICS_INTERVAL_SECONDS="${PROCESS_METRICS_INTERVAL_SECONDS:-1}"
 DB_METRICS_INTERVAL_SECONDS="${DB_METRICS_INTERVAL_SECONDS:-5}"
 DB_SERVER="${DB_SERVER:-}"
@@ -21,9 +32,6 @@ DB_LOGIN="${DB_LOGIN:-}"
 POOL_SIZE="${POOL_SIZE:-10}"
 LOADS="${LOADS:-10 25 50 100 250 500 1000}"
 read -r -a LOAD_ARRAY <<< "$LOADS"
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PERF_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 PROCESS_COLLECTOR="$PERF_ROOT/ops/collect-process-metrics.sh"
 DB_COLLECTOR="$PERF_ROOT/db/collect-db-metrics.sh"
 TIMING_SUMMARIZER="$PERF_ROOT/ops/summarize-db-timings.py"
@@ -39,6 +47,66 @@ resolve_k6() {
 require_env() {
   local name="$1"
   if [[ -z "${!name:-}" ]]; then echo "Missing required environment variable: $name" >&2; exit 2; fi
+}
+
+verify_timing_environment() {
+  local pid="$1"
+  local environment_dump=""
+
+  if [[ "$BACKEND_TIMING_ENV_CONFIRMED" == "1" ]]; then
+    echo "Timing environment: accepted explicit operator confirmation."
+    return 0
+  fi
+
+  if [[ -r "/proc/$pid/environ" ]]; then
+    environment_dump="$(tr '\0' '\n' < "/proc/$pid/environ")"
+  elif [[ "$(uname -s)" == "Darwin" ]]; then
+    # Do not print the environment: it may contain unrelated credentials.
+    environment_dump="$(ps eww -p "$pid" -o command= 2>/dev/null || true)"
+  else
+    echo "Cannot inspect the environment of backend PID $pid on this platform." >&2
+    echo "Start it with perf_load_testing/ops/start-backend-with-db-timing.sh, or set BACKEND_TIMING_ENV_CONFIRMED=1 only after independently verifying its startup environment." >&2
+    return 1
+  fi
+
+  if grep -Eiq '(^|[[:space:]])EZF_DB_TIMING=(1|true|yes|on)([[:space:]]|$)' <<< "$environment_dump"; then
+    echo "Timing environment: EZF_DB_TIMING is enabled in backend PID $pid."
+    return 0
+  fi
+
+  echo "EZF_DB_TIMING=1 is not present in backend PID $pid's startup environment." >&2
+  echo "Restart the backend with perf_load_testing/ops/start-backend-with-db-timing.sh; setting the variable in the k6/runner shell is not sufficient." >&2
+  return 1
+}
+
+require_timing_records() {
+  local log_file="$1"
+  local missing=0
+  local marker count
+
+  for marker in PATIENT_TIMING DB_QUERY_TIMING DB_POOL_TIMING; do
+    count="$(grep -c "$marker" "$log_file" 2>/dev/null || true)"
+    if [[ "${count:-0}" -gt 0 ]]; then
+      printf '  %-18s %s record(s)\n' "$marker" "$count"
+    else
+      printf '  MISSING: %s\n' "$marker" >&2
+      missing=1
+    fi
+  done
+
+  if (( missing != 0 )); then
+    echo "Required timing records are missing from: $log_file" >&2
+    echo "Timing component diagnostics from the full backend application log:" >&2
+    if [[ -n "$BACKEND_LOG_FILE" && -f "$BACKEND_LOG_FILE" ]]; then
+      if ! grep 'DB_TIMING_CONFIG' "$BACKEND_LOG_FILE" | tail -n 12 >&2; then
+        echo "  No DB_TIMING_CONFIG diagnostics found. The running binary/plugins may predate this diagnostic change, or these components did not execute." >&2
+      fi
+    else
+      echo "  BACKEND_LOG_FILE is not readable." >&2
+    fi
+    echo "If a component says enabled=false, restart it with EZF_DB_TIMING=1. If a component has no diagnostic, rebuild/redeploy that component and verify this BASE_URL reaches this backend process." >&2
+    return 1
+  fi
 }
 
 K6="$(resolve_k6)"
@@ -57,6 +125,15 @@ if [[ -n "$BACKEND_LOG_FILE" && ! -f "$BACKEND_LOG_FILE" ]]; then
   echo "BACKEND_LOG_FILE does not exist: $BACKEND_LOG_FILE" >&2
   exit 2
 fi
+case "$REQUIRE_TIMING_LOGS" in
+  1|true|yes|on)
+    [[ -n "$BACKEND_PID" ]] || { echo "BACKEND_PID is required when REQUIRE_TIMING_LOGS=1." >&2; exit 2; }
+    [[ -n "$BACKEND_LOG_FILE" ]] || { echo "BACKEND_LOG_FILE is required when REQUIRE_TIMING_LOGS=1." >&2; exit 2; }
+    verify_timing_environment "$BACKEND_PID" || exit 2
+    ;;
+  0|false|no|off) ;;
+  *) echo "REQUIRE_TIMING_LOGS must be 1 or 0 (got: $REQUIRE_TIMING_LOGS)." >&2; exit 2 ;;
+esac
 if [[ -n "$DB_SERVER" || -n "$DB_NAME" ]]; then
   : "${DB_SERVER:?Set DB_SERVER when enabling SQL DMV collection}"
   : "${DB_NAME:?Set DB_NAME when enabling SQL DMV collection}"
@@ -64,9 +141,14 @@ if [[ -n "$DB_SERVER" || -n "$DB_NAME" ]]; then
 fi
 
 mkdir -p "$RESULT_ROOT"
+echo "Run label: $RUN_LABEL"
+echo "Results directory: $RESULT_ROOT"
+if [[ -n "$BACKEND_LOG_FILE" ]]; then
+  echo "Backend application timing log: $BACKEND_LOG_FILE"
+fi
 MATRIX="$RESULT_ROOT/matrix.csv"
 TIMING_SUMMARY="$RESULT_ROOT/timing-summary.csv"
-printf 'run_label,vus,total_requests,rps,p50_ms,p95_ms,p99_ms,failed_rate,status_200,status_401,status_403,status_429,status_500,status_503,other_status,cpu_avg_pct,rss_avg_mb,rss_max_mb,threads_avg,threads_max,pool_active_avg,pool_active_max,pool_capacity,pool_util_avg_pct,pool_util_p95_pct,pool_util_max_pct,db_sessions_avg,db_sessions_max,db_running_requests_avg,db_running_requests_max,db_cpu_ms_avg,db_wait_ms_avg,db_max_elapsed_ms_max,sql_sessions_pool_ratio_avg_pct\n' > "$MATRIX"
+printf 'run_label,vus,total_requests,rps,p50_ms,p95_ms,p99_ms,failed_rate,status_200,status_401,status_403,status_429,status_500,status_503,other_status,cpu_avg_pct,rss_avg_mb,rss_max_mb,threads_avg,threads_max,pool_active_avg,pool_active_max,pool_capacity,pool_util_avg_pct,pool_util_p95_pct,pool_util_max_pct,db_sessions_avg,db_sessions_max,db_running_requests_avg,db_running_requests_max,db_cpu_ms_avg,db_wait_ms_avg,db_max_elapsed_ms_max,sql_sessions_pool_ratio_avg_pct,timing_status\n' > "$MATRIX"
 printf 'run_label,vus,event,metric,count,mean,p50,p95,p99,max\n' > "$TIMING_SUMMARY"
 
 if (( WARMUP_SECONDS > 0 )); then
@@ -84,9 +166,13 @@ for vus in "${LOAD_ARRAY[@]}"; do
   db_csv="$RESULT_ROOT/db-${vus}.csv"
   db_log="$RESULT_ROOT/db-${vus}.collector.log"
   timing_log="$RESULT_ROOT/timing-${vus}.log"
+  timing_raw_log="$RESULT_ROOT/timing-${vus}.raw.log"
+  timing_tail_log="$RESULT_ROOT/timing-${vus}.tail.log"
   process_pid=""
   db_pid=""
-  log_offset=0
+  timing_capture_pid=""
+  timing_stage_ok=1
+  timing_status="not_configured"
 
   stop_collector() {
     local pid="${1:-}"
@@ -96,8 +182,21 @@ for vus in "${LOAD_ARRAY[@]}"; do
     fi
   }
 
+  # Follow the actual application log while k6 runs. A byte offset + tail -c can
+  # miss records when the logger rotates/reopens the file; live tailing also makes
+  # it explicit that the captured records belong to this load stage.
   if [[ -n "$BACKEND_LOG_FILE" ]]; then
-    log_offset="$(wc -c < "$BACKEND_LOG_FILE" | tr -d ' ')"
+    : > "$timing_raw_log"
+    : > "$timing_log"
+    : > "$timing_tail_log"
+    tail -n 0 -F "$BACKEND_LOG_FILE" > "$timing_raw_log" 2> "$timing_tail_log" &
+    timing_capture_pid=$!
+    sleep "$TIMING_TAIL_STARTUP_DELAY_SECONDS"
+    if ! kill -0 "$timing_capture_pid" 2>/dev/null; then
+      echo "Timing log follower did not remain running; see $timing_tail_log" >&2
+      timing_stage_ok=0
+      timing_status="capture_failed"
+    fi
   fi
 
   if [[ -n "$BACKEND_PID" ]]; then
@@ -129,35 +228,82 @@ for vus in "${LOAD_ARRAY[@]}"; do
     "$K6" run --summary-export "$summary" "$SCRIPT_DIR/getpatient-db.js" >"$log" 2>&1; then
     stop_collector "$process_pid"
     stop_collector "$db_pid"
+    stop_collector "$timing_capture_pid"
   else
     status=$?
     stop_collector "$process_pid"
     stop_collector "$db_pid"
+    stop_collector "$timing_capture_pid"
     echo "k6 failed at ${vus} VUs; see $log" >&2
     exit "$status"
   fi
 
   if [[ -n "$BACKEND_LOG_FILE" ]]; then
-    # Backend log should be append-only during a run; collect only lines added in this stage.
-    tail -c +$((log_offset + 1)) "$BACKEND_LOG_FILE" > "$timing_log"
-    python3 "$TIMING_SUMMARIZER" "$timing_log" --label "$RUN_LABEL" --vus "$vus" --output "$TIMING_SUMMARY"
+    # Keep only structured timing lines for the per-stage file; retain the raw tail
+    # and tail diagnostics too, so any mismatch can be inspected after the run.
+    grep -E 'PATIENT_TIMING|DB_QUERY_TIMING|DB_POOL_TIMING|DB_POOL_SNAPSHOT' "$timing_raw_log" > "$timing_log" || true
+    if [[ "$REQUIRE_TIMING_LOGS" =~ ^(1|true|yes|on)$ ]]; then
+      echo "Timing-record verification for ${vus} VUs (captured live from backend log):"
+      if ! require_timing_records "$timing_log"; then
+        timing_stage_ok=0
+        timing_status="missing_markers"
+      fi
+    fi
+
+    if python3 "$TIMING_SUMMARIZER" "$timing_log" --label "$RUN_LABEL" --vus "$vus" --output "$TIMING_SUMMARY"; then
+      summary_has_rows="$(python3 - "$TIMING_SUMMARY" "$RUN_LABEL" "$vus" <<'PYTIMINGCHECK'
+import csv
+import sys
+from pathlib import Path
+path, label, load = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+with path.open(newline="", encoding="utf-8") as stream:
+    rows = csv.DictReader(stream)
+    found = any(row.get("run_label") == label and row.get("vus") == load for row in rows)
+print("1" if found else "0")
+PYTIMINGCHECK
+)"
+      if [[ "$summary_has_rows" == "1" ]]; then
+        if [[ "$timing_stage_ok" == "1" ]]; then timing_status="ok"; fi
+      else
+        echo "Timing lines were captured, but no numeric timing metrics were parsed for $vus VUs." >&2
+        echo "Captured log: $timing_log; raw tail: $timing_raw_log; tail diagnostics: $timing_tail_log" >&2
+        timing_stage_ok=0
+        if [[ "$timing_status" == "not_configured" || "$timing_status" == "ok" ]]; then
+          timing_status="unparsed"
+        fi
+      fi
+    else
+      echo "Timing summarizer failed for $vus VUs; see $timing_log." >&2
+      timing_stage_ok=0
+      timing_status="summary_failed"
+    fi
   else
     : > "$timing_log"
   fi
 
-  total="$(jq -r '.metrics.getpatient_duration.values.count // 0' "$summary")"
-  rps="$(jq -r '.metrics.http_reqs.values.rate // 0' "$summary")"
-  p50="$(jq -r '.metrics.getpatient_duration.values.med // 0' "$summary")"
-  p95="$(jq -r '.metrics.getpatient_duration.values["p(95)"] // 0' "$summary")"
-  p99="$(jq -r '.metrics.getpatient_duration.values["p(99)"] // 0' "$summary")"
-  failed="$(jq -r '.metrics.http_req_failed.values.rate // 0' "$summary")"
-  s200="$(jq -r '.metrics.status_200.values.count // 0' "$summary")"
-  s401="$(jq -r '.metrics.status_401.values.count // 0' "$summary")"
-  s403="$(jq -r '.metrics.status_403.values.count // 0' "$summary")"
-  s429="$(jq -r '.metrics.status_429.values.count // 0' "$summary")"
-  s500="$(jq -r '.metrics.status_500.values.count // 0' "$summary")"
-  s503="$(jq -r '.metrics.status_503.values.count // 0' "$summary")"
-  other="$(jq -r '.metrics.other_status.values.count // 0' "$summary")"
+  # k6 summary metric fields differ by version: some place statistics under .values,
+  # while other versions write them directly under .metrics.<name>. Support both.
+  metric_field() {
+    local metric="$1" field="$2"
+    jq -r --arg metric "$metric" --arg field "$field" \
+      '(.metrics[$metric].values[$field] // .metrics[$metric][$field] // 0)' "$summary"
+  }
+
+  total="$(metric_field http_reqs count)"
+  if [[ "$total" == "0" ]]; then total="$(metric_field iterations count)"; fi
+  rps="$(metric_field http_reqs rate)"
+  p50="$(metric_field getpatient_duration med)"
+  p95="$(metric_field getpatient_duration 'p(95)')"
+  p99="$(metric_field getpatient_duration 'p(99)')"
+  # Rate metrics have used both .values.rate and .value across k6 summary formats.
+  failed="$(jq -r '(.metrics.http_req_failed.values.rate // .metrics.http_req_failed.rate // .metrics.http_req_failed.value // 0)' "$summary")"
+  s200="$(metric_field status_200 count)"
+  s401="$(metric_field status_401 count)"
+  s403="$(metric_field status_403 count)"
+  s429="$(metric_field status_429 count)"
+  s500="$(metric_field status_500 count)"
+  s503="$(metric_field status_503 count)"
+  other="$(metric_field other_status count)"
 
   cpu_avg="NA"; rss_avg_mb="NA"; rss_max_mb="NA"; threads_avg="NA"; threads_max="NA"
   if [[ -s "$process_csv" ]]; then
@@ -169,22 +315,35 @@ for vus in "${LOAD_ARRAY[@]}"; do
       } END {
         if (n > 0) printf "%.2f %.2f %.2f %.2f %.0f\n", cpu/n, rss/n/1024, maxrss/1024, threads/n, maxthreads;
       }' "$process_csv"
-    )
+    ) || true
   fi
 
   pool_active_avg="NA"; pool_active_max="NA"; pool_capacity="NA"
   pool_util_avg="NA"; pool_util_p95="NA"; pool_util_max="NA"
   if [[ -s "$TIMING_SUMMARY" ]]; then
     read -r pool_active_avg pool_active_max pool_capacity pool_util_avg pool_util_p95 pool_util_max < <(
-      awk -F, -v label="$RUN_LABEL" -v vus="$vus" '
-        BEGIN { active_avg="NA"; active_max="NA"; capacity="NA"; util_avg="NA"; util_p95="NA"; util_max="NA" }
-        NR > 1 && $1 == label && $2 == vus && $3 == "DB_POOL_SNAPSHOT:snapshot" {
-          if ($4 == "active") { active_avg=$6; active_max=$10 }
-          if ($4 == "capacity") capacity=$6
-          if ($4 == "utilization_pct") { util_avg=$6; util_p95=$8; util_max=$10 }
-        }
-        END { printf "%s %s %s %s %s %s\n", active_avg, active_max, capacity, util_avg, util_p95, util_max }
-      ' "$TIMING_SUMMARY"
+      python3 - "$TIMING_SUMMARY" "$RUN_LABEL" "$vus" <<'PYSUMMARY'
+import csv
+import sys
+from pathlib import Path
+
+path, label, load = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+result = {
+    "active_mean": "NA", "active_max": "NA", "capacity_mean": "NA",
+    "util_mean": "NA", "util_p95": "NA", "util_max": "NA",
+}
+with path.open(newline="", encoding="utf-8") as stream:
+    for row in csv.DictReader(stream):
+        if row["run_label"] != label or row["vus"] != load or row["event"] != "DB_POOL_SNAPSHOT:snapshot":
+            continue
+        if row["metric"] == "active":
+            result["active_mean"], result["active_max"] = row["mean"], row["max"]
+        elif row["metric"] == "capacity":
+            result["capacity_mean"] = row["mean"]
+        elif row["metric"] == "utilization_pct":
+            result["util_mean"], result["util_p95"], result["util_max"] = row["mean"], row["p95"], row["max"]
+print(" ".join(result[key] for key in ("active_mean", "active_max", "capacity_mean", "util_mean", "util_p95", "util_max")))
+PYSUMMARY
     )
   fi
 
@@ -199,18 +358,33 @@ for vus in "${LOAD_ARRAY[@]}"; do
         if (pool > 0) ratio += 100 * $2 / pool;
         n++;
       } END { if (n > 0) printf "%.2f %.0f %.2f %.0f %.2f %.2f %.0f %.2f\n", sessions/n, max_sessions, requests/n, max_requests, cpu/n, wait/n, max_elapsed, (pool > 0 ? ratio/n : 0); }' "$db_csv"
-    )
+    ) || true
   fi
 
-  printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' \
+  # Use a CSV writer for correct quoting of labels/fields; LC_NUMERIC=C above keeps
+  # values generated by awk dot-decimal regardless of the host locale.
+  python3 - "$MATRIX" \
     "$RUN_LABEL" "$vus" "$total" "$rps" "$p50" "$p95" "$p99" "$failed" \
     "$s200" "$s401" "$s403" "$s429" "$s500" "$s503" "$other" \
     "$cpu_avg" "$rss_avg_mb" "$rss_max_mb" "$threads_avg" "$threads_max" \
     "$pool_active_avg" "$pool_active_max" "$pool_capacity" "$pool_util_avg" "$pool_util_p95" "$pool_util_max" \
     "$db_sessions_avg" "$db_sessions_max" "$db_requests_avg" "$db_requests_max" \
-    "$db_cpu_avg" "$db_wait_avg" "$db_elapsed_max" "$sql_pool_ratio_avg" >> "$MATRIX"
+    "$db_cpu_avg" "$db_wait_avg" "$db_elapsed_max" "$sql_pool_ratio_avg" "$timing_status" <<'PYCSV'
+import csv
+import sys
+from pathlib import Path
+
+with Path(sys.argv[1]).open("a", newline="", encoding="utf-8") as stream:
+    csv.writer(stream, lineterminator="\n").writerow(sys.argv[2:])
+PYCSV
 
   if (( COOLDOWN_SECONDS > 0 )); then sleep "$COOLDOWN_SECONDS"; fi
+  # Preserve the HTTP/process matrix row even when timing extraction failed, then
+  # return non-zero so the missing timing data cannot be mistaken for a valid run.
+  if [[ "$REQUIRE_TIMING_LOGS" =~ ^(1|true|yes|on)$ && "$timing_stage_ok" != "1" ]]; then
+    echo "Timing extraction failed for ${vus} VUs (status=$timing_status). HTTP results were preserved in $MATRIX." >&2
+    exit 3
+  fi
 done
 
 echo
@@ -219,7 +393,7 @@ echo "  HTTP/process/SQL matrix: $MATRIX"
 if [[ -n "$BACKEND_LOG_FILE" ]]; then
   echo "  Detailed backend phase timings: $TIMING_SUMMARY"
 else
-  echo "  Note: set BACKEND_LOG_FILE to the append-only backend log to summarize DB_POOL_TIMING, DB_QUERY_TIMING and PATIENT_TIMING records."
+  echo "  Note: timing-log verification was disabled; set BACKEND_LOG_FILE (the log4rs application log) and BACKEND_PID to require DB_POOL_TIMING, DB_QUERY_TIMING and PATIENT_TIMING records."
 fi
 if [[ -z "$BACKEND_PID" ]]; then
   echo "  Note: set BACKEND_PID to collect backend CPU/RSS/thread counts."

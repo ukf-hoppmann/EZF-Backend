@@ -6,8 +6,8 @@ use bb8::ManageConnection;
 use bb8_tiberius::ConnectionManager;
 use std::ops::DerefMut;
 use std::sync::Arc;
-use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::sync::{ Mutex, OnceLock };
+use std::time::{ Duration, Instant };
 use tokio::sync::{ mpsc, Semaphore };
 
 // ******************************************************************************
@@ -38,16 +38,22 @@ type ReturnMessage = (TiberiusConn, ConnectionStatus, tokio::sync::OwnedSemaphor
 fn db_timing_enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED.get_or_init(|| {
-        std::env::var("EZF_DB_TIMING")
-            .map(|value| matches!(value.trim(), "1" | "true" | "yes" | "on"))
-            .unwrap_or(false)
+        let raw = std::env::var("EZF_DB_TIMING").unwrap_or_default();
+        let enabled = matches!(raw.trim(), "1" | "true" | "yes" | "on");
+        log::info!(
+            target: "MSSQL_POOL_TIMING",
+            "DB_TIMING_CONFIG component=MSSQL_POOL enabled={} env_present={}",
+            enabled,
+            !raw.is_empty(),
+        );
+        enabled
     })
 }
 
 fn should_validate_connection(
     idle_duration: Duration,
     validation_interval: Duration,
-    force_validation: bool,
+    force_validation: bool
 ) -> bool {
     force_validation || validation_interval.is_zero() || idle_duration >= validation_interval
 }
@@ -61,7 +67,7 @@ fn log_checkout_timing(
     pool_size: usize,
     active: usize,
     mode: &str,
-    validation_interval: Duration,
+    validation_interval: Duration
 ) {
     if !db_timing_enabled() {
         return;
@@ -69,7 +75,7 @@ fn log_checkout_timing(
     let utilization = if pool_size == 0 {
         0.0
     } else {
-        active as f64 * 100.0 / pool_size as f64
+        ((active as f64) * 100.0) / (pool_size as f64)
     };
     log::info!(
         target: "MSSQL_POOL_TIMING",
@@ -90,13 +96,23 @@ fn log_pool_snapshot(pool: &Pool) {
     let mut available = 0usize;
     for slot in &pool.slots {
         match &*slot.lock().unwrap() {
-            Slot::Checkedout => active += 1,
-            Slot::Empty => empty += 1,
-            Slot::Avalable(_, _, _) => available += 1,
+            Slot::Checkedout => {
+                active += 1;
+            }
+            Slot::Empty => {
+                empty += 1;
+            }
+            Slot::Avalable(_, _, _) => {
+                available += 1;
+            }
         }
     }
     let capacity = pool.slots.len();
-    let utilization = if capacity == 0 { 0.0 } else { active as f64 * 100.0 / capacity as f64 };
+    let utilization = if capacity == 0 {
+        0.0
+    } else {
+        ((active as f64) * 100.0) / (capacity as f64)
+    };
     log::info!(
         target: "MSSQL_POOL_TIMING",
         "DB_POOL_SNAPSHOT active={} available={} empty={} capacity={} utilization_pct={:.2}",
@@ -118,7 +134,7 @@ impl Pool {
     pub fn new(
         mgr: ConnectionManager,
         poolsize: usize,
-        validation_interval: Duration,
+        validation_interval: Duration
     ) -> Arc<Self> {
         assert!(poolsize > 0, "MSSQL connection pool size must be greater than zero");
 
@@ -150,7 +166,9 @@ impl Pool {
                 ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
                 loop {
                     ticker.tick().await;
-                    let Some(pool) = weak_pool.upgrade() else { break; };
+                    let Some(pool) = weak_pool.upgrade() else {
+                        break;
+                    };
                     log_pool_snapshot(&pool);
                 }
             });
@@ -171,7 +189,9 @@ impl Pool {
             .acquire_owned().await
             .map_err(|_| PoolError)?;
         let semaphore_wait = wait_started.elapsed();
-        let active_after_acquire = self.slots.len().saturating_sub(self.capacity.available_permits());
+        let active_after_acquire = self.slots
+            .len()
+            .saturating_sub(self.capacity.available_permits());
 
         // Reserve a concrete slot synchronously before awaiting any database I/O.
         // This prevents callers from racing for the same slot despite distinct permits.
@@ -187,15 +207,23 @@ impl Pool {
         let checked_out = match slot {
             Slot::Avalable(mut conn, returned_at, force_validation) => {
                 let must_validate = should_validate_connection(
-                    returned_at.elapsed(), self.validation_interval, force_validation,
+                    returned_at.elapsed(),
+                    self.validation_interval,
+                    force_validation
                 );
                 if must_validate {
-                    validation_mode = if force_validation { "ping_forced_after_error" } else { "ping" };
+                    validation_mode = if force_validation {
+                        "ping_forced_after_error"
+                    } else {
+                        "ping"
+                    };
                     let ping_started = Instant::now();
                     let validation = conn.execute("SELECT 1", &[]).await;
                     validation_duration = ping_started.elapsed();
                     if validation.is_err() {
-                        log::debug!("MSSQL POOL rebuilding stale connection after checkout validation");
+                        log::debug!(
+                            "MSSQL POOL rebuilding stale connection after checkout validation"
+                        );
                         let connect_started = Instant::now();
                         let replacement = self.mgr.connect().await;
                         connect_duration = connect_started.elapsed();
@@ -203,12 +231,18 @@ impl Pool {
                             Ok(replacement) => {
                                 validation_mode = "reconnected";
                                 replacement
-                            },
+                            }
                             Err(error) => {
                                 log_checkout_timing(
-                                    checkout_started.elapsed(), semaphore_wait, reserve_duration,
-                                    validation_duration, connect_duration, self.slots.len(),
-                                    active_after_acquire, "reconnect_failed", self.validation_interval,
+                                    checkout_started.elapsed(),
+                                    semaphore_wait,
+                                    reserve_duration,
+                                    validation_duration,
+                                    connect_duration,
+                                    self.slots.len(),
+                                    active_after_acquire,
+                                    "reconnect_failed",
+                                    self.validation_interval
                                 );
                                 return Err(error.into());
                             }
@@ -230,9 +264,15 @@ impl Pool {
                     Ok(conn) => conn,
                     Err(error) => {
                         log_checkout_timing(
-                            checkout_started.elapsed(), semaphore_wait, reserve_duration,
-                            validation_duration, connect_duration, self.slots.len(),
-                            active_after_acquire, "connect_failed", self.validation_interval,
+                            checkout_started.elapsed(),
+                            semaphore_wait,
+                            reserve_duration,
+                            validation_duration,
+                            connect_duration,
+                            self.slots.len(),
+                            active_after_acquire,
+                            "connect_failed",
+                            self.validation_interval
                         );
                         return Err(error.into());
                     }
@@ -246,9 +286,15 @@ impl Pool {
 
         let total_duration = checkout_started.elapsed();
         log_checkout_timing(
-            total_duration, semaphore_wait, reserve_duration, validation_duration,
-            connect_duration, self.slots.len(), active_after_acquire, validation_mode,
-            self.validation_interval,
+            total_duration,
+            semaphore_wait,
+            reserve_duration,
+            validation_duration,
+            connect_duration,
+            self.slots.len(),
+            active_after_acquire,
+            validation_mode,
+            self.validation_interval
         );
 
         let tiberius_conn = AsyncMutex::new(Some(checked_out));
@@ -433,9 +479,9 @@ async fn pool_return_inner(pool: Arc<Pool>, tuple: ReturnMessage) -> Result<()> 
 
 #[cfg(test)]
 mod reservation_tests {
-    use super::{reserve_slot, Slot, SlotReservation};
+    use super::{ reserve_slot, Slot, SlotReservation };
     use std::collections::HashSet;
-    use std::sync::{Arc, Barrier, Mutex};
+    use std::sync::{ Arc, Barrier, Mutex };
     use std::thread;
 
     #[test]
@@ -445,18 +491,22 @@ mod reservation_tests {
 
         assert!(should_validate_connection(Duration::ZERO, Duration::ZERO, false));
         assert!(should_validate_connection(Duration::from_millis(1), Duration::ZERO, false));
-        assert!(!should_validate_connection(Duration::from_secs(29), Duration::from_secs(30), false));
-        assert!(should_validate_connection(Duration::from_secs(30), Duration::from_secs(30), false));
-        assert!(should_validate_connection(Duration::from_secs(31), Duration::from_secs(30), false));
+        assert!(
+            !should_validate_connection(Duration::from_secs(29), Duration::from_secs(30), false)
+        );
+        assert!(
+            should_validate_connection(Duration::from_secs(30), Duration::from_secs(30), false)
+        );
+        assert!(
+            should_validate_connection(Duration::from_secs(31), Duration::from_secs(30), false)
+        );
         assert!(should_validate_connection(Duration::ZERO, Duration::from_secs(30), true));
     }
 
     #[test]
     fn concurrent_reservations_claim_distinct_slots() {
         const SIZE: usize = 12;
-        let slots = Arc::new(
-            (0..SIZE).map(|_| Mutex::new(Slot::Empty)).collect::<Vec<_>>()
-        );
+        let slots = Arc::new((0..SIZE).map(|_| Mutex::new(Slot::Empty)).collect::<Vec<_>>());
         let cursor = Arc::new(Mutex::new(0usize));
         let barrier = Arc::new(Barrier::new(SIZE));
 

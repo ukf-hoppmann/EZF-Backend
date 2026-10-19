@@ -28,7 +28,8 @@ use welds::connections::Param;
 fn db_timing_enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED.get_or_init(|| {
-        std::env::var("EZF_DB_TIMING")
+        std::env
+            ::var("EZF_DB_TIMING")
             .map(|value| matches!(value.trim(), "1" | "true" | "yes" | "on"))
             .unwrap_or(false)
     })

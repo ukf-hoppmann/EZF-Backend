@@ -103,6 +103,15 @@ impl IPlugin for MolgenDb {
             return true;
         }
 
+        let raw = std::env::var("EZF_DB_TIMING").unwrap_or_default();
+        let enabled = matches!(raw.trim(), "1" | "true" | "yes" | "on");
+        log::info!(
+            target: "MolgenDB_TIMING",
+            "DB_TIMING_CONFIG component=MolgenDB enabled={} env_present={}",
+            enabled,
+            !raw.is_empty(),
+        );
+
         let Some(plugin_directory) = host_services.plugin_directory() else {
             log::error!("Internal MolgenDb::on_load -> plugin directory was not supplied by host");
             return false;
