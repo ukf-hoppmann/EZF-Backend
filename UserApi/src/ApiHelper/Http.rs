@@ -6,7 +6,6 @@
 
 #[allow(non_snake_case)]
 pub(crate) mod SecureHttpFactory {
-
     use http::{ StatusCode, Version };
     use openssl::pkcs12::Pkcs12;
     use openssl::pkey::{ PKey, Private };
@@ -14,13 +13,150 @@ pub(crate) mod SecureHttpFactory {
     use openssl::x509::X509;
     use reqwest::header::{ HeaderName, HeaderValue, AUTHORIZATION, CONTENT_TYPE };
     use reqwest::{ Client, ClientBuilder, Method, RequestBuilder };
-    use std::path::Path;
-    use std::time::Duration;
+    use rocket::tokio::sync::Mutex as AsyncMutex;
+    use sha2::{ Digest, Sha256 };
+    use std::{ collections::HashMap, path::Path, sync::Arc, time::{ Duration, Instant } };
 
     use super::SecureHttpResponse;
 
     const DEFAULT_CONNECT_TIMEOUT_SECS: f64 = 10.0;
     const DEFAULT_REQUEST_TIMEOUT_SECS: f64 = 60.0;
+
+    /// A reusable cache of `reqwest::Client`s keyed by their effective TLS, client-certificate,
+    /// and timeout configuration. A client built with relaxed certificate checks or a client
+    /// identity must never be reused for a different security profile.
+    #[derive(Clone, Default)]
+    pub(crate) struct ReusableHttpClientPool {
+        clients: Arc<AsyncMutex<HashMap<HttpClientKey, Client>>>,
+    }
+
+    #[derive(Clone, Debug, Eq, PartialEq, Hash)]
+    struct HttpClientKey {
+        accept_invalid_tls: bool,
+        connect_timeout_nanos: Option<u128>,
+        request_timeout_nanos: Option<u128>,
+        identity_path: Option<String>,
+        // Never keep the passphrase itself in the map key. The fingerprint is only used to avoid
+        // crossing client-certificate profiles when a caller configures different identities.
+        identity_passphrase_fingerprint: Option<[u8; 32]>,
+    }
+
+    impl HttpClientKey {
+        fn new(
+            path: &str,
+            issecured: bool,
+            phrase: &str,
+            selfsignedcert: bool,
+            connect_timeout: Option<Duration>,
+            request_timeout: Option<Duration>
+        ) -> Self {
+            let uses_identity = issecured && !phrase.is_empty();
+            let identity_path = uses_identity.then(|| path.to_owned());
+            let identity_passphrase_fingerprint = uses_identity.then(|| {
+                let digest = Sha256::digest(phrase.as_bytes());
+                let mut fingerprint = [0_u8; 32];
+                fingerprint.copy_from_slice(&digest);
+                fingerprint
+            });
+
+            Self {
+                accept_invalid_tls: selfsignedcert,
+                connect_timeout_nanos: connect_timeout.map(|value| value.as_nanos()),
+                request_timeout_nanos: request_timeout.map(|value| value.as_nanos()),
+                identity_path,
+                identity_passphrase_fingerprint,
+            }
+        }
+    }
+
+    pub(crate) struct ReusableClientLease {
+        pub(crate) client: Client,
+        /// Time spent constructing a new client; zero when a cached client is reused.
+        pub(crate) client_build_us: u128,
+        /// Time spent waiting for/accessing the cache, excluding client construction.
+        pub(crate) client_acquire_us: u128,
+    }
+
+    impl ReusableHttpClientPool {
+        /// Return a client for this exact security profile. `reuse=false` is intentionally
+        /// available for controlled A/B performance runs; production defaults to reuse.
+        pub(crate) async fn acquire(
+            &self,
+            path: &str,
+            issecured: bool,
+            phrase: &str,
+            selfsignedcert: bool,
+            connect_timeout: Option<Duration>,
+            request_timeout: Option<Duration>,
+            reuse: bool
+        ) -> Result<ReusableClientLease, String> {
+            let acquire_started = Instant::now();
+            let key = HttpClientKey::new(
+                path,
+                issecured,
+                phrase,
+                selfsignedcert,
+                connect_timeout,
+                request_timeout
+            );
+
+            if !reuse {
+                let client_acquire_us = acquire_started.elapsed().as_micros();
+                let client_build_started = Instant::now();
+                let client = build_client(
+                    path,
+                    issecured,
+                    phrase,
+                    selfsignedcert,
+                    connect_timeout,
+                    request_timeout
+                ).await?;
+                return Ok(ReusableClientLease {
+                    client,
+                    client_build_us: client_build_started.elapsed().as_micros(),
+                    client_acquire_us,
+                });
+            }
+
+            // Keep the lock through first construction so concurrent cold-start requests do not
+            // all build identical clients at once. The lock is not held during HTTP requests.
+            let mut clients = self.clients.lock().await;
+            if let Some(client) = clients.get(&key) {
+                return Ok(ReusableClientLease {
+                    client: client.clone(),
+                    client_build_us: 0,
+                    client_acquire_us: acquire_started.elapsed().as_micros(),
+                });
+            }
+
+            let client_acquire_us = acquire_started.elapsed().as_micros();
+            let client_build_started = Instant::now();
+            let client = build_client(
+                path,
+                issecured,
+                phrase,
+                selfsignedcert,
+                connect_timeout,
+                request_timeout
+            ).await?;
+            let client_build_us = client_build_started.elapsed().as_micros();
+            clients.insert(key, client.clone());
+
+            Ok(ReusableClientLease {
+                client,
+                client_build_us,
+                client_acquire_us,
+            })
+        }
+
+        #[cfg(test)]
+        fn cached_client_count(&self) -> usize {
+            self.clients
+                .try_lock()
+                .map(|clients| clients.len())
+                .unwrap_or(usize::MAX)
+        }
+    }
 
     pub async fn Get(
         path: &str,
@@ -283,7 +419,7 @@ pub(crate) mod SecureHttpFactory {
             .map_err(|error| format!("failed to parse client private key PEM: {}", error))
     }
 
-    fn parse_connect_timeout(timeout: Option<&str>) -> Result<Option<Duration>, String> {
+    pub(crate) fn parse_connect_timeout(timeout: Option<&str>) -> Result<Option<Duration>, String> {
         let Some(timeout) = timeout else {
             return Ok(Some(Duration::from_secs_f64(DEFAULT_CONNECT_TIMEOUT_SECS)));
         };
@@ -310,7 +446,7 @@ pub(crate) mod SecureHttpFactory {
         Ok(Some(Duration::from_secs_f64(seconds)))
     }
 
-    fn parse_request_timeout(
+    pub(crate) fn parse_request_timeout(
         connect_timeout: Option<Duration>
     ) -> Result<Option<Duration>, String> {
         let env_timeout = std::env::var("SECURE_HTTP_REQUEST_TIMEOUT_SECS").ok();
@@ -489,6 +625,115 @@ pub(crate) mod SecureHttpFactory {
 
     fn log_http_error(message: &'static str, detail: &str) {
         log::error!(target: crate::LOGGER_TARGET, "{}: {}", message, detail);
+    }
+
+    #[cfg(test)]
+    mod reusable_client_tests {
+        use super::*;
+
+        #[test]
+        fn client_key_separates_tls_and_client_certificate_profiles() {
+            let connect_timeout = Some(Duration::from_secs(10));
+            let request_timeout = Some(Duration::from_secs(60));
+
+            let strict_tls = HttpClientKey::new(
+                "/unused",
+                false,
+                "",
+                false,
+                connect_timeout,
+                request_timeout
+            );
+            let relaxed_tls = HttpClientKey::new(
+                "/unused",
+                false,
+                "",
+                true,
+                connect_timeout,
+                request_timeout
+            );
+            assert_ne!(strict_tls, relaxed_tls);
+
+            let certificate_a = HttpClientKey::new(
+                "/cert-a",
+                true,
+                "phrase-a",
+                false,
+                connect_timeout,
+                request_timeout
+            );
+            let certificate_b_path = HttpClientKey::new(
+                "/cert-b",
+                true,
+                "phrase-a",
+                false,
+                connect_timeout,
+                request_timeout
+            );
+            let certificate_b_phrase = HttpClientKey::new(
+                "/cert-a",
+                true,
+                "phrase-b",
+                false,
+                connect_timeout,
+                request_timeout
+            );
+            assert_ne!(certificate_a, certificate_b_path);
+            assert_ne!(certificate_a, certificate_b_phrase);
+
+            // Paths/passphrases that are irrelevant because no client identity is configured do
+            // not fragment the cache into needless duplicate clients.
+            let no_identity_a = HttpClientKey::new(
+                "/ignored-a",
+                false,
+                "",
+                false,
+                connect_timeout,
+                request_timeout
+            );
+            let no_identity_b = HttpClientKey::new(
+                "/ignored-b",
+                false,
+                "",
+                false,
+                connect_timeout,
+                request_timeout
+            );
+            assert_eq!(no_identity_a, no_identity_b);
+        }
+
+        #[rocket::async_test]
+        async fn reusable_client_pool_reuses_same_profile_and_keeps_tls_profiles_separate() {
+            let pool = ReusableHttpClientPool::default();
+            let connect_timeout = Some(Duration::from_secs(2));
+            let request_timeout = Some(Duration::from_secs(5));
+
+            let first = pool
+                .acquire("", false, "", false, connect_timeout, request_timeout, true).await
+                .expect("first client should build");
+            assert_eq!(pool.cached_client_count(), 1);
+
+            let second = pool
+                .acquire("", false, "", false, connect_timeout, request_timeout, true).await
+                .expect("same profile should reuse cached client");
+            assert_eq!(second.client_build_us, 0);
+            assert_eq!(pool.cached_client_count(), 1);
+
+            let relaxed_tls = pool
+                .acquire("", false, "", true, connect_timeout, request_timeout, true).await
+                .expect("different TLS profile should build its own client");
+            assert_eq!(pool.cached_client_count(), 2);
+
+            let relaxed_tls_reuse = pool
+                .acquire("", false, "", true, connect_timeout, request_timeout, true).await
+                .expect("relaxed TLS profile should reuse its own client");
+            assert_eq!(relaxed_tls_reuse.client_build_us, 0);
+            assert_eq!(pool.cached_client_count(), 2);
+
+            // Keep the handles live through the assertions; both lease clients are independent
+            // clones of their respective cached profile.
+            let _ = (first.client, second.client, relaxed_tls.client, relaxed_tls_reuse.client);
+        }
     }
 }
 

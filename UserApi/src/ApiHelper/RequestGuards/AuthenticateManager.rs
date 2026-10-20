@@ -10,12 +10,15 @@ use jsonwebtoken::{ errors::ErrorKind, TokenData };
 use rocket::{ http::Cookie, tokio::sync::Mutex as AsyncMutex };
 use serde::Deserialize;
 use serde_json::Value;
-use std::{ collections::HashMap, env, path::PathBuf, sync::{ Arc, Mutex, RwLock } };
+use std::{ collections::HashMap, env, path::PathBuf, sync::{ Arc, Mutex, RwLock }, time::Instant };
 use uuid::Uuid;
 use rand::TryRngCore;
+use reqwest::header::{ HeaderValue, AUTHORIZATION, CONTENT_TYPE };
 use ApplicationConfig::MainConfig;
 use UseCases::{ UserIdentity::{ Application::service::UserService, Domain::UserCore::UserCore } };
 use crate::ApiHelper::{
+    Http::SecureHttpFactory::ReusableHttpClientPool,
+    PerformanceTiming,
     RequestGuards::{
         AuthError,
         AuthHelper::AuthHelper::{ self, TokenResponse },
@@ -30,6 +33,7 @@ use crate::ApiHelper::{
 use crate::ApiHelper::Http::AUTHORIZATION_BEARER_HEADER;
 
 const REFRESH_SKEW_SECONDS: i64 = 60;
+const USERINFO_CLIENT_REUSE_ENV: &str = "EZF_USERINFO_CLIENT_REUSE";
 
 #[derive(Default, Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -239,15 +243,143 @@ pub(crate) struct AuthService {
     cookie_policy: CookiePolicy,
     sessions: SessionStore,
     verifiers: Arc<RwLock<VerifierStore>>,
+    user_info_clients: ReusableHttpClientPool,
+    reuse_user_info_client: bool,
 }
 
 impl AuthService {
     pub(crate) fn new(config: Arc<MainConfig>, cookie_policy: CookiePolicy) -> Self {
+        let reuse_user_info_client = env
+            ::var(USERINFO_CLIENT_REUSE_ENV)
+            .ok()
+            .and_then(|value| super::bool_from_env(&value))
+            .unwrap_or(true);
+        log::info!(
+            target: crate::LOGGER_TARGET,
+            "API_USERINFO_CLIENT_CONFIG reuse_enabled={}",
+            reuse_user_info_client
+        );
+
         Self {
             config,
             cookie_policy,
             sessions: SessionStore::default(),
             verifiers: Arc::new(RwLock::new(VerifierStore::default())),
+            user_info_clients: ReusableHttpClientPool::default(),
+            reuse_user_info_client,
+        }
+    }
+
+    /// Fetch and deserialize the OIDC UserInfo response while keeping all timing diagnostics
+    /// data-minimal. Logs contain only durations, HTTP status and a categorical result; neither
+    /// the access token nor response body/claims are logged.
+    pub(crate) async fn fetch_user_info(
+        &self,
+        path: &PathBuf,
+        access_token: &str,
+        endpoint: &str
+    ) -> Result<UserInfo, String> {
+        let total_started = Instant::now();
+        let mut client_build_us = 0_u128;
+        let mut client_acquire_us = 0_u128;
+        let mut send_us = 0_u128;
+        let mut body_read_us = 0_u128;
+        let mut deserialize_us = 0_u128;
+        let mut status: Option<u16> = None;
+
+        let result: Result<UserInfo, &'static str> = (async {
+            let connect_timeout = crate::ApiHelper::Http::SecureHttpFactory
+                ::parse_connect_timeout(None)
+                .map_err(|_| "client_config_error")?;
+            let request_timeout = crate::ApiHelper::Http::SecureHttpFactory
+                ::parse_request_timeout(connect_timeout)
+                .map_err(|_| "client_config_error")?;
+            let path_string = path.to_string_lossy().into_owned();
+            let allow_invalid_tls = super::oidc_allow_insecure_tls(self.config.as_ref());
+
+            let lease = self.user_info_clients
+                .acquire(
+                    &path_string,
+                    false,
+                    "",
+                    allow_invalid_tls,
+                    connect_timeout,
+                    request_timeout,
+                    self.reuse_user_info_client
+                ).await
+                .map_err(|_| "client_error")?;
+            client_build_us = lease.client_build_us;
+            client_acquire_us = lease.client_acquire_us;
+
+            let mut authorization = HeaderValue::from_str(
+                &format!("Bearer {access_token}")
+            ).map_err(|_| "request_config_error")?;
+            authorization.set_sensitive(true);
+            let request = lease.client
+                .get(endpoint)
+                .header(AUTHORIZATION, authorization)
+                .header(CONTENT_TYPE, "application/json");
+
+            let send_started = Instant::now();
+            let response = request.send().await.map_err(|_| {
+                send_us = send_started.elapsed().as_micros();
+                "send_error"
+            })?;
+            send_us = send_started.elapsed().as_micros();
+            let response_status = response.status();
+            status = Some(response_status.as_u16());
+
+            let body_started = Instant::now();
+            let body = response.bytes().await.map_err(|_| {
+                body_read_us = body_started.elapsed().as_micros();
+                "body_read_error"
+            })?;
+            body_read_us = body_started.elapsed().as_micros();
+
+            if !response_status.is_success() {
+                return Err("http_status_error");
+            }
+
+            let deserialize_started = Instant::now();
+            let user_info = serde_json::from_slice::<UserInfo>(&body).map_err(|_| {
+                deserialize_us = deserialize_started.elapsed().as_micros();
+                "deserialize_error"
+            })?;
+            deserialize_us = deserialize_started.elapsed().as_micros();
+            Ok(user_info)
+        }).await;
+
+        let result_label = match &result {
+            Ok(_) => "success",
+            Err(label) => *label,
+        };
+        if PerformanceTiming::enabled() {
+            log::info!(
+                target: crate::LOGGER_TARGET,
+                "API_USERINFO_TIMING client_build_us={} client_acquire_us={} send_us={} body_read_us={} deserialize_us={} total_us={} status={} result={}",
+                client_build_us,
+                client_acquire_us,
+                send_us,
+                body_read_us,
+                deserialize_us,
+                total_started.elapsed().as_micros(),
+                status.map(|value| value.to_string()).unwrap_or_else(|| "none".to_owned()),
+                result_label,
+            );
+        }
+
+        match result {
+            Ok(user_info) => Ok(user_info),
+            Err("http_status_error") => Err(format!("HTTP status {}", status.unwrap_or_default())),
+            Err("client_config_error") =>
+                Err("Invalid UserInfo HTTP client configuration".to_owned()),
+            Err("client_error") => Err("Unable to create UserInfo HTTP client".to_owned()),
+            Err("request_config_error") =>
+                Err("Unable to construct UserInfo HTTP request".to_owned()),
+            Err("send_error") => Err("UserInfo HTTP request failed".to_owned()),
+            Err("body_read_error") => Err("Unable to read UserInfo HTTP response".to_owned()),
+            Err("deserialize_error") => Err("Unable to deserialize UserInfo response".to_owned()),
+            Err(_) => Err("UserInfo request failed".to_owned()),
         }
     }
 

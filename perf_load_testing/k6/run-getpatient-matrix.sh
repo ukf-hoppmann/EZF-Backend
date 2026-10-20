@@ -30,16 +30,63 @@ REQUIRE_TIMING_LOGS="${REQUIRE_TIMING_LOGS:-1}"
 BACKEND_TIMING_ENV_CONFIRMED="${BACKEND_TIMING_ENV_CONFIRMED:-0}"
 TIMING_TAIL_STARTUP_DELAY_SECONDS="${TIMING_TAIL_STARTUP_DELAY_SECONDS:-0.25}"
 PROCESS_METRICS_INTERVAL_SECONDS="${PROCESS_METRICS_INTERVAL_SECONDS:-1}"
-DB_METRICS_INTERVAL_SECONDS="${DB_METRICS_INTERVAL_SECONDS:-5}"
+DB_METRICS_INTERVAL_SECONDS="${DB_METRICS_INTERVAL_SECONDS:-1}"
 DB_SERVER="${DB_SERVER:-}"
 DB_NAME="${DB_NAME:-}"
 DB_LOGIN="${DB_LOGIN:-}"
+# This runner is used for DB-capacity diagnosis: fail closed if SQL telemetry was
+# not explicitly configured instead of producing a matrix full of silent NA values.
+REQUIRE_SQL_METRICS="${REQUIRE_SQL_METRICS:-1}"
+DB_COLLECTOR_STARTUP_TIMEOUT_SECONDS="${DB_COLLECTOR_STARTUP_TIMEOUT_SECONDS:-20}"
 POOL_SIZE="${POOL_SIZE:-10}"
 LOADS="${LOADS:-10 25 50 100 250 500 1000}"
 read -r -a LOAD_ARRAY <<< "$LOADS"
 PROCESS_COLLECTOR="$PERF_ROOT/ops/collect-process-metrics.sh"
 DB_COLLECTOR="$PERF_ROOT/db/collect-db-metrics.sh"
 TIMING_SUMMARIZER="$PERF_ROOT/ops/summarize-db-timings.py"
+
+wait_for_db_collector_sample() {
+  local pid="$1" csv_file="$2" collector_log="$3" error_file="$4"
+  local timeout="${DB_COLLECTOR_STARTUP_TIMEOUT_SECONDS:-20}"
+  local deadline=$((SECONDS + timeout))
+  local lines="0" state=""
+
+  while (( SECONDS <= deadline )); do
+    if [[ -s "$error_file" ]]; then
+      echo "SQL Server collector recorded an error before its first sample: $error_file" >&2
+      [[ -s "$collector_log" ]] && tail -n 30 "$collector_log" >&2 || true
+      tail -n 30 "$error_file" >&2 || true
+      return 1
+    fi
+
+    if [[ -f "$csv_file" ]]; then
+      lines="$(wc -l < "$csv_file" | tr -d ' ')"
+      if [[ "$lines" =~ ^[0-9]+$ ]] && (( lines > 1 )); then
+        echo "SQL Server collector ready: received first DMV sample in $csv_file"
+        return 0
+      fi
+    fi
+
+    # Detect an exited child promptly; on macOS and Linux a terminated child can
+    # remain visible until wait(), so inspect its process state as well as kill -0.
+    if ! kill -0 "$pid" 2>/dev/null; then
+      break
+    fi
+    state="$(ps -o stat= -p "$pid" 2>/dev/null | tr -d '[:space:]' || true)"
+    if [[ -z "$state" || "$state" == Z* ]]; then
+      break
+    fi
+    sleep 0.25
+  done
+
+  echo "SQL Server collector failed to produce a sample within ${timeout}s." >&2
+  echo "Collector log: $collector_log" >&2
+  echo "Metrics CSV: $csv_file" >&2
+  echo "SQL errors: $error_file" >&2
+  [[ -s "$collector_log" ]] && tail -n 40 "$collector_log" >&2 || true
+  [[ -s "$error_file" ]] && tail -n 40 "$error_file" >&2 || true
+  return 1
+}
 
 resolve_k6() {
   if [[ -n "$K6_BIN" && -x "$K6_BIN" ]]; then printf '%s\n' "$K6_BIN"; return; fi
@@ -74,22 +121,37 @@ verify_timing_environment() {
     return 1
   fi
 
-  if grep -Eiq '(^|[[:space:]])EZF_DB_TIMING=(1|true|yes|on)([[:space:]]|$)' <<< "$environment_dump"; then
-    echo "Timing environment: EZF_DB_TIMING is enabled in backend PID $pid."
-    return 0
-  fi
+  local missing=0
+  local name
+  for name in EZF_DB_TIMING EZF_API_TIMING; do
+    if grep -Eiq "(^|[[:space:]])${name}=(1|true|yes|on)([[:space:]]|$)" <<< "$environment_dump"; then
+      printf 'Timing environment: %s is enabled in backend PID %s.\n' "$name" "$pid"
+    else
+      printf 'Required timing variable %s=1 is not present in backend PID %s startup environment.\n' "$name" "$pid" >&2
+      missing=1
+    fi
+  done
 
-  echo "EZF_DB_TIMING=1 is not present in backend PID $pid's startup environment." >&2
-  echo "Restart the backend with perf_load_testing/ops/start-backend-with-db-timing.sh; setting the variable in the k6/runner shell is not sufficient." >&2
-  return 1
+  if (( missing != 0 )); then
+    echo "Restart the backend with perf_load_testing/ops/start-backend-with-db-timing.sh; it exports both EZF_DB_TIMING=1 and EZF_API_TIMING=1. Setting variables only in the k6/runner shell is not sufficient." >&2
+    return 1
+  fi
+  return 0
 }
 
 require_timing_records() {
   local log_file="$1"
   local missing=0
   local marker count
+  local required_markers=(API_PLUGIN_TIMING PATIENT_TIMING DB_QUERY_TIMING DB_POOL_TIMING)
 
-  for marker in PATIENT_TIMING DB_QUERY_TIMING DB_POOL_TIMING; do
+  # The backend-capacity route intentionally bypasses authentication, so it cannot
+  # produce UserInfo measurements. Protected-session runs must produce them.
+  if [[ "$AUTH_MODE" == "session" ]]; then
+    required_markers+=(API_USERINFO_TIMING)
+  fi
+
+  for marker in "${required_markers[@]}"; do
     count="$(grep -c "$marker" "$log_file" 2>/dev/null || true)"
     if [[ "${count:-0}" -gt 0 ]]; then
       printf '  %-18s %s record(s)\n' "$marker" "$count"
@@ -103,13 +165,26 @@ require_timing_records() {
     echo "Required timing records are missing from: $log_file" >&2
     echo "Timing component diagnostics from the full backend application log:" >&2
     if [[ -n "$BACKEND_LOG_FILE" && -f "$BACKEND_LOG_FILE" ]]; then
-      if ! grep 'DB_TIMING_CONFIG' "$BACKEND_LOG_FILE" | tail -n 12 >&2; then
-        echo "  No DB_TIMING_CONFIG diagnostics found. The running binary/plugins may predate this diagnostic change, or these components did not execute." >&2
+      local diagnostics
+      diagnostics="$(grep -E 'API_TIMING_CONFIG|DB_TIMING_CONFIG' "$BACKEND_LOG_FILE" | tail -n 20 || true)"
+      if [[ -n "$diagnostics" ]]; then
+        printf '%s\n' "$diagnostics" >&2
+      else
+        echo "  No API_TIMING_CONFIG or DB_TIMING_CONFIG diagnostics found." >&2
+      fi
+      if ! grep -q 'API_TIMING_CONFIG component=UserApi enabled=true env_present=true' "$BACKEND_LOG_FILE"; then
+        echo "  Missing enabled UserApi timing diagnostic: check EZF_API_TIMING=1 in the backend process, then rebuild/restart the main backend binary." >&2
+      fi
+      if [[ "$AUTH_MODE" == "session" ]] && ! grep -q 'API_USERINFO_CLIENT_CONFIG reuse_enabled=' "$BACKEND_LOG_FILE"; then
+        echo "  Missing API_USERINFO_CLIENT_CONFIG diagnostic: rebuild/restart with the UserInfo client-pool change before comparing reuse modes." >&2
+      fi
+      if ! grep -q 'DB_TIMING_CONFIG .*enabled=true env_present=true' "$BACKEND_LOG_FILE"; then
+        echo "  Missing enabled DB timing diagnostic: check EZF_DB_TIMING=1, rebuild/reload the DB pool and instrumented plugin libraries, and verify the application log path." >&2
       fi
     else
       echo "  BACKEND_LOG_FILE is not readable." >&2
     fi
-    echo "If a component says enabled=false, restart it with EZF_DB_TIMING=1. If a component has no diagnostic, rebuild/redeploy that component and verify this BASE_URL reaches this backend process." >&2
+    echo "The API and DB timings have separate switches: EZF_API_TIMING enables API_PLUGIN_TIMING and API_USERINFO_TIMING; EZF_DB_TIMING enables DB_QUERY_TIMING and DB_POOL_TIMING." >&2
     return 1
   fi
 }
@@ -150,10 +225,28 @@ case "$REQUIRE_TIMING_LOGS" in
   0|false|no|off) ;;
   *) echo "REQUIRE_TIMING_LOGS must be 1 or 0 (got: $REQUIRE_TIMING_LOGS)." >&2; exit 2 ;;
 esac
+if [[ ! "$DB_COLLECTOR_STARTUP_TIMEOUT_SECONDS" =~ ^[1-9][0-9]*$ ]]; then
+  echo "DB_COLLECTOR_STARTUP_TIMEOUT_SECONDS must be a positive integer." >&2
+  exit 2
+fi
+case "$REQUIRE_SQL_METRICS" in
+  1|true|yes|on) REQUIRE_SQL_METRICS=1 ;;
+  0|false|no|off) REQUIRE_SQL_METRICS=0 ;;
+  *) echo "REQUIRE_SQL_METRICS must be 1 or 0 (got: $REQUIRE_SQL_METRICS)." >&2; exit 2 ;;
+esac
+if [[ "$REQUIRE_SQL_METRICS" == "1" && ( -z "$DB_SERVER" || -z "$DB_NAME" ) ]]; then
+  echo "SQL Server instrumentation is required but DB_SERVER and/or DB_NAME is missing." >&2
+  echo "Set DB_SERVER, DB_NAME, and the sqlcmd authentication options (for example SQLCMD_EXTRA_ARGS=-E) before running the matrix." >&2
+  echo "Use REQUIRE_SQL_METRICS=0 only for an intentional run without SQL Server DMV samples." >&2
+  exit 2
+fi
 if [[ -n "$DB_SERVER" || -n "$DB_NAME" ]]; then
   : "${DB_SERVER:?Set DB_SERVER when enabling SQL DMV collection}"
   : "${DB_NAME:?Set DB_NAME when enabling SQL DMV collection}"
   command -v sqlcmd >/dev/null 2>&1 || { echo "sqlcmd is required when DB_SERVER/DB_NAME are set." >&2; exit 2; }
+fi
+if [[ "$REQUIRE_SQL_METRICS" == "1" ]]; then
+  echo "SQL Server instrumentation required: server=$DB_SERVER database=$DB_NAME pool_size=$POOL_SIZE interval=${DB_METRICS_INTERVAL_SECONDS}s"
 fi
 
 mkdir -p "$RESULT_ROOT"
@@ -164,7 +257,7 @@ if [[ -n "$BACKEND_LOG_FILE" ]]; then
 fi
 MATRIX="$RESULT_ROOT/matrix.csv"
 TIMING_SUMMARY="$RESULT_ROOT/timing-summary.csv"
-printf 'run_label,vus,total_requests,rps,p50_ms,p95_ms,p99_ms,failed_rate,status_200,status_401,status_403,status_429,status_500,status_503,other_status,cpu_avg_pct,rss_avg_mb,rss_max_mb,threads_avg,threads_max,pool_active_avg,pool_active_max,pool_capacity,pool_util_avg_pct,pool_util_p95_pct,pool_util_max_pct,db_sessions_avg,db_sessions_max,db_running_requests_avg,db_running_requests_max,db_cpu_ms_avg,db_wait_ms_avg,db_max_elapsed_ms_max,sql_sessions_pool_ratio_avg_pct,timing_status\n' > "$MATRIX"
+printf 'run_label,vus,total_requests,rps,p50_ms,p95_ms,p99_ms,failed_rate,status_200,status_401,status_403,status_429,status_500,status_503,other_status,cpu_avg_pct,rss_avg_mb,rss_max_mb,threads_avg,threads_max,pool_active_avg,pool_active_max,pool_capacity,pool_util_avg_pct,pool_util_p95_pct,pool_util_max_pct,db_sessions_avg,db_sessions_max,db_running_requests_avg,db_running_requests_max,db_active_request_cpu_ms_avg,db_active_request_elapsed_minus_cpu_ms_avg,db_max_elapsed_ms_max,sql_sessions_pool_ratio_avg_pct,timing_status,sql_metrics_status,sql_process_cpu_pct_avg,sql_process_cpu_pct_max,sql_system_idle_pct_avg,sql_runnable_tasks_avg,sql_runnable_tasks_max,sql_blocking_requests_max,sql_active_workers_avg,sql_available_workers_estimate_min,sql_worker_queue_max,sql_memory_grants_pending_max,sql_page_life_expectancy_min,sql_instance_batch_requests_per_sec_avg,sql_instance_batch_requests_per_sec_max,db_read_iops_avg,db_write_iops_avg,db_read_latency_ms_avg,db_write_latency_ms_avg,db_read_mb_s_avg,db_write_mb_s_avg,sql_process_memory_mb_avg,sql_process_memory_mb_max,sql_host_available_memory_mb_min\n' > "$MATRIX"
 printf 'run_label,vus,event,metric,count,mean,p50,p95,p99,max\n' > "$TIMING_SUMMARY"
 
 MAX_VUS=0
@@ -216,6 +309,7 @@ for vus in "${LOAD_ARRAY[@]}"; do
   timing_capture_pid=""
   timing_stage_ok=1
   timing_status="not_configured"
+  sql_metrics_status="not_configured"
 
   stop_collector() {
     local pid="${1:-}"
@@ -252,6 +346,7 @@ for vus in "${LOAD_ARRAY[@]}"; do
   fi
 
   if [[ -n "$DB_SERVER" ]]; then
+    rm -f "$db_csv" "${db_csv%.csv}.errors.log" "$db_log"
     DB_SERVER="$DB_SERVER" DB_NAME="$DB_NAME" DB_LOGIN="$DB_LOGIN" \
       POOL_SIZE="$POOL_SIZE" \
       DURATION_SECONDS="$((2 * RAMP_SECONDS + HOLD_SECONDS + 20))" \
@@ -259,6 +354,17 @@ for vus in "${LOAD_ARRAY[@]}"; do
       OUTPUT="$db_csv" \
       "$DB_COLLECTOR" >"$db_log" 2>&1 &
     db_pid=$!
+    sql_metrics_status="starting"
+    if ! wait_for_db_collector_sample "$db_pid" "$db_csv" "$db_log" "${db_csv%.csv}.errors.log"; then
+      stop_collector "$db_pid"
+      stop_collector "$process_pid"
+      stop_collector "$timing_capture_pid"
+      echo "Aborting before k6: SQL Server telemetry is not healthy." >&2
+      exit 5
+    fi
+    sql_metrics_status="ok"
+  elif [[ "$REQUIRE_SQL_METRICS" == "0" ]]; then
+    sql_metrics_status="not_configured"
   fi
 
   echo "=== getPatientList @ ${vus} VUs (run=${RUN_LABEL}) ==="
@@ -286,10 +392,27 @@ for vus in "${LOAD_ARRAY[@]}"; do
     fi
   fi
 
+  if [[ -n "$DB_SERVER" ]]; then
+    db_line_count=0
+    if [[ -f "$db_csv" ]]; then db_line_count="$(wc -l < "$db_csv" | tr -d ' ')"; fi
+    if (( db_line_count <= 1 )); then
+      sql_metrics_status="failed_no_samples"
+      echo "ERROR: SQL Server monitoring produced no sample rows for ${vus} VUs. Inspect $db_log and ${db_csv%.csv}.errors.log." >&2
+      if [[ -s "$db_log" ]]; then tail -n 30 "$db_log" >&2; fi
+      if [[ -s "${db_csv%.csv}.errors.log" ]]; then tail -n 30 "${db_csv%.csv}.errors.log" >&2; fi
+    elif [[ -s "${db_csv%.csv}.errors.log" ]]; then
+      sql_metrics_status="failed_collector_errors"
+      echo "ERROR: SQL Server sampler logged errors; inspect ${db_csv%.csv}.errors.log." >&2
+      tail -n 30 "${db_csv%.csv}.errors.log" >&2 || true
+    else
+      sql_metrics_status="ok"
+    fi
+  fi
+
   if [[ -n "$BACKEND_LOG_FILE" ]]; then
-    # Keep only structured timing lines for the per-stage file; retain the raw tail
-    # and tail diagnostics too, so any mismatch can be inspected after the run.
-    grep -E 'PATIENT_TIMING|DB_QUERY_TIMING|DB_POOL_TIMING|DB_POOL_SNAPSHOT' "$timing_raw_log" > "$timing_log" || true
+    # Keep structured timing lines for API/plugin/DB/patient phases in the per-stage
+    # file; retain the raw tail and tail diagnostics for investigating missing records.
+    grep -E 'AUTH_TIMING|API_USERINFO_TIMING|API_PLUGIN_TIMING|API_DISPATCH_SNAPSHOT|PLUGIN_HOST_SNAPSHOT|PATIENT_TIMING|DB_QUERY_TIMING|DB_POOL_TIMING|DB_POOL_SNAPSHOT' "$timing_raw_log" > "$timing_log" || true
     if [[ "$REQUIRE_TIMING_LOGS" =~ ^(1|true|yes|on)$ ]]; then
       echo "Timing-record verification for ${vus} VUs (captured live from backend log):"
       if ! require_timing_records "$timing_log"; then
@@ -408,6 +531,69 @@ PYSUMMARY
     ) || true
   fi
 
+  sql_cpu_avg="NA"; sql_cpu_max="NA"; sql_idle_avg="NA"; sql_runnable_avg="NA"; sql_runnable_max="NA"
+  sql_blocking_max="NA"; sql_workers_avg="NA"; sql_available_workers_estimate_min="NA"; sql_worker_queue_max="NA"
+  sql_memory_grants_max="NA"; sql_ple_min="NA"; sql_batch_rps_avg="NA"; sql_batch_rps_max="NA"
+  db_read_iops_avg="NA"; db_write_iops_avg="NA"
+  db_read_latency_avg="NA"; db_write_latency_avg="NA"; db_read_mb_s_avg="NA"; db_write_mb_s_avg="NA"
+  sql_process_memory_avg="NA"; sql_process_memory_max="NA"; sql_host_available_memory_min="NA"
+  if [[ -s "$db_csv" ]]; then
+    read -r sql_cpu_avg sql_cpu_max sql_idle_avg sql_runnable_avg sql_runnable_max \
+      sql_blocking_max sql_workers_avg sql_available_workers_estimate_min sql_worker_queue_max \
+      sql_memory_grants_max sql_ple_min sql_batch_rps_avg sql_batch_rps_max \
+      db_read_iops_avg db_write_iops_avg db_read_latency_avg db_write_latency_avg db_read_mb_s_avg db_write_mb_s_avg \
+      sql_process_memory_avg sql_process_memory_max sql_host_available_memory_min < <(
+      python3 - "$db_csv" <<'PYDBSUMMARY'
+import csv
+import math
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+fields = {}
+with path.open(newline="", encoding="utf-8") as stream:
+    for row in csv.DictReader(stream):
+        for name in (
+            "sql_process_cpu_pct", "system_idle_pct", "runnable_tasks", "blocking_requests",
+            "active_workers", "available_workers_estimate", "worker_queue_count", "memory_grants_pending",
+            "page_life_expectancy", "sql_instance_batch_requests_per_sec", "db_read_iops", "db_write_iops", "db_avg_read_latency_ms",
+            "db_avg_write_latency_ms", "db_read_mb_s", "db_write_mb_s", "sql_process_memory_mb",
+            "available_physical_memory_mb",
+        ):
+            try:
+                value = float(row.get(name, ""))
+                if math.isfinite(value):
+                    fields.setdefault(name, []).append(value)
+            except (TypeError, ValueError):
+                pass
+
+def avg(name):
+    values = fields.get(name, [])
+    return f"{sum(values) / len(values):.3f}" if values else "NA"
+
+def maximum(name):
+    values = fields.get(name, [])
+    return f"{max(values):.3f}" if values else "NA"
+
+def minimum(name):
+    values = fields.get(name, [])
+    return f"{min(values):.3f}" if values else "NA"
+
+values = [
+    avg("sql_process_cpu_pct"), maximum("sql_process_cpu_pct"), avg("system_idle_pct"),
+    avg("runnable_tasks"), maximum("runnable_tasks"), maximum("blocking_requests"),
+    avg("active_workers"), minimum("available_workers_estimate"), maximum("worker_queue_count"),
+    maximum("memory_grants_pending"), minimum("page_life_expectancy"),
+    avg("sql_instance_batch_requests_per_sec"), maximum("sql_instance_batch_requests_per_sec"),
+    avg("db_read_iops"), avg("db_write_iops"), avg("db_avg_read_latency_ms"), avg("db_avg_write_latency_ms"),
+    avg("db_read_mb_s"), avg("db_write_mb_s"), avg("sql_process_memory_mb"),
+    maximum("sql_process_memory_mb"), minimum("available_physical_memory_mb"),
+]
+print(" ".join(values))
+PYDBSUMMARY
+    ) || true
+  fi
+
   # Use a CSV writer for correct quoting of labels/fields; LC_NUMERIC=C above keeps
   # values generated by awk dot-decimal regardless of the host locale.
   python3 - "$MATRIX" \
@@ -416,7 +602,13 @@ PYSUMMARY
     "$cpu_avg" "$rss_avg_mb" "$rss_max_mb" "$threads_avg" "$threads_max" \
     "$pool_active_avg" "$pool_active_max" "$pool_capacity" "$pool_util_avg" "$pool_util_p95" "$pool_util_max" \
     "$db_sessions_avg" "$db_sessions_max" "$db_requests_avg" "$db_requests_max" \
-    "$db_cpu_avg" "$db_wait_avg" "$db_elapsed_max" "$sql_pool_ratio_avg" "$timing_status" <<'PYCSV'
+    "$db_cpu_avg" "$db_wait_avg" "$db_elapsed_max" "$sql_pool_ratio_avg" "$timing_status" "$sql_metrics_status" \
+    "$sql_cpu_avg" "$sql_cpu_max" "$sql_idle_avg" "$sql_runnable_avg" "$sql_runnable_max" \
+    "$sql_blocking_max" "$sql_workers_avg" "$sql_available_workers_estimate_min" "$sql_worker_queue_max" \
+    "$sql_memory_grants_max" "$sql_ple_min" "$sql_batch_rps_avg" "$sql_batch_rps_max" \
+    "$db_read_iops_avg" "$db_write_iops_avg" \
+    "$db_read_latency_avg" "$db_write_latency_avg" "$db_read_mb_s_avg" "$db_write_mb_s_avg" \
+    "$sql_process_memory_avg" "$sql_process_memory_max" "$sql_host_available_memory_min" <<'PYCSV'
 import csv
 import sys
 from pathlib import Path
@@ -437,6 +629,10 @@ PYCSV
     echo "Timing extraction failed for ${vus} VUs (status=$timing_status). HTTP results were preserved in $MATRIX." >&2
     exit 3
   fi
+  if [[ "$REQUIRE_SQL_METRICS" == "1" && "$sql_metrics_status" != "ok" ]]; then
+    echo "SQL Server instrumentation failed for ${vus} VUs (status=$sql_metrics_status). HTTP results were preserved in $MATRIX." >&2
+    exit 5
+  fi
 done
 
 echo
@@ -451,5 +647,5 @@ if [[ -z "$BACKEND_PID" ]]; then
   echo "  Note: set BACKEND_PID to collect backend CPU/RSS/thread counts."
 fi
 if [[ -z "$DB_SERVER" ]]; then
-  echo "  Note: set DB_SERVER and DB_NAME to collect SQL Server DMV samples. Actual pool occupancy comes from DB_POOL_SNAPSHOT log records."
+  echo "  Note: SQL Server DMV collection was not configured (sql_metrics_status=not_configured). Actual pool occupancy comes from DB_POOL_SNAPSHOT log records."
 fi

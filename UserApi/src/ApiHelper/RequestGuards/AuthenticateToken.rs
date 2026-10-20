@@ -5,7 +5,6 @@
 
 use crate::ApiHelper::{
     AppState::AppState,
-    Http::{ AUTHORIZATION_BEARER_HEADER, JSON_HEADER },
     RequestGuards::{
         AuthError,
         AuthenticateManager::{ AuthService, normalize_group_name },
@@ -14,7 +13,6 @@ use crate::ApiHelper::{
     },
 };
 use crate::ApiHelper::RequestGuards::SID_TOKEN;
-use dyn_fmt::AsStrFormatExt;
 use jsonwebtoken::{ errors::ErrorKind, TokenData };
 use rocket::{ http::Status, request::{ FromRequest, Outcome }, Request };
 use rocket_okapi::request::{ OpenApiFromRequest, RequestHeaderInput };
@@ -201,12 +199,10 @@ async fn validate_session(
         .validate_keycloak_access_token(&keycloak_access_token, &config.oiclientid)
         .map_err(map_jwt_error)?;
 
-    crate::ApiHelper::RequestGuards
-        ::get_oi_endpoint::<crate::ApiHelper::RequestGuards::AuthenticateManager::UserInfo>(
-            config,
+    auth
+        .fetch_user_info(
             path,
-            JSON_HEADER,
-            &AUTHORIZATION_BEARER_HEADER.format(&[&keycloak_access_token]),
+            &keycloak_access_token,
             crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::userinfourl(config).as_str()
         ).await
         .map_err(AuthError::OtherError)?;

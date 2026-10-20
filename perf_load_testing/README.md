@@ -115,15 +115,14 @@ aus der Umgebung gelesen; Änderungen erfordern daher einen Neustart des Backend
 
 | Variable | Default | Bedeutung |
 |---|---:|---|
-| `EZF_PLUGIN_WORKER_THREADS` | `8` | Anzahl persistenter OS-Threads, die Plugin-Code gleichzeitig ausführen können |
+| `EZF_PLUGIN_WORKER_THREADS` | `16` | Anzahl persistenter OS-Threads, die Plugin-Code gleichzeitig ausführen können |
 | `EZF_PLUGIN_MAX_CONCURRENT_CALLS` | `32` | Maximale Zahl zugelassener Aufrufe insgesamt, einschließlich laufender und wartender Aufrufe |
 | `EZF_PLUGIN_QUEUE_CAPACITY` | `24` | Maximale Zahl zusätzlicher Jobs, die auf Worker warten dürfen; volle Queue führt zu kontrollierter Ablehnung |
 
-Alle drei Werte sind pro Plugin zu verstehen. Die Defaults sind ein konservativer Startpunkt,
-keine behauptete optimale Dimensionierung. Ein sinnvoller erster Test ist beispielsweise:
+Alle drei Werte sind pro Plugin zu verstehen. 16 Worker ist der aktuelle Arbeitsdefault aus dem gemessenen Lasttest, aber keine universell optimale Dimensionierung; auf dem Zielsystem erneut validieren. Ein sinnvoller erster Test ist beispielsweise:
 
 ```bash
-export EZF_PLUGIN_WORKER_THREADS=8
+export EZF_PLUGIN_WORKER_THREADS=16
 export EZF_PLUGIN_MAX_CONCURRENT_CALLS=32
 export EZF_PLUGIN_QUEUE_CAPACITY=24
 # Backend mit dieser Umgebung starten bzw. neu starten.
@@ -239,17 +238,24 @@ Thread-Anzahl. Die HTTP-429/503-Zahl ist ein client-sichtbarer Indikator und nic
 dem internen `PluginHealthSnapshot.rejected_calls`-Zähler. Ohne `BACKEND_PID` bleiben die
 Prozessmetriken auf `NA`.
 
-## DB-Metriken
+## SQL-Server- und DB-Pool-Metriken
+
+Der integrierte DB-Sampler läuft standardmäßig im Sekundentakt und erfasst SQL-Server-Prozess-CPU aus dem neuesten Scheduler-Monitor-Sample (nicht zwingend jede Sekunde aktualisiert), System-Idle-Zeit, runnable tasks, aktive Worker und geschätzte verbleibende Worker-Kapazität, Worker-Queue, Blocking, Pending Memory Grants, Page Life Expectancy sowie SQL-Batch-Requests/s und Datenbank-I/O (IOPS, Intervall-Latenz und MB/s). Die Rohzeitreihe landet je Laststufe in `db-<vus>.csv`; die wesentlichen Mittel-/Maximal-/Minimalwerte werden in `matrix.csv` ergänzt.
 
 ```bash
 export DB_SERVER='sql.example'
 export DB_NAME='EZF'
-export DB_LOGIN='ezf-app'
+export DB_LOGIN='ezf-app'   # SQL-Login des Backends empfohlen
 export POOL_SIZE=10
 export DURATION_SECONDS=420
+export INTERVAL_SECONDS=1
 
 ./db/collect-db-metrics.sh
 ```
+
+Dazu braucht die Monitoring-Verbindung je nach SQL-Server-Version `VIEW SERVER STATE` oder `VIEW SERVER PERFORMANCE STATE` (SQL Server 2022+). Fehlende Berechtigungen erzeugen einen klaren Fehler; sie werden nicht mehr als Messwerte von null maskiert. Eine detaillierte Live-Momentaufnahme liefert `db/observe.sql` (aktive Wait-Typen, Blocking, Top Statements, Datei-I/O und kumulative Server-Waits). Kumulative `sys.dm_os_wait_stats` sind serverweit und nicht automatisch auf den laufenden Test beschränkt.
+
+Die SQL-Server-Sessions sind nur ein Näherungswert für die Auslastung des Rust-Pools. Verwende die `DB_POOL_SNAPSHOT`-Ereignisse aus dem Backend für die exakte Pool-Belegung; `elapsed_minus_cpu_ms` ist die Differenz aktiver Request-Zeit und CPU-Zeit, keine exakte Wartezeitmessung.
 
 ## Auswertung
 
@@ -284,7 +290,7 @@ Rocket:
   max_blocking = 512
 
 PluginHost:
-  max_concurrent_calls = 64 / Plugin
+  max_concurrent_calls = 32 / Plugin
   bei voller Admission -> HTTP 503
 
 MolgenDB:
@@ -344,7 +350,7 @@ BASE_URL='http://127.0.0.1:8081' \
 SID_TOKEN='...' \
 BACKEND_PID='<backend-pid>' \
 BACKEND_LOG_FILE="$EZFBACKEND_HOME/log/backend.log" \
-PROCESS_METRICS_INTERVAL_SECONDS=1 DB_METRICS_INTERVAL_SECONDS=5 \
+PROCESS_METRICS_INTERVAL_SECONDS=1 DB_METRICS_INTERVAL_SECONDS=1 \
 DB_SERVER='<sql-server>' DB_NAME='<database>' DB_LOGIN='<app-login>' POOL_SIZE=10 \
 ./k6/run-getpatient-matrix.sh
 ```
@@ -359,12 +365,12 @@ export EZF_MSSQL_POOL_VALIDATION_INTERVAL_SECS=30
 RUN_LABEL=ping-after-30s \
 BASE_URL='http://127.0.0.1:8081' SID_TOKEN='...' \
 BACKEND_PID='<backend-pid>' BACKEND_LOG_FILE="$EZFBACKEND_HOME/log/backend.log" \
-PROCESS_METRICS_INTERVAL_SECONDS=1 DB_METRICS_INTERVAL_SECONDS=5 \
+PROCESS_METRICS_INTERVAL_SECONDS=1 DB_METRICS_INTERVAL_SECONDS=1 \
 DB_SERVER='<sql-server>' DB_NAME='<database>' DB_LOGIN='<app-login>' POOL_SIZE=10 \
 ./k6/run-getpatient-matrix.sh
 ```
 
-Die Skripte erfassen für jede VU-Stufe HTTP-p50/p95/p99, Durchsatz, Fehlerquote und Statuscodes. Mit `BACKEND_PID` kommen CPU/RSS/Thread-Zahlen hinzu; CPU wird als Prozess-CPU-Zeitdelta pro Sample gemessen (kann bei Nutzung mehrerer Kerne über 100 % liegen). Mit `DB_SERVER` und `DB_NAME` werden SQL-Server-DMV-Samples gesammelt. Die zeitbasierte aktive Pool-Belegung wird aus `DB_POOL_SNAPSHOT` berechnet und steht zusätzlich als `pool_active_avg`, `pool_active_max`, `pool_util_avg_pct`, `pool_util_p95_pct` und `pool_util_max_pct` in `matrix.csv`; `timing-summary.csv` enthält die vollständige Verteilung. `DB_POOL_TIMING` ergänzt Checkout-Zeitpunkte. Der zusätzliche Wert `sql_sessions_pool_ratio_avg_pct` ist nur das Verhältnis von SQL-Sessions zur konfigurierten Poolgröße und ausdrücklich **keine** Messung der aktiven Pool-Belegung.
+Die Skripte erfassen für jede VU-Stufe HTTP-p50/p95/p99, Durchsatz, Fehlerquote und Statuscodes. Mit `BACKEND_PID` kommen CPU/RSS/Thread-Zahlen hinzu; CPU wird als Prozess-CPU-Zeitdelta pro Sample gemessen (kann bei Nutzung mehrerer Kerne über 100 % liegen). Mit `DB_SERVER` und `DB_NAME` werden SQL-Server-DMV-Samples gesammelt. Die zeitbasierte aktive Pool-Belegung wird aus `DB_POOL_SNAPSHOT` berechnet und steht zusätzlich als `pool_active_avg`, `pool_active_max`, `pool_util_avg_pct`, `pool_util_p95_pct` und `pool_util_max_pct` in `matrix.csv`; `timing-summary.csv` enthält die Verteilungen der API-/Plugin-/DB-/Patient-Phasen. `API_PLUGIN_TIMING`, `API_DISPATCH_SNAPSHOT` und `PLUGIN_HOST_SNAPSHOT` werden bei der Extraktion ausdrücklich mitgespeichert. `DB_POOL_TIMING` ergänzt Checkout-Zeitpunkte. Der zusätzliche Wert `sql_sessions_pool_ratio_avg_pct` ist nur das Verhältnis von SQL-Sessions zur konfigurierten Poolgröße und ausdrücklich **keine** Messung der aktiven Pool-Belegung.
 
 `EZF_DB_TIMING=1` erzeugt absichtlich zusätzliche Log-Zeilen. Für einen fairen A/B-Vergleich muss die Option in beiden Läufen aktiv sein. Nach Identifikation der relevanten Phasen den Durchsatz einmal zusätzlich ohne detailliertes Timing-Logging verifizieren, um den Logging-Einfluss abzuschätzen.
 
@@ -450,3 +456,53 @@ Die Standardkonfiguration verlangt die Timing-Prüfung. Für einen rein HTTP-sei
 Timing-Instrumentierung kann sie bewusst mit `REQUIRE_TIMING_LOGS=0` deaktiviert werden. Auf einem
 System, auf dem der Prozess-Environment nicht ausgelesen werden kann, akzeptiert der Runner nur nach
 expliziter Prüfung `BACKEND_TIMING_ENV_CONFIRMED=1`; vorzuziehen ist der oben gezeigte Start-Wrapper.
+
+## SQL-Server-Instrumentierung für `getPatientList` (erforderlich)
+
+`run-getpatient-matrix.sh` verlangt standardmäßig echte SQL-Server-DMV-Samples. Ohne `DB_SERVER` und `DB_NAME` bricht es vor dem Lasttest ab, statt eine scheinbar erfolgreiche Matrix mit `NA`-SQL-Metriken zu schreiben. Die Messungen vom 20.10.2026 enthielten keine `db-100.csv`/`db-100.collector.log`; nur die Prozessmessung lief, weil `DB_SERVER` beim Runner nicht gesetzt war.
+
+Vor dem Start die Zielverbindung und Authentifizierung setzen. Beispiel mit integrierter Authentifizierung:
+
+```bash
+export DB_SERVER='sql-hostname-or-instance'
+export DB_NAME='EZF'
+export SQLCMD_EXTRA_ARGS='-E'
+export DB_LOGIN='ezf-app'       # optional: Filter für App-Session-/Request-Zähler
+export POOL_SIZE=10             # aktueller Pool bleibt unverändert
+export DB_METRICS_INTERVAL_SECONDS=1
+
+# Nur starten, wenn DB_SERVER / DB_NAME und sqlcmd-Zugriff korrekt sind.
+AUTH_MODE=backend-capacity \
+BASE_URL='http://127.0.0.1:8081' \
+LOADS='100' \
+./perf_load_testing/k6/run-getpatient-matrix.sh
+```
+
+`SQLCMD_EXTRA_ARGS` ist eine whitespace-separierte Liste von `sqlcmd`-Optionen, beispielsweise `-E` oder `-U ezf-app`. Zugangsdaten nicht in Skripte, Ergebnisdateien oder Versionskontrolle schreiben. Der Login benötigt je nach SQL-Server-Version `VIEW SERVER STATE` bzw. `VIEW SERVER PERFORMANCE STATE`.
+
+Der Runner wartet vor k6 auf die erste erfolgreich gelesene DMV-Zeile. Bei Login-, Berechtigungs-, SQL- oder Timeout-Fehlern wird der Lasttest abgebrochen und der Fehler aus `db-<vus>.collector.log` bzw. `db-<vus>.errors.log` ausgegeben. `matrix.csv` ergänzt `sql_metrics_status`, sodass `timing_status=ok` nicht mehr mit erfolgreicher SQL-Server-Messung verwechselt werden kann. Der Collector verwendet begrenzte Login- und Query-Timeouts und prüft die erwartete Anzahl von Feldern, damit `sqlcmd`-Fehlermeldungen nicht unbemerkt als Messwerte eingelesen werden.
+
+Nur für einen bewusst rein backend-seitigen Lauf ohne SQL-Server-Telemetrie kann `REQUIRE_SQL_METRICS=0` gesetzt werden; dieser Lauf ist dann nicht zur Entscheidung über eine Vergrößerung des DB-Pools geeignet.
+
+## UserInfo phase timing and HTTP-client reuse A/B test
+
+The protected-session (`AUTH_MODE=session`) path emits `API_USERINFO_TIMING` records when the
+backend starts with `EZF_API_TIMING=1`. The record contains only durations, HTTP status, and a
+categorical result; it never includes an access token, response body, or UserInfo claims. The
+summarizer reports distributions for `client_build_us`, `client_acquire_us`, `send_us`,
+`body_read_us`, `deserialize_us`, and `total_us`, plus counts by result/status.
+
+`AuthService` owns the reusable HTTP client pool through `AppState`. Reuse is enabled by default.
+For a controlled A/B comparison, set the variable **before starting the backend**:
+
+- `EZF_USERINFO_CLIENT_REUSE=0`: build a fresh HTTP client for each UserInfo request (baseline).
+- `EZF_USERINFO_CLIENT_REUSE=1`: reuse a long-lived client with the same effective TLS/certificate/
+timeout profile (test; default if the variable is unset or invalid).
+
+Use `AUTH_MODE=session` for this experiment. `AUTH_MODE=backend-capacity` deliberately bypasses
+session authentication and the UserInfo request, so it cannot measure the UserInfo client change.
+Restart the backend between A and B, confirm `API_USERINFO_CLIENT_CONFIG reuse_enabled=...` in the
+backend log, and keep the session pool, VUs, ramp, duration, and database settings identical. Use
+separate `RUN_LABEL`/result directories for A and B. Compare the UserInfo phase percentiles alongside
+successful HTTP-200 throughput and latency; client-build time should be present on each request in
+baseline mode and normally zero on cache-hit requests in reuse mode.
