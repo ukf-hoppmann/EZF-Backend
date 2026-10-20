@@ -1,6 +1,8 @@
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 import { Counter, Trend } from 'k6/metrics';
+import exec from 'k6/execution';
+import { loadSessionTokens, preflightSessionTokens } from './session-pool.js';
 
 const BASE_URL = (__ENV.BASE_URL || 'http://127.0.0.1:8081').replace(/\/+$/, '');
 const VUS = Number(__ENV.VUS || 100);
@@ -8,6 +10,10 @@ const HOLD_SECONDS = Number(__ENV.HOLD_SECONDS || 60);
 const RAMP_SECONDS = Number(__ENV.RAMP_SECONDS || 15);
 const SLEEP_SECONDS = Number(__ENV.SLEEP_SECONDS || 0.01);
 const P95_THRESHOLD_MS = Number(__ENV.P95_THRESHOLD_MS || 0);
+const AUTH_MODE = (__ENV.AUTH_MODE || 'session').trim().toLowerCase();
+if (!['session', 'backend-capacity'].includes(AUTH_MODE)) {
+  throw new Error(`Unsupported AUTH_MODE '${AUTH_MODE}'. Use 'session' or 'backend-capacity'.`);
+}
 
 const endpointDuration = new Trend('getpatient_duration', true);
 const status200 = new Counter('status_200');
@@ -17,17 +23,20 @@ const status429 = new Counter('status_429');
 const status500 = new Counter('status_500');
 const status503 = new Counter('status_503');
 const otherStatus = new Counter('other_status');
+const targetRequests = new Counter('target_requests');
 
-const sessionTokens = (__ENV.SID_TOKENS || __ENV.SID_TOKEN || '')
-  .split(',')
-  .map((value) => value.trim())
-  .filter(Boolean);
-
-if (sessionTokens.length === 0) {
-  throw new Error('Missing SID_TOKEN/SID_TOKENS.');
-}
+const sessionTokens = AUTH_MODE === 'backend-capacity'
+  ? []
+  : loadSessionTokens({
+    listEnv: 'SID_TOKENS',
+    singleEnv: 'SID_TOKEN',
+    fileEnv: 'SID_TOKENS_FILE',
+    requiredCount: VUS,
+    allowShared: false,
+  });
 
 const options = {
+  setupTimeout: '10m',
   scenarios: {
     load: {
       executor: 'ramping-vus',
@@ -49,25 +58,43 @@ const options = {
 };
 export { options };
 
+export function setup() {
+  if (AUTH_MODE === 'backend-capacity') {
+    console.log('AUTH_MODE=backend-capacity: no session cookie or Keycloak preflight; backend must be built with --features backend-capacity-test, started with EZF_BACKEND_CAPACITY_TEST=1, and reached over loopback.');
+    return;
+  }
+  if (__ENV.SESSION_PREFLIGHT_DONE !== '1') {
+    preflightSessionTokens(BASE_URL, sessionTokens, VUS, 'getPatientList load test');
+  }
+}
+
 function sessionToken() {
-  return sessionTokens[Math.max(0, (__VU - 1) % sessionTokens.length)];
+  // loadSessionTokens verifies a one-to-one VU/session mapping during init.
+  return sessionTokens[__VU - 1];
 }
 
 export default function () {
+  const requestParams = {
+    headers: { Accept: 'application/json' },
+    tags: { endpoint: 'getPatientList', auth_mode: AUTH_MODE },
+  };
+  if (AUTH_MODE !== 'backend-capacity') {
+    requestParams.cookies = { sid_token: sessionToken() };
+  }
   const response = http.get(
     `${BASE_URL}/getPatientList?query=${encodeURIComponent('table=patients')}`,
-    {
-      headers: { Accept: 'application/json' },
-      cookies: { sid_token: sessionToken() },
-      tags: { endpoint: 'getPatientList' },
-    },
+    requestParams,
   );
 
   endpointDuration.add(response.timings.duration, { endpoint: 'getPatientList' });
+  targetRequests.add(1);
 
   switch (response.status) {
     case 200: status200.add(1); break;
-    case 401: status401.add(1); break;
+    case 401:
+      status401.add(1);
+      exec.test.abort('HTTP 401 from getPatientList; stopping the run to avoid a high-speed authentication-failure loop.');
+      return;
     case 403: status403.add(1); break;
     case 429: status429.add(1); break;
     case 500: status500.add(1); break;

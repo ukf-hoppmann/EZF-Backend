@@ -1,6 +1,8 @@
 import http from 'k6/http';
 import { check, sleep } from 'k6';
 import { Trend, Counter } from 'k6/metrics';
+import exec from 'k6/execution';
+import { loadSessionTokens, preflightSessionTokens } from './session-pool.js';
 
 const TARGET = __ENV.TARGET_ENDPOINT || 'getPatientList';
 const BASE_URL = (__ENV.BASE_URL || 'http://127.0.0.1:8081').replace(/\/+$/, '');
@@ -14,6 +16,7 @@ const targetRequests = new Counter('target_requests');
 const overloadResponses = new Counter('overload_responses');
 const pluginRejectionResponses = new Counter('plugin_rejection_responses');
 const serverErrorResponses = new Counter('server_error_responses');
+const status401 = new Counter('status_401');
 const apiDispatchRejections = new Counter('api_dispatch_rejections');
 const pluginHostOverloadResponses = new Counter('plugin_host_overload_responses');
 const dispatchTasksInferred = new Counter('dispatch_tasks_inferred');
@@ -36,6 +39,7 @@ if (__ENV.ENFORCE_THRESHOLDS === '1') {
 }
 
 export const options = {
+  setupTimeout: '10m',
   scenarios: {
     load: {
       executor: 'ramping-vus',
@@ -97,22 +101,31 @@ const variantPatientIds = (__ENV.SNV_PATIENT_IDS || patientId)
   .map((value) => value.trim())
   .filter(Boolean);
 
-const sessionTokens = (TARGET === 'auth-refresh'
-  ? (__ENV.REFRESH_SID_TOKENS || __ENV.REFRESH_SID_TOKEN || '')
-  : (__ENV.SID_TOKENS || __ENV.SID_TOKEN || ''))
-  .split(',')
-  .map((value) => value.trim())
-  .filter(Boolean);
+const isRefreshTarget = TARGET === 'auth-refresh';
+const sessionTokens = loadSessionTokens({
+  listEnv: isRefreshTarget ? 'REFRESH_SID_TOKENS' : 'SID_TOKENS',
+  singleEnv: isRefreshTarget ? 'REFRESH_SID_TOKEN' : 'SID_TOKEN',
+  fileEnv: isRefreshTarget ? 'REFRESH_SID_TOKENS_FILE' : 'SID_TOKENS_FILE',
+  requiredCount: isRefreshTarget ? 1 : VUS,
+  // A shared cookie is intentional for the dedicated per-session refresh-lock test.
+  allowShared: isRefreshTarget,
+});
 
-if (sessionTokens.length === 0) {
-  throw new Error(
-    'Missing session cookie. Provide SID_TOKEN/SID_TOKENS; auth-refresh requires REFRESH_SID_TOKEN(S).'
-  );
+export function setup() {
+  // Do not preflight auth-refresh: checking /isAuthenticated would refresh a near-expiry
+  // session before the test gets a chance to exercise the refresh path.
+  if (!isRefreshTarget && __ENV.SESSION_PREFLIGHT_DONE !== '1') {
+    preflightSessionTokens(BASE_URL, sessionTokens, VUS, `${TARGET} load test`);
+  }
 }
 
 function sessionToken() {
-  const index = Math.max(0, (__VU - 1) % sessionTokens.length);
-  return sessionTokens[index];
+  if (isRefreshTarget) {
+    // auth-refresh deliberately permits sharing one session to exercise its refresh lock.
+    return sessionTokens[Math.max(0, (__VU - 1) % sessionTokens.length)];
+  }
+  // For ordinary endpoint tests every VU is assigned its own independent session.
+  return sessionTokens[__VU - 1];
 }
 
 function params(contentType = 'application/json') {
@@ -282,8 +295,13 @@ function requestTarget() {
 
 export default function () {
   const response = requestTarget();
-  targetRequests.add(1, { endpoint: TARGET });
+  targetRequests.add(1);
   endpointDuration.add(response.timings.duration, { endpoint: TARGET });
+  if (response.status === 401) {
+    status401.add(1);
+    exec.test.abort(`HTTP 401 from ${TARGET}; stopping the run to avoid a high-speed authentication-failure loop.`);
+    return;
+  }
 
   let errorPayload = null;
   if (response.status >= 400) {

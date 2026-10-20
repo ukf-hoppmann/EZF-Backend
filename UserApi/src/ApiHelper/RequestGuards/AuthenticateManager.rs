@@ -29,7 +29,7 @@ use crate::ApiHelper::{
 };
 use crate::ApiHelper::Http::AUTHORIZATION_BEARER_HEADER;
 
-const REFRESH_SKEW_SECONDS: i64 = 3600;
+const REFRESH_SKEW_SECONDS: i64 = 60;
 
 #[derive(Default, Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]

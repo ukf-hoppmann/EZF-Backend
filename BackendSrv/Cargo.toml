@@ -12,6 +12,11 @@ description = "Backend service for domain specific use cases"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
+[features]
+default = []
+# Opt in to the debug-only, loopback-only capacity-test principal in UserApi.
+backend-capacity-test = ["UserApi/backend-capacity-test"]
+
 [dependencies]
 ApplicationConfig = { path = "../ApplicationConfig" }
 PluginHost = {path = "../PluginHost"}

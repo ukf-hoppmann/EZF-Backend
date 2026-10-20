@@ -8,6 +8,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PERF_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 BASE_URL="${BASE_URL:-http://127.0.0.1:8081}"
+AUTH_MODE="${AUTH_MODE:-session}"
+case "$AUTH_MODE" in
+  session|backend-capacity) ;;
+  *) echo "AUTH_MODE must be session or backend-capacity (got: $AUTH_MODE)." >&2; exit 2 ;;
+esac
 HOLD_SECONDS="${HOLD_SECONDS:-60}"
 RAMP_SECONDS="${RAMP_SECONDS:-15}"
 SLEEP_SECONDS="${SLEEP_SECONDS:-0.01}"
@@ -112,9 +117,20 @@ require_timing_records() {
 K6="$(resolve_k6)"
 command -v jq >/dev/null 2>&1 || { echo "jq is required." >&2; exit 2; }
 command -v python3 >/dev/null 2>&1 || { echo "python3 is required for timing summary extraction." >&2; exit 2; }
-if [[ -z "${SID_TOKEN:-}" && -z "${SID_TOKENS:-}" ]]; then
-  echo "Missing required environment variable: set SID_TOKEN or SID_TOKENS." >&2
-  exit 2
+if [[ "$AUTH_MODE" == "session" ]]; then
+  if [[ -z "${SID_TOKEN:-}" && -z "${SID_TOKENS:-}" && -z "${SID_TOKENS_FILE:-}" ]]; then
+    echo "Missing session pool: set SID_TOKENS_FILE, SID_TOKENS, or (only for VUS=1) SID_TOKEN." >&2
+    exit 2
+  fi
+else
+  echo "AUTH_MODE=backend-capacity: skipping session pool and Keycloak /isAuthenticated preflight. The server must be a debug build with --features backend-capacity-test, EZF_BACKEND_CAPACITY_TEST=1, and the load generator must connect over loopback." >&2
+  python3 - "$BASE_URL" <<'PYLOOPBACK'
+import sys
+from urllib.parse import urlparse
+host = urlparse(sys.argv[1]).hostname
+if host not in {"127.0.0.1", "localhost", "::1"}:
+    raise SystemExit("AUTH_MODE=backend-capacity requires BASE_URL to use localhost, 127.0.0.1, or ::1; remote targets are refused.")
+PYLOOPBACK
 fi
 
 if [[ -n "$BACKEND_PID" ]] && ! kill -0 "$BACKEND_PID" 2>/dev/null; then
@@ -151,10 +167,37 @@ TIMING_SUMMARY="$RESULT_ROOT/timing-summary.csv"
 printf 'run_label,vus,total_requests,rps,p50_ms,p95_ms,p99_ms,failed_rate,status_200,status_401,status_403,status_429,status_500,status_503,other_status,cpu_avg_pct,rss_avg_mb,rss_max_mb,threads_avg,threads_max,pool_active_avg,pool_active_max,pool_capacity,pool_util_avg_pct,pool_util_p95_pct,pool_util_max_pct,db_sessions_avg,db_sessions_max,db_running_requests_avg,db_running_requests_max,db_cpu_ms_avg,db_wait_ms_avg,db_max_elapsed_ms_max,sql_sessions_pool_ratio_avg_pct,timing_status\n' > "$MATRIX"
 printf 'run_label,vus,event,metric,count,mean,p50,p95,p99,max\n' > "$TIMING_SUMMARY"
 
+MAX_VUS=0
+for configured_vus in "${LOAD_ARRAY[@]}"; do
+  if [[ ! "$configured_vus" =~ ^[0-9]+$ ]] || (( configured_vus < 1 )); then
+    echo "Invalid LOADS entry: $configured_vus (expected positive integers)." >&2
+    exit 2
+  fi
+  if (( configured_vus > MAX_VUS )); then MAX_VUS="$configured_vus"; fi
+done
+
+# Validate independent session cookies for the regular E2E path. The explicit backend-capacity
+# profile is a compile-time + runtime gated synthetic principal in UserApi and must not perform
+# this Keycloak-backed preflight.
+if [[ "$AUTH_MODE" == "session" ]]; then
+  if ! SESSION_PREFLIGHT_VUS="$MAX_VUS" BASE_URL="$BASE_URL" \
+    "$K6" run --summary-export "$RESULT_ROOT/session-preflight.json" \
+    "$SCRIPT_DIR/session-preflight.js" > "$RESULT_ROOT/session-preflight.log" 2>&1; then
+    echo "Session preflight failed; no load test was started. See $RESULT_ROOT/session-preflight.log" >&2
+    tail -n 80 "$RESULT_ROOT/session-preflight.log" >&2 || true
+    exit 2
+  fi
+  grep 'Session preflight passed:' "$RESULT_ROOT/session-preflight.log" || true
+fi
+
 if (( WARMUP_SECONDS > 0 )); then
   echo "=== warm-up @ 10 VUs for ${WARMUP_SECONDS}s (not included in matrix) ==="
-  VUS=10 HOLD_SECONDS="$WARMUP_SECONDS" RAMP_SECONDS=5 SLEEP_SECONDS="$SLEEP_SECONDS" \
-    BASE_URL="$BASE_URL" "$K6" run "$SCRIPT_DIR/getpatient-db.js" > "$RESULT_ROOT/warmup.log" 2>&1
+  if ! AUTH_MODE="$AUTH_MODE" SESSION_PREFLIGHT_DONE=1 VUS=10 HOLD_SECONDS="$WARMUP_SECONDS" RAMP_SECONDS=5 SLEEP_SECONDS="$SLEEP_SECONDS" \
+    BASE_URL="$BASE_URL" "$K6" run "$SCRIPT_DIR/getpatient-db.js" > "$RESULT_ROOT/warmup.log" 2>&1; then
+    echo "Warm-up failed; no measured stages were started. See $RESULT_ROOT/warmup.log" >&2
+    tail -n 80 "$RESULT_ROOT/warmup.log" >&2 || true
+    exit 4
+  fi
   sleep "$COOLDOWN_SECONDS"
 fi
 
@@ -219,7 +262,8 @@ for vus in "${LOAD_ARRAY[@]}"; do
   fi
 
   echo "=== getPatientList @ ${vus} VUs (run=${RUN_LABEL}) ==="
-  if TARGET_ENDPOINT=getPatientList \
+  rm -f "$summary"
+  if AUTH_MODE="$AUTH_MODE" SESSION_PREFLIGHT_DONE=1 TARGET_ENDPOINT=getPatientList \
     BASE_URL="$BASE_URL" \
     VUS="$vus" \
     HOLD_SECONDS="$HOLD_SECONDS" \
@@ -234,8 +278,12 @@ for vus in "${LOAD_ARRAY[@]}"; do
     stop_collector "$process_pid"
     stop_collector "$db_pid"
     stop_collector "$timing_capture_pid"
-    echo "k6 failed at ${vus} VUs; see $log" >&2
-    exit "$status"
+    if [[ -s "$summary" ]] && jq -e '(.metrics.status_401.values.count // .metrics.status_401.count // 0) > 0' "$summary" >/dev/null 2>&1; then
+      echo "k6 stopped after HTTP 401 at ${vus} VUs; preserving partial metrics and stopping the matrix after this stage." >&2
+    else
+      echo "k6 failed at ${vus} VUs; see $log" >&2
+      exit "$status"
+    fi
   fi
 
   if [[ -n "$BACKEND_LOG_FILE" ]]; then
@@ -289,9 +337,8 @@ PYTIMINGCHECK
       '(.metrics[$metric].values[$field] // .metrics[$metric][$field] // 0)' "$summary"
   }
 
-  total="$(metric_field http_reqs count)"
-  if [[ "$total" == "0" ]]; then total="$(metric_field iterations count)"; fi
-  rps="$(metric_field http_reqs rate)"
+  total="$(metric_field target_requests count)"
+  rps="$(metric_field target_requests rate)"
   p50="$(metric_field getpatient_duration med)"
   p95="$(metric_field getpatient_duration 'p(95)')"
   p99="$(metric_field getpatient_duration 'p(99)')"
@@ -377,6 +424,11 @@ from pathlib import Path
 with Path(sys.argv[1]).open("a", newline="", encoding="utf-8") as stream:
     csv.writer(stream, lineterminator="\n").writerow(sys.argv[2:])
 PYCSV
+
+  if [[ "$s401" != "0" ]]; then
+    echo "HTTP 401 observed at ${vus} VUs. The partial row was saved to $MATRIX; stopping to avoid a false high-throughput auth-failure loop." >&2
+    exit 4
+  fi
 
   if (( COOLDOWN_SECONDS > 0 )); then sleep "$COOLDOWN_SECONDS"; fi
   # Preserve the HTTP/process matrix row even when timing extraction failed, then

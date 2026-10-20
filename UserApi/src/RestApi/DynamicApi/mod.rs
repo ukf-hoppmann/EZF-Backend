@@ -72,7 +72,60 @@ use rocket_okapi::okapi::{
 };
 use schemars::schema::{ InstanceType, SchemaObject };
 use serde_json::Value;
-use std::{ io::Cursor, panic::{ AssertUnwindSafe, catch_unwind } };
+use std::{ io::Cursor, panic::{ AssertUnwindSafe, catch_unwind }, time::Instant };
+
+/// Opt-in timing for the dynamic REST handler. AUTH_TIMING separately measures authentication
+/// and authorization; this event shows the remaining HTTP-to-plugin path.
+struct DynamicPluginRequestTiming {
+    enabled: bool,
+    started: Instant,
+    endpoint_id: String,
+    principal_guard_us: u128,
+    body_read_us: u128,
+    dispatch_gate_us: u128,
+    blocking_schedule_us: u128,
+    plugin_host_call_us: u128,
+    response_validation_us: u128,
+    outcome: &'static str,
+}
+
+impl DynamicPluginRequestTiming {
+    fn new(endpoint_id: &str) -> Self {
+        Self {
+            enabled: crate::ApiHelper::PerformanceTiming::enabled(),
+            started: Instant::now(),
+            endpoint_id: endpoint_id.to_owned(),
+            principal_guard_us: 0,
+            body_read_us: 0,
+            dispatch_gate_us: 0,
+            blocking_schedule_us: 0,
+            plugin_host_call_us: 0,
+            response_validation_us: 0,
+            outcome: "incomplete",
+        }
+    }
+}
+
+impl Drop for DynamicPluginRequestTiming {
+    fn drop(&mut self) {
+        if !self.enabled {
+            return;
+        }
+        log::info!(
+            target: crate::LOGGER_TARGET,
+            "API_PLUGIN_TIMING stage=dynamic_endpoint endpoint_id={} outcome={} total_us={} principal_guard_us={} body_read_us={} dispatch_gate_us={} blocking_schedule_us={} plugin_host_call_us={} response_validation_us={}",
+            self.endpoint_id,
+            self.outcome,
+            self.started.elapsed().as_micros(),
+            self.principal_guard_us,
+            self.body_read_us,
+            self.dispatch_gate_us,
+            self.blocking_schedule_us,
+            self.plugin_host_call_us,
+            self.response_validation_us,
+        );
+    }
+}
 
 async fn read_request_body<'r>(
     data: Data<'r>,
@@ -494,9 +547,16 @@ impl PluginRouteFactory {
 #[rocket::async_trait]
 impl Handler for PluginEndpointHandler {
     async fn handle<'r>(&self, request: &'r Request<'_>, data: Data<'r>) -> route::Outcome<'r> {
+        let mut timing = DynamicPluginRequestTiming::new(&self.endpoint.id);
+        let principal_started = Instant::now();
         let principal = match authenticated_principal(request).await {
-            Ok(principal) => principal,
+            Ok(principal) => {
+                timing.principal_guard_us = principal_started.elapsed().as_micros();
+                principal
+            }
             Err(outcome) => {
+                timing.principal_guard_us = principal_started.elapsed().as_micros();
+                timing.outcome = "authentication_or_authorization_error";
                 return outcome;
             }
         };
@@ -513,6 +573,7 @@ impl Handler for PluginEndpointHandler {
             };
 
             if !content_type_matches {
+                timing.outcome = "unsupported_media_type";
                 return plugin_error_outcome(
                     PluginEndpointError::new(
                         415,
@@ -524,9 +585,15 @@ impl Handler for PluginEndpointHandler {
             }
         }
 
+        let body_started = Instant::now();
         let body = match read_request_body(data, &self.endpoint).await {
-            Ok(body) => body,
+            Ok(body) => {
+                timing.body_read_us = body_started.elapsed().as_micros();
+                body
+            }
             Err(outcome) => {
+                timing.body_read_us = body_started.elapsed().as_micros();
+                timing.outcome = "request_body_error";
                 return outcome;
             }
         };
@@ -551,6 +618,7 @@ impl Handler for PluginEndpointHandler {
         let state = match request.rocket().state::<AppState>() {
             Some(state) => state,
             None => {
+                timing.outcome = "application_state_unavailable";
                 return plugin_error_outcome(
                     PluginEndpointError::internal(
                         "application_state_unavailable",
@@ -560,9 +628,12 @@ impl Handler for PluginEndpointHandler {
                 );
             }
         };
+        let gate_started = Instant::now();
         let mut dispatch_permit = match state.try_acquire_plugin_dispatch() {
             Ok(permit) => permit,
             Err(rejection) => {
+                timing.dispatch_gate_us = gate_started.elapsed().as_micros();
+                timing.outcome = "api_dispatch_rejected";
                 return plugin_error_outcome(
                     PluginEndpointError::new(
                         503,
@@ -573,27 +644,53 @@ impl Handler for PluginEndpointHandler {
                 );
             }
         };
+        timing.dispatch_gate_us = gate_started.elapsed().as_micros();
 
+        let blocking_started = Instant::now();
         let execution = rocket::tokio::task::spawn_blocking(move || {
+            let blocking_schedule_us = blocking_started.elapsed().as_micros();
             dispatch_permit.mark_task_started();
-            Factory::handle_endpoint(plugin_request)
+            let plugin_host_started = Instant::now();
+            let result = Factory::handle_endpoint(plugin_request);
+            (result, blocking_schedule_us, plugin_host_started.elapsed().as_micros())
         }).await;
 
         match execution {
-            Ok(Ok(response)) =>
-                match validate_plugin_response(&self.endpoint, response) {
-                    Ok(response) => plugin_response_outcome(response),
-                    Err(error) => plugin_error_outcome(error),
+            Ok((result, blocking_schedule_us, plugin_host_call_us)) => {
+                timing.blocking_schedule_us = blocking_schedule_us;
+                timing.plugin_host_call_us = plugin_host_call_us;
+                match result {
+                    Ok(response) => {
+                        let validation_started = Instant::now();
+                        let validated = validate_plugin_response(&self.endpoint, response);
+                        timing.response_validation_us = validation_started.elapsed().as_micros();
+                        match validated {
+                            Ok(response) => {
+                                timing.outcome = "success";
+                                plugin_response_outcome(response)
+                            }
+                            Err(error) => {
+                                timing.outcome = "response_validation_error";
+                                plugin_error_outcome(error)
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        timing.outcome = "plugin_host_error";
+                        plugin_error_outcome(error)
+                    }
                 }
-            Ok(Err(error)) => plugin_error_outcome(error),
-            Err(error) =>
+            }
+            Err(error) => {
+                timing.outcome = "blocking_task_error";
                 plugin_error_outcome(
                     PluginEndpointError::internal(
                         "plugin_endpoint_task_failed",
                         "The plugin endpoint could not be completed",
                         error.to_string()
                     )
-                ),
+                )
+            }
         }
     }
 }

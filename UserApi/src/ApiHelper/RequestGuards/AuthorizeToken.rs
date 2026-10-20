@@ -61,7 +61,10 @@ use crate::{
     },
     RestApi::query::UriQueryKey,
 };
-use crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken;
+use crate::ApiHelper::RequestGuards::AuthenticateToken::{
+    AuthenticateToken,
+    is_backend_capacity_test_request,
+};
 use crate::ApiHelper::AppState::AppState;
 
 #[derive(Debug)]
@@ -479,7 +482,8 @@ impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
         let uri = request.uri().to_string();
         let resource = resource_path(&uri, main_config.baseUrlExtension.as_deref());
 
-        if request.cookies().get(SID_TOKEN).is_none() {
+        let backend_capacity_test = is_backend_capacity_test_request(request);
+        if request.cookies().get(SID_TOKEN).is_none() && !backend_capacity_test {
             let response = Response {
                 body: ResponseBody::Message(format!("No cookie detected - {resource}")),
             };
@@ -503,7 +507,11 @@ impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
 
         let queries = parse_query_parameters(&uri);
         let scope = authorization_scope(request.method());
-        match
+        let permission_result = if backend_capacity_test {
+            // The synthetic principal is compiled only into an explicit debug/test build and
+            // this branch is limited to loopback GET /getPatientList.
+            Ok(true)
+        } else {
             check_permission_with_keycloak(
                 state,
                 main_config,
@@ -512,7 +520,9 @@ impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
                 &queries,
                 scope
             ).await
-        {
+        };
+
+        match permission_result {
             Ok(true) => Outcome::Success(AuthorizeToken { user, permission: true }),
             Ok(false) => {
                 let user_label = format!(

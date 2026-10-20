@@ -40,7 +40,7 @@ use rocket_okapi::settings::OpenApiSettings;
 use rocket_okapi::swagger_ui::{ make_swagger_ui, SwaggerUIConfig };
 
 use crate::ApiHelper::AppState::AppState;
-use std::{ collections::HashMap, fmt, thread };
+use std::{ collections::HashMap, fmt, thread, time::Duration };
 
 pub const REQUIRED_API_ENDPOINTS: &[(PluginHttpMethod, &str)] = &[
     (PluginHttpMethod::Get, "/getTableRowCount"),
@@ -413,6 +413,50 @@ impl Fairing for ApiLifecycle {
 
     async fn on_liftoff(&self, _rocket: &Rocket<Orbit>) {
         log::info!(target: crate::LOGGER_TARGET, "EZF API is ready to serve requests");
+
+        // Sample dispatch and plugin-worker occupancy once per second only during an explicit
+        // performance run. Snapshot records share the same application log as per-request timing
+        // records so the load-test runner can extract one bounded time window.
+        if crate::ApiHelper::PerformanceTiming::enabled() {
+            let Some(state) = _rocket.state::<AppState>().cloned() else {
+                log::warn!(
+                    target: crate::LOGGER_TARGET,
+                    "API performance snapshots are enabled, but AppState is unavailable"
+                );
+                return;
+            };
+            rocket::tokio::spawn(async move {
+                let mut ticker = rocket::tokio::time::interval(Duration::from_secs(1));
+                ticker.set_missed_tick_behavior(rocket::tokio::time::MissedTickBehavior::Skip);
+                loop {
+                    ticker.tick().await;
+                    if state.is_shutting_down() {
+                        break;
+                    }
+                    state.log_plugin_dispatch_snapshot();
+                    for plugin in Factory::plugin_health() {
+                        log::info!(
+                            target: crate::LOGGER_TARGET,
+                            "PLUGIN_HOST_SNAPSHOT component={} state={:?} active_calls={} queued_jobs={} running_workers={} worker_threads={} max_concurrent_calls={} queue_capacity={} total_calls={} completed_calls={} failed_calls={} rejected_calls={} timed_out_calls={} timed_out_active_calls={}",
+                            plugin.name,
+                            plugin.state,
+                            plugin.active_calls,
+                            plugin.queued_jobs,
+                            plugin.running_workers,
+                            plugin.worker_threads,
+                            plugin.max_concurrent_calls,
+                            plugin.queue_capacity,
+                            plugin.total_calls,
+                            plugin.completed_calls,
+                            plugin.failed_calls,
+                            plugin.rejected_calls,
+                            plugin.timed_out_calls,
+                            plugin.timed_out_active_calls,
+                        );
+                    }
+                }
+            });
+        }
     }
 
     async fn on_shutdown(&self, rocket: &Rocket<Orbit>) {

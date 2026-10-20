@@ -284,6 +284,29 @@ impl AppState {
         self.plugin_dispatch.capacity()
     }
 
+    /// Emit a time-weighted dispatch-gate sample for opt-in performance investigations.
+    pub(crate) fn log_plugin_dispatch_snapshot(&self) {
+        let snapshot = self.plugin_dispatch.snapshot();
+        let utilization_pct = if snapshot.capacity == 0 {
+            0.0
+        } else {
+            ((snapshot.active as f64) * 100.0) / (snapshot.capacity as f64)
+        };
+        log::info!(
+            target: crate::LOGGER_TARGET,
+            "API_DISPATCH_SNAPSHOT stage=snapshot capacity={} active={} available={} utilization_pct={:.2} max_active={} tasks_admitted={} tasks_started={} tasks_completed={} rejected_total={}",
+            snapshot.capacity,
+            snapshot.active,
+            snapshot.capacity.saturating_sub(snapshot.active),
+            utilization_pct,
+            snapshot.max_active,
+            snapshot.tasks_admitted,
+            snapshot.tasks_started,
+            snapshot.tasks_completed,
+            snapshot.requests_rejected,
+        );
+    }
+
     pub(crate) fn mark_shutting_down(&self) {
         self.shutting_down.store(true, Ordering::Release);
         let snapshot = self.plugin_dispatch.snapshot();

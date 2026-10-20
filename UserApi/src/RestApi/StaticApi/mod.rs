@@ -64,6 +64,12 @@ pub struct ReadinessResponse {
     pub database: String,
 }
 
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct AuthenticationResponse {
+    pub authenticated: bool,
+    pub user: String,
+}
+
 fn read_backend_version(config: &ApplicationConfig::MainConfig) -> Result<String, NetworkResponse> {
     let backend_service = format!(
         "{}{}BackendSrv",
@@ -467,17 +473,22 @@ pub async fn redirect(
 #[get("/isAuthenticated")]
 pub async fn isAuthenticated(
     token: Result<&AuthenticateToken, AuthError>
-) -> Result<Json<bool>, NetworkResponse> {
+) -> Result<Json<AuthenticationResponse>, NetworkResponse> {
     let authenticated = token.map_err(|_| {
         NetworkResponse::Unauthorized("Authentication failed".to_string())
     })?;
-    let result = if !authenticated.user_id.is_empty() {
-        Ok(Json(true))
-    } else {
-        Err(NetworkResponse::Unauthorized("User is not authenticated".to_string()))
+
+    let response = AuthenticationResponse {
+        authenticated: !authenticated.user_id.is_empty(),
+        user: format!(
+            "{} ({} {})",
+            authenticated.username,
+            authenticated.given_name,
+            authenticated.family_name
+        ),
     };
 
-    result
+    Ok(Json(response))
 }
 
 #[function_name::named]

@@ -42,6 +42,97 @@ impl<'r> OpenApiFromRequest<'r> for &'r AuthenticateToken {
     }
 }
 
+/// True only for the deliberately narrow, debug-build capacity-test path.
+///
+/// Activation requires all of:
+/// - the `backend-capacity-test` Cargo feature,
+/// - a debug build (`debug_assertions`),
+/// - `EZF_BACKEND_CAPACITY_TEST=1`,
+/// - a loopback TCP peer, and
+/// - GET /getPatientList (taking the configured API base path into account).
+///
+/// This deliberately does not create a generic header/cookie-based auth bypass.
+#[cfg(all(feature = "backend-capacity-test", debug_assertions))]
+fn capacity_test_resource_path<'a>(path: &'a str, base_url_extension: Option<&str>) -> &'a str {
+    let raw_path = path.trim_end_matches('/');
+    let base = base_url_extension.unwrap_or("/").trim().trim_end_matches('/');
+
+    if base.is_empty() || base == "/" {
+        return raw_path;
+    }
+
+    raw_path
+        .strip_prefix(base)
+        .filter(|resource| resource.starts_with('/'))
+        .unwrap_or(raw_path)
+}
+
+pub(crate) fn is_backend_capacity_test_request(request: &Request<'_>) -> bool {
+    #[cfg(all(feature = "backend-capacity-test", debug_assertions))]
+    {
+        use rocket::http::Method;
+        use std::sync::{ atomic::{ AtomicBool, Ordering }, OnceLock };
+
+        static CAPACITY_MODE_ENABLED: OnceLock<bool> = OnceLock::new();
+        if
+            !*CAPACITY_MODE_ENABLED.get_or_init(|| {
+                std::env::var("EZF_BACKEND_CAPACITY_TEST").ok().as_deref() == Some("1")
+            })
+        {
+            return false;
+        }
+        let loopback_peer = request.remote().is_some_and(|peer| peer.ip().is_loopback());
+        let loopback_host = request.host().is_some_and(|host| {
+            let domain = host.domain();
+            domain.as_str().eq_ignore_ascii_case("localhost") ||
+                domain == "127.0.0.1" ||
+                domain == "::1"
+        });
+        if request.method() != Method::Get || !loopback_peer || !loopback_host {
+            return false;
+        }
+
+        let base_url_extension = request
+            .rocket()
+            .state::<AppState>()
+            .and_then(|state| state.config().baseUrlExtension.as_deref());
+        let resource_path = capacity_test_resource_path(
+            request.uri().path().as_str(),
+            base_url_extension
+        );
+        if resource_path != "/getPatientList" {
+            return false;
+        }
+
+        static ACTIVATION_LOGGED: AtomicBool = AtomicBool::new(false);
+        if !ACTIVATION_LOGGED.swap(true, Ordering::Relaxed) {
+            log::warn!(
+                target: crate::LOGGER_TARGET,
+                "BACKEND-CAPACITY TEST MODE ENABLED: synthetic principal is allowed only for loopback GET /getPatientList; external auth and Keycloak permission checks are bypassed for this route."
+            );
+        }
+        true
+    }
+    #[cfg(not(all(feature = "backend-capacity-test", debug_assertions)))]
+    {
+        let _ = request;
+        false
+    }
+}
+
+#[cfg(all(feature = "backend-capacity-test", debug_assertions))]
+fn backend_capacity_test_token() -> AuthenticateToken {
+    AuthenticateToken {
+        user_id: "backend-capacity,backend-capacity".to_owned(),
+        session_key: crate::ApiHelper::SessionContext::opaque_session_id("backend-capacity-test"),
+        username: "backend-capacity".to_owned(),
+        given_name: "Backend".to_owned(),
+        family_name: "Capacity Test".to_owned(),
+        ldap_token: String::new(),
+        groups: vec!["MV/CapacityTest".to_owned()],
+    }
+}
+
 fn map_jwt_error(error: ErrorKind) -> AuthError {
     match error {
         ErrorKind::ExpiredSignature => AuthError::TokenExpired,
@@ -136,6 +227,10 @@ async fn validate_session(
 async fn authenticate_user_from_request(
     request: &Request<'_>
 ) -> Result<AuthenticateToken, AuthError> {
+    #[cfg(all(feature = "backend-capacity-test", debug_assertions))]
+    if is_backend_capacity_test_request(request) {
+        return Ok(backend_capacity_test_token());
+    }
     let state = request
         .rocket()
         .state::<AppState>()
@@ -220,5 +315,36 @@ impl<'r> FromRequest<'r> for &'r AuthenticateToken {
                     _ => Outcome::Error((Status::Unauthorized, error)),
                 }
         }
+    }
+}
+
+#[cfg(all(test, feature = "backend-capacity-test", debug_assertions))]
+mod backend_capacity_resource_path_tests {
+    use super::capacity_test_resource_path;
+
+    #[test]
+    fn matches_exact_patient_list_path_without_base_extension() {
+        assert_eq!(capacity_test_resource_path("/getPatientList", None), "/getPatientList");
+        assert_eq!(capacity_test_resource_path("/getPatientList/", Some("/")), "/getPatientList");
+    }
+
+    #[test]
+    fn removes_configured_base_extension() {
+        assert_eq!(
+            capacity_test_resource_path("/api/getPatientList", Some("/api/")),
+            "/getPatientList"
+        );
+    }
+
+    #[test]
+    fn does_not_match_a_similar_prefix_or_other_endpoint() {
+        assert_eq!(
+            capacity_test_resource_path("/api/getPatientListExtra", Some("/api")),
+            "/getPatientListExtra"
+        );
+        assert_eq!(
+            capacity_test_resource_path("/api/persistPatient", Some("/api")),
+            "/persistPatient"
+        );
     }
 }

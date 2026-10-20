@@ -17,7 +17,8 @@ export LC_ALL=C
 #   export K6_BIN=/opt/k6/k6
 K6_BIN="${K6_BIN:-}"
 
-LOADS=(100 250 500 1000)
+LOADS_INPUT="${LOADS:-100 250 500 1000}"
+read -r -a LOADS <<< "$LOADS_INPUT"
 
 CORE_ENDPOINTS=(
   getPatientList
@@ -131,10 +132,23 @@ require_env() {
   fi
 }
 
-if printf '%s\n' "${TARGETS[@]}" | grep -qx 'auth-refresh'; then
-  require_env REFRESH_SID_TOKEN
-else
-  require_env SID_TOKEN
+HAS_REFRESH=0
+HAS_REGULAR=0
+for target in "${TARGETS[@]}"; do
+  if [[ "$target" == "auth-refresh" ]]; then HAS_REFRESH=1; else HAS_REGULAR=1; fi
+done
+
+if (( HAS_REFRESH )); then
+  if [[ -z "${REFRESH_SID_TOKEN:-}" && -z "${REFRESH_SID_TOKENS:-}" && -z "${REFRESH_SID_TOKENS_FILE:-}" ]]; then
+    echo "auth-refresh requires REFRESH_SID_TOKEN, REFRESH_SID_TOKENS, or REFRESH_SID_TOKENS_FILE." >&2
+    exit 2
+  fi
+fi
+if (( HAS_REGULAR )); then
+  if [[ -z "${SID_TOKEN:-}" && -z "${SID_TOKENS:-}" && -z "${SID_TOKENS_FILE:-}" ]]; then
+    echo "Regular load tests require SID_TOKENS_FILE, SID_TOKENS, or (only for VUS=1) SID_TOKEN." >&2
+    exit 2
+  fi
 fi
 
 if printf '%s\n' "${TARGETS[@]}" | grep -qx 'persistPatient'; then
@@ -155,11 +169,26 @@ echo "TARGETS=${TARGETS[*]}"
 echo "RESULT_ROOT=$RESULT_ROOT"
 echo
 
+if (( HAS_REGULAR )); then
+  MAX_VUS=0
+  for configured_vus in "${LOADS[@]}"; do
+    if (( configured_vus > MAX_VUS )); then MAX_VUS="$configured_vus"; fi
+  done
+  if ! SESSION_PREFLIGHT_VUS="$MAX_VUS" BASE_URL="$BASE_URL" \
+    "$K6" run --summary-export "$RESULT_ROOT/session-preflight.json" \
+    "$SCRIPT_DIR/session-preflight.js" > "$RESULT_ROOT/session-preflight.log" 2>&1; then
+    echo "Session preflight failed; no regular endpoint load was started. See $RESULT_ROOT/session-preflight.log" >&2
+    tail -n 80 "$RESULT_ROOT/session-preflight.log" >&2 || true
+    exit 2
+  fi
+  grep 'Session preflight passed:' "$RESULT_ROOT/session-preflight.log" || true
+fi
+
 for target in "${TARGETS[@]}"; do
   mkdir -p "$RESULT_ROOT/$target"
   matrix="$RESULT_ROOT/$target/matrix.csv"
 
-  printf 'endpoint,vus,p50_ms,p95_ms,p99_ms,total_requests,throughput_rps,failed_rate,plugin_rejection_responses,overload_503s,api_dispatch_rejections,plugin_host_overload_responses,dispatch_tasks_inferred,dispatch_tasks_admitted_snapshot_max,dispatch_tasks_started_snapshot_max,dispatch_rejections_snapshot_max,dispatch_active_snapshot_max,dispatch_max_active_snapshot_max,server_5xx,cpu_avg_pct,rss_avg_mb,rss_max_mb,threads_avg,threads_max\n' > "$matrix"
+  printf 'endpoint,vus,p50_ms,p95_ms,p99_ms,total_requests,throughput_rps,failed_rate,status_401,plugin_rejection_responses,overload_503s,api_dispatch_rejections,plugin_host_overload_responses,dispatch_tasks_inferred,dispatch_tasks_admitted_snapshot_max,dispatch_tasks_started_snapshot_max,dispatch_rejections_snapshot_max,dispatch_active_snapshot_max,dispatch_max_active_snapshot_max,server_5xx,cpu_avg_pct,rss_avg_mb,rss_max_mb,threads_avg,threads_max\n' > "$matrix"
 
   for vus in "${LOADS[@]}"; do
     summary="$RESULT_ROOT/$target/${vus}.json"
@@ -186,8 +215,9 @@ for target in "${TARGETS[@]}"; do
     fi
 
     echo "=== ${target} @ ${vus} VUs ==="
+    rm -f "$summary"
 
-    if TARGET_ENDPOINT="$target" \
+    if SESSION_PREFLIGHT_DONE=1 TARGET_ENDPOINT="$target" \
       BASE_URL="$BASE_URL" \
       VUS="$vus" \
       HOLD_SECONDS="$HOLD_SECONDS" \
@@ -201,16 +231,21 @@ for target in "${TARGETS[@]}"; do
     else
       status=$?
       stop_process_collector
-      echo "k6 failed for ${target} @ ${vus} VUs; see $log" >&2
-      exit "$status"
+      if [[ -s "$summary" ]] && jq -e '(.metrics.status_401.values.count // .metrics.status_401.count // 0) > 0' "$summary" >/dev/null 2>&1; then
+        echo "k6 stopped after HTTP 401 for ${target} @ ${vus} VUs; preserving partial metrics and stopping the matrix after this stage." >&2
+      else
+        echo "k6 failed for ${target} @ ${vus} VUs; see $log" >&2
+        exit "$status"
+      fi
     fi
 
     p50="$(jq -r '.metrics.endpoint_duration.values.med // 0' "$summary")"
     p95="$(jq -r '.metrics.endpoint_duration.values["p(95)"] // 0' "$summary")"
     p99="$(jq -r '.metrics.endpoint_duration.values["p(99)"] // 0' "$summary")"
     total="$(jq -r '.metrics.endpoint_duration.values.count // 0' "$summary")"
-    throughput="$(jq -r '.metrics.target_requests.values.rate // 0' "$summary")"
-    failed="$(jq -r '.metrics.http_req_failed.values.rate // 0' "$summary")"
+    throughput="$(jq -r '.metrics.target_requests.values.rate // .metrics.target_requests.rate // .metrics.target_requests.value // 0' "$summary")"
+    failed="$(jq -r '.metrics.http_req_failed.values.rate // .metrics.http_req_failed.rate // .metrics.http_req_failed.value // 0' "$summary")"
+    auth401="$(jq -r '.metrics.status_401.values.count // .metrics.status_401.count // 0' "$summary")"
     rejected="$(jq -r '.metrics.plugin_rejection_responses.values.count // 0' "$summary")"
     overload="$(jq -r '.metrics.overload_responses.values.count // 0' "$summary")"
     errors5xx="$(jq -r '.metrics.server_error_responses.values.count // 0' "$summary")"
@@ -240,11 +275,16 @@ for target in "${TARGETS[@]}"; do
       )
     fi
 
-    printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' \
-      "$target" "$vus" "$p50" "$p95" "$p99" "$total" "$throughput" "$failed" "$rejected" "$overload" \
+    printf '%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s\n' \
+      "$target" "$vus" "$p50" "$p95" "$p99" "$total" "$throughput" "$failed" "$auth401" "$rejected" "$overload" \
       "$api_gate_rejected" "$host_overload" "$dispatch_tasks" "$tasks_admitted_snapshot" "$tasks_started_snapshot" "$rejected_snapshot" \
       "$active_snapshot" "$max_active_snapshot" "$errors5xx" "$cpu_avg" "$rss_avg_mb" "$rss_max_mb" "$threads_avg" "$threads_max" \
       >> "$matrix"
+
+    if [[ "$auth401" != "0" ]]; then
+      echo "HTTP 401 observed for ${target} @ ${vus} VUs. The partial row was saved to $matrix; stopping to avoid a false high-throughput auth-failure loop." >&2
+      exit 4
+    fi
   done
 done
 
