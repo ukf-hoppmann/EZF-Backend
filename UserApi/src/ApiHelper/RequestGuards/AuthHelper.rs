@@ -68,6 +68,7 @@ pub(crate) mod AuthHelper {
         configured_url(config, OIUrlType::LogoutUrl)
     }
 
+    #[cfg(not(all(feature = "component-test-auth", debug_assertions)))]
     pub(crate) fn authurl(config: &MainConfig) -> Url {
         configured_url(config, OIUrlType::AuthUrl)
     }

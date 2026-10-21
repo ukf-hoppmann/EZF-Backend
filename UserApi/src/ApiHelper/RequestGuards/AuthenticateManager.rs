@@ -237,6 +237,23 @@ impl SessionStore {
     }
 }
 
+#[cfg(all(feature = "component-test-auth", debug_assertions))]
+#[derive(Debug, Clone)]
+pub(crate) struct ComponentTestPrincipal {
+    pub(crate) user_id: String,
+    pub(crate) username: String,
+    pub(crate) given_name: String,
+    pub(crate) family_name: String,
+    pub(crate) groups: Vec<String>,
+}
+
+#[cfg(all(feature = "component-test-auth", debug_assertions))]
+#[derive(Debug, Clone)]
+struct ComponentTestSession {
+    principal: ComponentTestPrincipal,
+    expires_at: i64,
+}
+
 #[derive(Clone)]
 pub(crate) struct AuthService {
     config: Arc<MainConfig>,
@@ -245,6 +262,8 @@ pub(crate) struct AuthService {
     verifiers: Arc<RwLock<VerifierStore>>,
     user_info_clients: ReusableHttpClientPool,
     reuse_user_info_client: bool,
+    #[cfg(all(feature = "component-test-auth", debug_assertions))]
+    component_test_sessions: Arc<Mutex<HashMap<String, ComponentTestSession>>>,
 }
 
 impl AuthService {
@@ -253,7 +272,7 @@ impl AuthService {
             ::var(USERINFO_CLIENT_REUSE_ENV)
             .ok()
             .and_then(|value| super::bool_from_env(&value))
-            .unwrap_or(true);
+            .unwrap_or(false);
         log::info!(
             target: crate::LOGGER_TARGET,
             "API_USERINFO_CLIENT_CONFIG reuse_enabled={}",
@@ -267,6 +286,8 @@ impl AuthService {
             verifiers: Arc::new(RwLock::new(VerifierStore::default())),
             user_info_clients: ReusableHttpClientPool::default(),
             reuse_user_info_client,
+            #[cfg(all(feature = "component-test-auth", debug_assertions))]
+            component_test_sessions: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -582,7 +603,123 @@ impl AuthService {
     }
 
     pub(crate) fn logout(&self, session_token: Option<&str>) -> bool {
-        session_token.map(|token| self.remove_token(token)).unwrap_or(false)
+        session_token
+            .map(|token| {
+                let regular_session_removed = self.remove_token(token);
+                #[cfg(all(feature = "component-test-auth", debug_assertions))]
+                let component_test_session_removed = self.remove_component_test_session(token);
+                #[cfg(not(all(feature = "component-test-auth", debug_assertions)))]
+                let component_test_session_removed = false;
+                regular_session_removed || component_test_session_removed
+            })
+            .unwrap_or(false)
+    }
+
+    /// Create a server-side synthetic principal for a Selenium/component test. The caller is
+    /// responsible for authenticating the test runner before calling this method.
+    #[cfg(all(feature = "component-test-auth", debug_assertions))]
+    pub(crate) fn create_component_test_session(&self) -> String {
+        self.purge_expired_component_test_sessions();
+
+        let session_token = Uuid::new_v4().to_string();
+        // Make the synthetic principal usable across configured domain plugins. Its group list is
+        // derived from the server-side allowlist, never supplied by the test runner/browser.
+        let mut groups = self.config.oiusergroupkeys
+            .split(';')
+            .skip(1)
+            .map(str::trim)
+            .filter(|group| !group.is_empty())
+            .map(ToOwned::to_owned)
+            .collect::<Vec<_>>();
+        if groups.is_empty() {
+            groups.push("MV/ComponentTest".to_owned());
+        }
+
+        let session = ComponentTestSession {
+            principal: ComponentTestPrincipal {
+                user_id: "component-test,component-test".to_owned(),
+                username: "component-test".to_owned(),
+                given_name: "Selenium".to_owned(),
+                family_name: "Component Test".to_owned(),
+                groups,
+            },
+            expires_at: Utc::now().timestamp() + super::COMPONENT_TEST_SESSION_TTL_SECONDS,
+        };
+
+        self.component_test_sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(session_token.clone(), session);
+
+        log::info!(
+            target: crate::LOGGER_TARGET,
+            "Created short-lived Selenium/component-test session; no identity-provider tokens were issued or stored."
+        );
+        session_token
+    }
+
+    /// Return the server-defined principal only while its backing test session remains valid.
+    #[cfg(all(feature = "component-test-auth", debug_assertions))]
+    pub(crate) fn component_test_principal(
+        &self,
+        session_token: &str
+    ) -> Option<ComponentTestPrincipal> {
+        let now = Utc::now().timestamp();
+        let (principal, expired) = {
+            let mut sessions = self.component_test_sessions
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            match sessions.get(session_token) {
+                Some(session) if session.expires_at > now => {
+                    (Some(session.principal.clone()), false)
+                }
+                Some(_) => {
+                    sessions.remove(session_token);
+                    (None, true)
+                }
+                None => (None, false),
+            }
+        };
+
+        if expired {
+            crate::ApiHelper::SessionContext::notify_plugins_session_closed(session_token);
+        }
+        principal
+    }
+
+    #[cfg(all(feature = "component-test-auth", debug_assertions))]
+    fn remove_component_test_session(&self, session_token: &str) -> bool {
+        let removed = self.component_test_sessions
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(session_token)
+            .is_some();
+        if removed {
+            crate::ApiHelper::SessionContext::notify_plugins_session_closed(session_token);
+        }
+        removed
+    }
+
+    #[cfg(all(feature = "component-test-auth", debug_assertions))]
+    fn purge_expired_component_test_sessions(&self) {
+        let now = Utc::now().timestamp();
+        let expired = {
+            let mut sessions = self.component_test_sessions
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let expired = sessions
+                .iter()
+                .filter(|(_, session)| session.expires_at <= now)
+                .map(|(session_token, _)| session_token.clone())
+                .collect::<Vec<_>>();
+            for session_token in &expired {
+                sessions.remove(session_token);
+            }
+            expired
+        };
+        for session_token in expired {
+            crate::ApiHelper::SessionContext::notify_plugins_session_closed(&session_token);
+        }
     }
 
     pub(crate) fn identity_token(
@@ -879,9 +1016,16 @@ impl AuthService {
             )
         })?;
 
-        let user_json = create_user_object(user_token_data, &self.config.oiuserkeys).map_err(|error|
-            NetworkResponse::InternalServerError(error)
+        let user_json = create_user_object(user_token_data, &self.config.oiuserkeys).map_err(
+            |error| {
+                let response = NetworkResponse::ServiceUnavailable {
+                    message: "Unable to create user information".to_owned(),
+                    detailed_message: Some(error),
+                };
+                response
+            }
         )?;
+
         let user_identifier = create_identifier(user_token_data, &self.config.oiuserkeys);
         let (given_name, family_name) = create_user_first_last_name(
             user_token_data,
@@ -906,15 +1050,19 @@ impl AuthService {
             }).await
             .map_err(|error| {
                 log::error!(target: crate::LOGGER_TARGET, "UserIdentity user persistence task failed: {}", error);
-                NetworkResponse::InternalServerError(
-                    "Authenticated user could not be persisted".to_owned()
-                )
+                let response = NetworkResponse::ServiceUnavailable {
+                    message: "Unable to crate user identity task".to_owned(),
+                    detailed_message: Some(error.to_string()),
+                };
+                response
             })?
             .map_err(|error| {
                 log::error!(target: crate::LOGGER_TARGET, "Authenticated user persistence failed: {}", error);
-                NetworkResponse::InternalServerError(
-                    "Authenticated user could not be persisted".to_owned()
-                )
+                let response = NetworkResponse::ServiceUnavailable {
+                    message: "Unable to persist user information".to_owned(),
+                    detailed_message: Some(error.to_string()),
+                };
+                response
             })?;
 
         let stored_token = StoredToken {
@@ -1293,5 +1441,41 @@ mod session_store_tests {
 
         assert!(!store.replace_if_existing("session", stored_token()));
         assert!(!store.contains("session"));
+    }
+
+    #[cfg(all(feature = "component-test-auth", debug_assertions))]
+    #[test]
+    fn component_test_session_uses_server_side_identity_and_logout_revokes_it() {
+        let config = Arc::new(MainConfig::default());
+        let cookie_policy = CookiePolicy::from_config(config.as_ref());
+        let auth = AuthService::new(config, cookie_policy);
+        let session_token = auth.create_component_test_session();
+
+        let principal = auth
+            .component_test_principal(&session_token)
+            .expect("new component-test session should have a server-side principal");
+        assert_eq!(principal.username, "component-test");
+        assert_eq!(principal.user_id, "component-test,component-test");
+        assert_eq!(principal.groups, vec!["MV/ComponentTest".to_owned()]);
+
+        assert!(auth.logout(Some(&session_token)));
+        assert!(auth.component_test_principal(&session_token).is_none());
+    }
+
+    #[cfg(all(feature = "component-test-auth", debug_assertions))]
+    #[test]
+    fn expired_component_test_session_is_rejected() {
+        let config = Arc::new(MainConfig::default());
+        let cookie_policy = CookiePolicy::from_config(config.as_ref());
+        let auth = AuthService::new(config, cookie_policy);
+        let session_token = auth.create_component_test_session();
+        {
+            let mut sessions = auth.component_test_sessions
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            sessions.get_mut(&session_token).expect("session exists").expires_at = 0;
+        }
+
+        assert!(auth.component_test_principal(&session_token).is_none());
     }
 }

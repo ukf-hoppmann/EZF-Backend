@@ -228,50 +228,58 @@ pub fn startApi(
         plugin_runtime_config
     ).map_err(ApiStartupError::Plugin)?;
 
-    // Database capability is part of the startup contract. Load it explicitly before the first
-    // readiness evaluation; request handlers must not be responsible for making the service ready.
+    // Load the database capability before mounting routes, but do not probe SQL Server here.
+    // In Docker/container environments the SQL Server container can become ready after this
+    // process starts. A missing/broken DataSource plugin is still a startup/configuration error;
+    // a temporary TCP/database outage is handled by `/readyz` and can recover on later probes.
     let (database_plugins_loaded, database_load_error) = match
         Factory::load_database_plugins_with_config(plugin_runtime_config)
     {
         Ok(loaded) => (loaded, None),
         Err(error) => {
-            // Still evaluate the shared readiness report. A previously loaded data source may
-            // remain usable, while an unavailable data source will be reflected as database=unavailable.
             log::error!(target: crate::LOGGER_TARGET, "Database plugin startup load failed: {}", error);
             (0, Some(error))
         }
     };
 
-    // Use exactly the same readiness calculation as /readyz. This keeps startup gating and the
-    // runtime readiness endpoint aligned for required API endpoints, plugin health and DB probing.
-    let (readiness_status, readiness_json) = StaticApi::build_readiness_report();
-    if readiness_status != rocket::http::Status::Ok {
-        let readiness = readiness_json.into_inner();
-        let load_error = database_load_error
+    // Ensure exactly one DataSource plugin is registered. This is a static composition error,
+    // unlike a temporary SQL Server outage, and cannot recover merely by waiting for /readyz.
+    if let Err(error) = Factory::with_database_plugin(|_| ()) {
+        let detail = database_load_error
             .as_deref()
-            .map(|error| format!(", database_plugin_load_error={error}"))
+            .map(|load_error| format!("; plugin loader error: {load_error}"))
             .unwrap_or_default();
         return Err(
             ApiStartupError::PluginReadiness(
+                format!("database plugin initialization failed: {error}{detail}")
+            )
+        );
+    }
+
+    // Startup gates on API/plugin composition only. Database connectivity is intentionally
+    // deferred to `/readyz`, which keeps returning 503 until the database is actually reachable.
+    let (readiness_status, readiness_json) = StaticApi::build_startup_readiness_report();
+    if readiness_status != rocket::http::Status::Ok {
+        let readiness = readiness_json.into_inner();
+        return Err(
+            ApiStartupError::PluginReadiness(
                 format!(
-                    "startup readiness failed: status={}, missing_required_api_endpoints=[{}], unhealthy_required_api_plugins=[{}], database={}{}",
+                    "startup API readiness failed: status={}, missing_required_api_endpoints=[{}], unhealthy_required_api_plugins=[{}]",
                     readiness.status,
                     readiness.missing_required_api_endpoints.join(", "),
-                    readiness.unhealthy_required_api_plugins.join(", "),
-                    readiness.database,
-                    load_error
+                    readiness.unhealthy_required_api_plugins.join(", ")
                 )
             )
         );
     }
 
     if let Some(error) = database_load_error {
-        log::warn!(target: crate::LOGGER_TARGET, "Database plugin loading reported an error, but the shared readiness probe passed: {}", error);
+        log::warn!(target: crate::LOGGER_TARGET, "Database plugin loader reported a non-fatal error while a DataSource plugin remains available: {}", error);
     }
 
     let catalog = Factory::plugin_catalog();
     log::info!(target: crate::LOGGER_TARGET, "{}", format!(
-        "Plugin startup completed: api_loaded={}, database_loaded={}, skipped={}, optional_failures={}, readiness=ready, database=ok, call_timeout={:?}, unload_timeout={:?}, worker_threads={}, max_concurrent_calls={}, queue_capacity={}",
+        "Plugin startup completed: api_loaded={}, database_loaded={}, skipped={}, optional_failures={}, api_readiness=ready, database_probe=deferred_to_readyz, call_timeout={:?}, unload_timeout={:?}, worker_threads={}, max_concurrent_calls={}, queue_capacity={}",
         plugin_report.loaded_count(),
         database_plugins_loaded,
         plugin_report.skipped_already_loaded.len(),
@@ -334,7 +342,16 @@ pub fn preapreRocketRestApi(
 
     let mut api = rocket::custom(config);
 
-    api = api.mount("/", routes![StaticApi::login]);
+    #[cfg(not(all(feature = "component-test-auth", debug_assertions)))]
+    {
+        api = api.mount("/", routes![StaticApi::login]);
+    }
+    #[cfg(all(feature = "component-test-auth", debug_assertions))]
+    {
+        // In this test build, the ordinary GET /login route creates the component-test session.
+        // The frontend keeps using the same entry point; there is no separate POST/bootstrap URL.
+        api = api.mount("/", routes![StaticApi::component_test_login]);
+    }
     api = api.mount("/", routes![StaticApi::logout]);
     api = api.mount("/", routes![StaticApi::redirect]);
     api = api.mount("/", routes![StaticApi::isAuthenticated]);
@@ -412,7 +429,7 @@ impl Fairing for ApiLifecycle {
     }
 
     async fn on_liftoff(&self, _rocket: &Rocket<Orbit>) {
-        log::info!(target: crate::LOGGER_TARGET, "EZF API is ready to serve requests");
+        log::info!(target: crate::LOGGER_TARGET, "EZF API process started; full application readiness is reported by /readyz");
 
         // Sample dispatch and plugin-worker occupancy once per second only during an explicit
         // performance run. Snapshot records share the same application log as per-request timing

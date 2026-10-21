@@ -6,10 +6,10 @@ IFS=$'\n\t'
 usage() {
   cat <<'USAGE'
 Usage:
-  ./set_enviro.sh <version> <login_feature> <swagger_feature>
+  ./set_enviro.sh <version> <swagger_feature>
 
 Example:
-  ./set_enviro.sh 1.2.3 login_required swagger
+  ./set_enviro.sh 1.2.3 swagger
 
 Notes:
   - Package versions below ./Plugins are never changed by this script.
@@ -17,14 +17,13 @@ Notes:
 USAGE
 }
 
-if (( $# != 3 )); then
+if (( $# != 2 )); then
   usage >&2
   exit 1
 fi
 
 NEW_VERSION="$1"
-LOGIN_REQUIRED="$2"
-SWAGGER="$3"
+SWAGGER="$2"
 
 readonly PLUGIN_ROOT="./Plugins"
 
@@ -96,19 +95,6 @@ set_version_in_toml() {
   fi
 }
 
-set_login_in_toml() {
-  local toml_file="$1"
-
-  if [[ -f "$toml_file" ]]; then
-    sed -i.bak -E \
-      "s/^default = \[\".*\"\]/default = [\"$LOGIN_REQUIRED\"]/" \
-      "$toml_file"
-    echo "Updated login requirement: $toml_file"
-  else
-    echo "File not found: $toml_file" >&2
-  fi
-}
-
 set_swagger_in_toml() {
   local toml_file="$1"
 
@@ -141,7 +127,6 @@ done < <(
     -print0
 )
 
-set_login_in_toml "./UserApi/Cargo.toml"
 set_swagger_in_toml "./BackendSrv/Cargo.toml"
 
 echo "All non-plugin versions and environment requirements have been updated."

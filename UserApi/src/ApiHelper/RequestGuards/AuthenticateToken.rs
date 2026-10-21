@@ -28,6 +28,9 @@ pub struct AuthenticateToken {
     pub family_name: String,
     pub ldap_token: String,
     pub groups: Vec<String>,
+    /// True only for a server-issued, short-lived Selenium/component-test session.
+    /// This marker is derived from server-side session state and is never client controlled.
+    pub(crate) component_test_session: bool,
 }
 
 impl<'r> OpenApiFromRequest<'r> for &'r AuthenticateToken {
@@ -128,7 +131,16 @@ fn backend_capacity_test_token() -> AuthenticateToken {
         family_name: "Capacity Test".to_owned(),
         ldap_token: String::new(),
         groups: vec!["MV/CapacityTest".to_owned()],
+        component_test_session: false,
     }
+}
+
+#[cfg(all(feature = "component-test-auth", debug_assertions))]
+fn normalize_groups(groups: Vec<String>) -> Vec<String> {
+    groups
+        .into_iter()
+        .map(|group| normalize_group_name(&group))
+        .collect()
 }
 
 fn map_jwt_error(error: ErrorKind) -> AuthError {
@@ -173,6 +185,7 @@ fn build_authenticate_token(
         family_name,
         ldap_token: token,
         groups,
+        component_test_session: false,
     }
 }
 
@@ -247,6 +260,23 @@ async fn authenticate_user_from_request(
                 serde_json::to_string(&response).unwrap_or_else(|_| "Session expired".to_owned())
             )
         })?;
+
+    // The test principal is looked up exclusively in the server-side session store. The cookie
+    // itself remains an opaque random session identifier and contains no identity or privilege data.
+    #[cfg(all(feature = "component-test-auth", debug_assertions))]
+    if let Some(principal) = auth.component_test_principal(&session_token) {
+        // Test sessions have a fixed absolute lifetime; do not extend the cookie on every request.
+        return Ok(AuthenticateToken {
+            user_id: principal.user_id,
+            session_key: crate::ApiHelper::SessionContext::opaque_session_id(&session_token),
+            username: principal.username,
+            given_name: principal.given_name,
+            family_name: principal.family_name,
+            ldap_token: String::new(),
+            groups: normalize_groups(principal.groups),
+            component_test_session: true,
+        });
+    }
 
     let path = state.deployment_path();
 

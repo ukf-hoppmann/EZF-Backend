@@ -1,6 +1,6 @@
 [package]
 name = "UserApi"
-version = "3.5.0"
+version = "3.5.1"
 edition = "2024"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
 description = "Backend service for domain specific use cases"
@@ -11,6 +11,8 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 default = []
 # Debug-only, loopback-only synthetic principal for getPatientList capacity tests.
 backend-capacity-test = []
+# Debug-only cookie-backed synthetic sessions for automated Selenium/component UI tests.
+component-test-auth = []
 
 [dependencies]
 Infrastructure = {path = "../Infrastructure"}

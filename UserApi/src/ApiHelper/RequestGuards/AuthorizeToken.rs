@@ -508,8 +508,12 @@ impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
         let queries = parse_query_parameters(&uri);
         let scope = authorization_scope(request.method());
         let permission_result = if backend_capacity_test {
-            // The synthetic principal is compiled only into an explicit debug/test build and
-            // this branch is limited to loopback GET /getPatientList.
+            // The legacy capacity-test principal remains limited to loopback GET /getPatientList.
+            Ok(true)
+        } else if user.component_test_session {
+            // A component-test principal can only originate from AuthService's server-side test
+            // session map, which is compiled only with component-test-auth in a debug build.
+            // This lets Selenium exercise every static and plugin endpoint without calling UMA.
             Ok(true)
         } else {
             check_permission_with_keycloak(

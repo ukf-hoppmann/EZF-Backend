@@ -7,6 +7,7 @@ use rocket::time::{ Duration, OffsetDateTime };
 use super::SID_TOKEN;
 
 const OIDC_STATE_COOKIE: &str = "OIDC_STATE";
+#[cfg(not(all(feature = "component-test-auth", debug_assertions)))]
 const OIDC_STATE_MAX_AGE_SECONDS: i64 = 600;
 
 #[derive(Clone, Debug)]
@@ -31,12 +32,20 @@ impl CookiePolicy {
         self.build_cookie(SID_TOKEN, session_token, self.session_lifetime_seconds, self.http_only)
     }
 
+    /// Cookie for the short-lived synthetic session used by Selenium/component tests.
+    /// This method and its fixed lifetime are compiled only into an explicit debug test build.
+    #[cfg(all(feature = "component-test-auth", debug_assertions))]
+    pub(crate) fn component_test_session_cookie(&self, session_token: &str) -> Cookie<'static> {
+        self.build_cookie(SID_TOKEN, session_token, super::COMPONENT_TEST_SESSION_TTL_SECONDS, true)
+    }
+
     pub(crate) fn removal_cookie(&self) -> Cookie<'static> {
         let mut cookie = self.build_cookie(SID_TOKEN, "", 0, self.http_only);
         cookie.set_expires(Some(OffsetDateTime::UNIX_EPOCH));
         cookie
     }
 
+    #[cfg(not(all(feature = "component-test-auth", debug_assertions)))]
     pub(crate) fn oidc_state_cookie(&self, state: &str) -> Cookie<'static> {
         self.build_cookie(OIDC_STATE_COOKIE, state, OIDC_STATE_MAX_AGE_SECONDS, true)
     }

@@ -176,7 +176,7 @@ Plugin health exposes the states `Loading`, `Ready`, `Degraded`, `Stopping`, `Fa
 
 `PluginHost::Factory::check_readiness()` fails whenever a loaded plugin is not `Ready`.
 
-The HTTP `/readyz` endpoint additionally verifies that all API-required endpoint contracts have a loaded and healthy provider and performs a read-only database connectivity probe. `/healthz` is a lightweight liveness endpoint and returns `ok` without authentication.
+API startup validates the required API endpoint contracts and plugin health, and confirms that exactly one DataSource plugin is registered. It deliberately does not probe SQL Server: in container environments the API process can start before the database container is ready. The HTTP `/readyz` endpoint verifies the required API endpoint providers and performs a read-only database connectivity probe; it returns `503` while the database is unavailable and can turn healthy on a later probe. `/healthz` is a lightweight liveness endpoint and returns `ok` without authentication, so a temporary database startup delay does not cause the API process to be restarted as unhealthy.
 
 ## Domain Plugin Cookbook
 
@@ -1556,6 +1556,15 @@ cargo test -p VariantFilter
 ```
 
 Live database integration requires a disposable, non-production SQL Server environment with matching credentials and schema.
+
+### Selenium/component UI tests without Keycloak
+
+The opt-in Cargo feature `component-test-auth` adds a debug-build-only test-session endpoint. It
+issues only the opaque `sid_token` cookie and lets Selenium tests call `/isAuthenticated`,
+`/pluginCatalog`, and the normal plugin routes without requiring an active Keycloak/LDAP service.
+The test runner must keep `EZF_COMPONENT_TEST_API_KEY` out of browser JavaScript. Setup details,
+network restrictions, session expiry, and the separate OIDC integration-test scope are documented in
+[`docs/COMPONENT_TEST_AUTH.md`](docs/COMPONENT_TEST_AUTH.md).
 
 ## Operational notes and known limitations
 

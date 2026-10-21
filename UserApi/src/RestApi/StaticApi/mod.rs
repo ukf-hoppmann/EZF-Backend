@@ -26,6 +26,8 @@
 /// - State cookies expire after 10 minutes
 /// - Bearer token validation on protected endpoints
 use std::process::Command;
+#[cfg(all(feature = "component-test-auth", debug_assertions))]
+use std::env;
 use crate::ApiHelper::RequestGuards::NetworkResponse::NetworkResponse;
 use crate::ApiHelper::AppState::AppState;
 use rocket::State;
@@ -38,7 +40,9 @@ use crate::{ ApiHelper::RequestGuards::{ Redirector::Redirector } };
 use PluginContracts::ApiContract::{ PluginKind, PluginManifest };
 use rocket::response::content::{ RawCss, RawJavaScript };
 use rocket::{ get, options, post };
+#[cfg(not(all(feature = "component-test-auth", debug_assertions)))]
 use base64::Engine;
+#[cfg(not(all(feature = "component-test-auth", debug_assertions)))]
 use rand::TryRngCore;
 use rocket::http::Status;
 use rocket::form::FromForm;
@@ -68,6 +72,87 @@ pub struct ReadinessResponse {
 pub struct AuthenticationResponse {
     pub authenticated: bool,
     pub user: String,
+}
+
+/// Request data captured by a Rocket guard because `&Request` itself is not a route guard.
+/// The browser's existing `GET /login` navigation cannot attach a test-only API-key header, so
+/// the debug-only test route relies on explicit runtime opt-in and a local/isolated test network.
+#[cfg(all(feature = "component-test-auth", debug_assertions))]
+#[derive(Debug)]
+pub struct ComponentTestAuthRequest {
+    remote: Option<std::net::SocketAddr>,
+    host_domain: Option<String>,
+}
+
+#[cfg(all(feature = "component-test-auth", debug_assertions))]
+#[rocket::async_trait]
+impl<'r> rocket::request::FromRequest<'r> for ComponentTestAuthRequest {
+    type Error = std::convert::Infallible;
+
+    async fn from_request(
+        request: &'r rocket::Request<'_>
+    ) -> rocket::request::Outcome<Self, Self::Error> {
+        rocket::request::Outcome::Success(Self {
+            remote: request.remote(),
+            host_domain: request.host().map(|host| host.domain().to_string().to_ascii_lowercase()),
+        })
+    }
+}
+
+/// When the explicit debug-only component-test feature and runtime opt-in are enabled, the
+/// normal browser entry point `GET /login` creates a synthetic server-side session and redirects
+/// back to the configured frontend. This makes the existing UI login button work unchanged.
+/// Without the feature, the regular GET handler below performs the normal OIDC redirect.
+#[cfg(all(feature = "component-test-auth", debug_assertions))]
+#[get("/login")]
+pub fn component_test_login(
+    request: ComponentTestAuthRequest,
+    state: &State<AppState>,
+    cookies: &rocket::http::CookieJar<'_>
+) -> Result<Redirector, NetworkResponse> {
+    if env::var("EZF_COMPONENT_TEST_AUTH_AUTO_LOGIN").ok().as_deref() != Some("1") {
+        return Err(
+            NetworkResponse::Forbidden("Component-test auto-login is not enabled".to_owned())
+        );
+    }
+
+    if !component_test_client_is_allowed(&request) {
+        return Err(
+            NetworkResponse::Forbidden(
+                "Component-test authentication is restricted to the local test network".to_owned()
+            )
+        );
+    }
+
+    let session_token = state.auth().create_component_test_session();
+    cookies.add(state.cookie_policy().component_test_session_cookie(&session_token));
+
+    Ok(Redirector::to(state.config().redirectafterlogin.clone()))
+}
+
+#[cfg(all(feature = "component-test-auth", debug_assertions))]
+fn component_test_client_is_allowed(request: &ComponentTestAuthRequest) -> bool {
+    // Explicit override is intended only for an isolated test network (for example, a Selenium
+    // runner in a dedicated container). It never enables the route in a release build.
+    if env::var("EZF_COMPONENT_TEST_AUTH_ALLOW_NON_LOOPBACK").ok().as_deref() == Some("1") {
+        return true;
+    }
+
+    // Rocket's in-process local client has no TCP peer. Allow it only while compiling unit tests;
+    // a running debug server requires both a loopback peer and a localhost-style Host header.
+    if cfg!(test) && request.remote.is_none() {
+        return true;
+    }
+
+    let loopback_peer = request.remote.is_some_and(|peer| peer.ip().is_loopback());
+    let loopback_host = request.host_domain
+        .as_deref()
+        .is_some_and(|domain| {
+            domain == "localhost" ||
+                domain.ends_with(".localhost") ||
+                domain.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+        });
+    loopback_peer && loopback_host
 }
 
 fn read_backend_version(config: &ApplicationConfig::MainConfig) -> Result<String, NetworkResponse> {
@@ -161,6 +246,7 @@ fn persist_log_from_ui(
     Ok(())
 }
 
+#[cfg(not(all(feature = "component-test-auth", debug_assertions)))]
 fn create_oidc_state() -> Result<String, NetworkResponse> {
     let mut bytes = [0u8; 32];
     let mut random = rand::rngs::OsRng;
@@ -189,7 +275,7 @@ fn is_domain_plugin_catalog_manifest(manifest: &PluginManifest) -> bool {
     manifest.kind == PluginKind::Domain && !manifest.endpoints.is_empty()
 }
 
-pub(crate) fn build_readiness_report() -> (Status, Json<ReadinessResponse>) {
+fn required_api_readiness_state() -> (Vec<String>, Vec<String>) {
     let (missing_required_api_endpoints, required_api_plugins) =
         crate::ApiHelper::ApiStartUp::required_api_endpoint_status();
     let unhealthy_required_api_plugins = required_api_plugins
@@ -203,6 +289,38 @@ pub(crate) fn build_readiness_report() -> (Status, Json<ReadinessResponse>) {
             }
         })
         .collect::<Vec<_>>();
+
+    (missing_required_api_endpoints, unhealthy_required_api_plugins)
+}
+
+/// Checks only the API/plugin composition needed to start serving HTTP.
+/// Database connectivity is deliberately excluded: in container environments the API process
+/// must be able to start before the database container is ready. `/readyz` remains the source of
+/// truth for traffic readiness and performs the live database probe.
+pub(crate) fn build_startup_readiness_report() -> (Status, Json<ReadinessResponse>) {
+    let (missing_required_api_endpoints, unhealthy_required_api_plugins) =
+        required_api_readiness_state();
+    let ready =
+        missing_required_api_endpoints.is_empty() && unhealthy_required_api_plugins.is_empty();
+    let response = ReadinessResponse {
+        status: (if ready { "ready" } else { "not_ready" }).to_owned(),
+        missing_required_api_endpoints,
+        unhealthy_required_api_plugins,
+        database: "deferred".to_owned(),
+    };
+
+    if ready {
+        (Status::Ok, Json(response))
+    } else {
+        (Status::ServiceUnavailable, Json(response))
+    }
+}
+
+/// Full runtime readiness includes a live database connectivity probe. It is used by `/readyz`,
+/// not as a process-start gate, so a temporary database startup delay does not terminate the API.
+pub(crate) fn build_readiness_report() -> (Status, Json<ReadinessResponse>) {
+    let (missing_required_api_endpoints, unhealthy_required_api_plugins) =
+        required_api_readiness_state();
 
     let database = if
         missing_required_api_endpoints.is_empty() &&
@@ -330,7 +448,16 @@ pub fn getLogoutUrl(
     state: &State<AppState>,
     token: Result<AuthorizeToken<'_>, NetworkResponse>
 ) -> Result<Json<String>, NetworkResponse> {
-    let _ = crate::RestApi::auth::authenticated_user_id(token.as_ref(), function_name!())?;
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
+
+    // A synthetic component-test session has no identity-provider session to terminate. Return
+    // directly to the configured frontend instead of navigating Selenium to Keycloak/LDAP.
+    #[cfg(all(feature = "component-test-auth", debug_assertions))]
+    if authorized.user.component_test_session {
+        return Ok(Json(state.config().redirectafterlogin.clone()));
+    }
+
     Ok(
         Json(
             crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper
@@ -369,6 +496,7 @@ pub fn logout(state: &State<AppState>) -> Redirector {
     Redirector::to(state.config().redirectafterlogin.clone())
 }
 
+#[cfg(not(all(feature = "component-test-auth", debug_assertions)))]
 #[get("/login")]
 pub(crate) async fn login(
     state: &State<AppState>,

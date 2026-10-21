@@ -1,6 +1,6 @@
 [package]
 name = "BackendSrv"
-version = "3.5.0"
+version = "3.5.1"
 edition = "2024"
 authors = [
     "Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>",
@@ -16,6 +16,8 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 default = []
 # Opt in to the debug-only, loopback-only capacity-test principal in UserApi.
 backend-capacity-test = ["UserApi/backend-capacity-test"]
+# Opt in to the debug-only cookie-backed component-test authentication in UserApi.
+component-test-auth = ["UserApi/component-test-auth"]
 
 [dependencies]
 ApplicationConfig = { path = "../ApplicationConfig" }

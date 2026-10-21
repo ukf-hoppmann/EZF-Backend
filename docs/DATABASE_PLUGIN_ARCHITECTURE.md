@@ -55,9 +55,11 @@ flowchart TB
 `UserIdentity`, `ProcessTracker`, and `VariantFilter` adapters. `PatientMaster` accesses the same
 neutral database capability through the plugin host's registered host-service capability. It does not identify a concrete database
 implementation such as MolgenDB. During API startup, the composition root explicitly discovers and loads
-database plugins below the runtime `plugins/database` directory before evaluating readiness. Startup
-and `/readyz` share the same readiness report, including a live database probe. Request-time database
-execution only resolves the already-loaded, unique plugin whose manifest declares
+database plugins below the runtime `plugins/database` directory and verifies that exactly one DataSource
+plugin is registered. Startup does not probe SQL Server, so the API process can start before the database
+container is ready. `/readyz` remains the runtime readiness gate and includes a live database probe; it
+returns `503` while the database is unreachable and can recover when a later probe succeeds. Request-time
+database execution only resolves the already-loaded, unique plugin whose manifest declares
 `PluginKind::DataSource`; it never mutates the plugin registry through lazy loading. The unique
 DataSource selection is prepared when plugins are registered or removed, so requests do not rescan all
 loaded plugins. At the host-service ABI, request JSON bytes are forwarded directly. Successful response bytes are

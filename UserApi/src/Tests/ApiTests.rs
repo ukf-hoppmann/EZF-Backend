@@ -83,11 +83,14 @@ mod tests {
             oikeycloaktokenendpoint: "{}/realms/{}/protocol/openid-connect/token".into(),
             oildaptokenendpoint: "{}/realms/{}/broker/ukl-oidc/token".into(),
             loginurl: "https://backend.et.localhost/login".into(),
+            redirectafterlogin: "https://et.localhost/".into(),
             ..Default::default()
         }
     }
 
     static TEST_LOCK: Mutex<()> = Mutex::new(());
+    #[cfg(all(feature = "component-test-auth", debug_assertions))]
+    static COMPONENT_AUTH_ENV_LOCK: Mutex<()> = Mutex::new(());
 
     struct PluginTestGuard {
         _lock: MutexGuard<'static, ()>,
@@ -376,6 +379,7 @@ mod tests {
         );
     }
 
+    #[cfg(not(all(feature = "component-test-auth", debug_assertions)))]
     #[test]
     fn login_endpoint_redirects_to_keycloak_authorization_endpoint() {
         let client = client();
@@ -449,6 +453,15 @@ mod tests {
         assert_ne!(response.status(), Status::NotFound);
     }
 
+    #[cfg(not(all(feature = "component-test-auth", debug_assertions)))]
+    #[test]
+    fn component_test_post_login_is_not_registered_without_the_debug_feature() {
+        let client = client();
+        let response = client.post("/login").dispatch();
+        assert_ne!(response.status(), Status::NoContent);
+        assert!(response.headers().get_one("Set-Cookie").is_none());
+    }
+
     #[test]
     fn plugin_catalog_endpoint_requires_authentication() {
         let client = client();
@@ -459,6 +472,132 @@ mod tests {
             Status::Unauthorized,
             "pluginCatalog must reject requests without a session cookie"
         );
+    }
+
+    #[cfg(all(feature = "component-test-auth", debug_assertions))]
+    #[test]
+    fn component_test_get_login_cookie_authenticates_is_authenticated_catalog_and_plugin_routes() {
+        struct RestoreAutoLogin(Option<std::ffi::OsString>);
+        impl Drop for RestoreAutoLogin {
+            fn drop(&mut self) {
+                unsafe {
+                    match self.0.take() {
+                        Some(previous) =>
+                            std::env::set_var("EZF_COMPONENT_TEST_AUTH_AUTO_LOGIN", previous),
+                        None => std::env::remove_var("EZF_COMPONENT_TEST_AUTH_AUTO_LOGIN"),
+                    }
+                }
+            }
+        }
+
+        let _env_lock = COMPONENT_AUTH_ENV_LOCK.lock().unwrap_or_else(|poisoned|
+            poisoned.into_inner()
+        );
+        let previous = std::env::var_os("EZF_COMPONENT_TEST_AUTH_AUTO_LOGIN");
+        let _restore_flag = RestoreAutoLogin(previous);
+        unsafe {
+            std::env::set_var("EZF_COMPONENT_TEST_AUTH_AUTO_LOGIN", "1");
+        }
+
+        let client = client();
+        // This is the exact GET navigation used by the existing frontend. No custom header,
+        // POST request, or frontend change is required.
+        let response = client.get("/login").dispatch();
+        assert_eq!(response.status(), Status::SeeOther);
+        assert_eq!(response.headers().get_one("Location"), Some("https://et.localhost/"));
+        let set_cookie = response
+            .headers()
+            .get_one("Set-Cookie")
+            .expect("GET /login must set a session cookie")
+            .to_owned();
+        assert!(set_cookie.starts_with("sid_token="));
+        assert!(set_cookie.contains("HttpOnly"));
+        assert!(set_cookie.contains("Secure"));
+        assert!(set_cookie.contains("SameSite=Lax"));
+        assert!(!set_cookie.to_ascii_lowercase().contains("access_token"));
+        assert!(!set_cookie.to_ascii_lowercase().contains("refresh_token"));
+        assert!(response.into_string().unwrap_or_default().is_empty());
+
+        // Use the cookie pair as the browser does after processing Set-Cookie on the redirect.
+        let cookie_pair = set_cookie.split(';').next().unwrap_or_default().to_owned();
+        let authenticated = client
+            .get("/isAuthenticated")
+            .header(Header::new("Cookie", cookie_pair.clone()))
+            .dispatch();
+        assert_eq!(authenticated.status(), Status::Ok);
+        let body: serde_json::Value = serde_json
+            ::from_str(&authenticated.into_string().unwrap_or_default())
+            .expect("isAuthenticated should return JSON for the test session");
+        assert_eq!(body["authenticated"], true);
+        assert!(body["user"].as_str().unwrap_or_default().contains("component-test"));
+
+        let catalog = client
+            .get("/pluginCatalog")
+            .header(Header::new("Cookie", cookie_pair.clone()))
+            .dispatch();
+        assert_eq!(catalog.status(), Status::Ok);
+        assert!(
+            serde_json
+                ::from_str::<serde_json::Value>(&catalog.into_string().unwrap_or_default())
+                .is_ok()
+        );
+
+        // A component-test logout must not send the browser to the real identity provider.
+        let logout_url = client
+            .get("/getLogoutUrl")
+            .header(Header::new("Cookie", cookie_pair.clone()))
+            .dispatch();
+        assert_eq!(logout_url.status(), Status::Ok);
+        let logout_url: String = serde_json
+            ::from_str(&logout_url.into_string().unwrap_or_default())
+            .expect("getLogoutUrl should return a JSON string");
+        assert!(!logout_url.to_ascii_lowercase().contains("keycloak"));
+        assert!(!logout_url.contains("protocol/openid-connect/logout"));
+
+        // Dynamic plugin route passes through the shared auth/authorization guards. An empty
+        // cache may legitimately be 404, but the synthetic session must not be rejected.
+        let plugin_response = client
+            .get("/getSnvCache")
+            .header(Header::new("Cookie", cookie_pair))
+            .dispatch();
+        assert!(
+            plugin_response.status() != Status::Unauthorized &&
+                plugin_response.status() != Status::Forbidden &&
+                plugin_response.status() != Status::PreconditionFailed,
+            "component-test sessions must pass the shared authentication/authorization guards"
+        );
+    }
+
+    #[cfg(all(feature = "component-test-auth", debug_assertions))]
+    #[test]
+    fn component_test_get_login_requires_explicit_runtime_opt_in() {
+        struct RestoreAutoLogin(Option<std::ffi::OsString>);
+        impl Drop for RestoreAutoLogin {
+            fn drop(&mut self) {
+                unsafe {
+                    match self.0.take() {
+                        Some(previous) =>
+                            std::env::set_var("EZF_COMPONENT_TEST_AUTH_AUTO_LOGIN", previous),
+                        None => std::env::remove_var("EZF_COMPONENT_TEST_AUTH_AUTO_LOGIN"),
+                    }
+                }
+            }
+        }
+
+        let _env_lock = COMPONENT_AUTH_ENV_LOCK.lock().unwrap_or_else(|poisoned|
+            poisoned.into_inner()
+        );
+        let previous = std::env::var_os("EZF_COMPONENT_TEST_AUTH_AUTO_LOGIN");
+        let _restore_flag = RestoreAutoLogin(previous);
+        unsafe {
+            std::env::remove_var("EZF_COMPONENT_TEST_AUTH_AUTO_LOGIN");
+        }
+
+        let client = client();
+        let response = client.get("/login").dispatch();
+        assert_eq!(response.status(), Status::Forbidden);
+        assert!(response.headers().get_one("Set-Cookie").is_none());
+        assert!(response.headers().get_one("Location").is_none());
     }
 
     #[test]

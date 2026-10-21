@@ -43,6 +43,10 @@ pub(crate) mod CookiePolicy;
 
 pub(crate) const SID_TOKEN: &str = "sid_token";
 
+/// Maximum lifetime for a synthetic Selenium/component-test session.
+#[cfg(all(feature = "component-test-auth", debug_assertions))]
+pub(crate) const COMPONENT_TEST_SESSION_TTL_SECONDS: i64 = 1800;
+
 use std::{ env, path::PathBuf };
 use crate::ApiHelper::Http::SecureHttpFactory;
 use ApplicationConfig::MainConfig;
