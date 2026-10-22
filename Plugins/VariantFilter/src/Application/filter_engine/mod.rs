@@ -2,7 +2,7 @@
 /// without mutating it (`EZF-EFI-T-008`).
 ///
 /// Like `Application/filter_settings.rs`, this operates directly on the `Entities` wire DTOs
-/// (`ARCH-PLUG-005` forbids that in `Domain/`), while all inheritance/zygosity rules stay in
+/// (`Domain/` must not import `Entities`), while all inheritance/zygosity rules stay in
 /// `Domain::moi` and derived-value resolution stays in `Domain::derived`.
 ///
 /// # Pipeline (see "Evaluation order" in `docs/guides/variant-filter-contract.md`)

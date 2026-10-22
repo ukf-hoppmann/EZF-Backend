@@ -1,8 +1,8 @@
 /// Structural validation for the `FilterSettings` REST contract (`EZF-EFI-T-007`).
 ///
 /// This is deliberately placed in `Application`, not `Domain`: it operates directly on the
-/// `Entities::Data::SnvFilter` wire DTOs, and `Domain/` must not import `Entities`
-/// (`ARCH-PLUG-005` in `.harness/project-rules.md`). It mirrors the existing precedent in
+/// `Entities::Data::SnvFilter` wire DTOs, and `Domain/` must not import `Entities`.
+/// It mirrors the existing precedent in
 /// `Application/load.rs`, where `SnvLoadError` validates `Entities::Data::SnvLoad` types
 /// directly for the same reason.
 ///

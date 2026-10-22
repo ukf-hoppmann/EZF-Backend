@@ -2,7 +2,7 @@
 ///
 /// This module has no knowledge of the REST contract, the session cache, or I/O — only
 /// `crate::Domain` types (`Zygosity`, `SimpleVariantRecord`/`Chromosome`) plus `std`, matching
-/// `ARCH-PLUG-005`'s requirement that `Domain/` never import `Entities`. It implements the
+/// the requirement that `Domain/` never import `Entities`. It implements the
 /// "Complex MOI filter" and "MOI test matrix" sections of
 /// `docs/guides/variant-filter-contract.md`.
 ///
