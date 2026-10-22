@@ -1,6 +1,5 @@
 .git
 *.lock
-!.harness/harness.lock
 *.bak
 *.zip
 target
@@ -15,7 +14,6 @@ log
 RUNNING_BACKEND_PID
 Docker/ghcr.login
 .secrets
-.harness/runs/
-.agent-harness-worktrees/
 __pycache__/
 *.pyc
+.claude-harness/
