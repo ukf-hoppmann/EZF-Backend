@@ -332,7 +332,7 @@ fn auth_error_response(error: AuthError) -> (Status, NetworkResponse) {
                     detailed_message: Some(detail),
                 },
             ),
-        AuthError::KeycloakError | AuthError::OtherError(_) =>
+        AuthError::KeycloakError | AuthError::RefreshAttemptFailed(_) | AuthError::OtherError(_) =>
             (
                 Status::PreconditionFailed,
                 NetworkResponse::Unauthorized(

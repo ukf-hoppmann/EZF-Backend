@@ -44,6 +44,26 @@ fn state() -> &'static Mutex<ConnectionState> {
     INSTANCE.get_or_init(|| Mutex::new(ConnectionState::default()))
 }
 
+fn placeholder_resolution_error(
+    field_name: &str,
+    error: impl std::fmt::Display,
+) -> welds_connections::Error {
+    let message = format!("Config value {field_name} could not be solved: {error}");
+    welds_connections::Error::Tiberius(
+        tiberius::error::Error::Conversion(std::borrow::Cow::Owned(message)),
+    )
+}
+
+fn no_mssql_connection_error(failures: &[String]) -> welds_connections::Error {
+    let message = format!(
+        "No MSSQL connection could be established: {}",
+        failures.join(" | ")
+    );
+    welds_connections::Error::Tiberius(
+        tiberius::error::Error::Protocol(std::borrow::Cow::Owned(message)),
+    )
+}
+
 pub(crate) fn establish_connector(
     config: &Config
 ) -> anyhow::Result<MssqlClient, welds_connections::Error> {
@@ -140,12 +160,7 @@ async fn create_mssql_connection(
         field_name: &str
     | -> anyhow::Result<String, welds_connections::Error> {
         resolve_placeholder(&placeholder_file, placeholder, configured_value).map_err(|error| {
-            let message: &'static str = Box::leak(
-                format!("Config value {field_name} could not be solved: {error}").into_boxed_str()
-            );
-            welds_connections::Error::Tiberius(
-                tiberius::error::Error::Conversion(std::borrow::Cow::Borrowed(message))
-            )
+            placeholder_resolution_error(field_name, error)
         })
     };
 
@@ -208,16 +223,44 @@ async fn create_mssql_connection(
         }
     }
 
-    let message: &'static str = Box::leak(
-        format!(
-            "No MSSQL connection could be established: {}",
-            failures.join(" | ")
-        ).into_boxed_str()
-    );
+    Err(no_mssql_connection_error(&failures))
+}
 
-    Err(
-        welds_connections::Error::Tiberius(
-            tiberius::error::Error::Protocol(std::borrow::Cow::Borrowed(message))
-        )
-    )
+
+#[cfg(test)]
+mod tests {
+    use super::{no_mssql_connection_error, placeholder_resolution_error};
+    use std::borrow::Cow;
+
+    #[test]
+    fn placeholder_error_owns_its_dynamic_message() {
+        let error = placeholder_resolution_error("user", "missing placeholder");
+        match error {
+            welds_connections::Error::Tiberius(
+                tiberius::error::Error::Conversion(Cow::Owned(message)),
+            ) => assert_eq!(
+                message,
+                "Config value user could not be solved: missing placeholder"
+            ),
+            other => panic!("expected an owned configuration error message, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn connection_failure_error_owns_its_combined_message() {
+        let failures = vec![
+            "SQL-Server-Authentifizierung: unavailable".to_owned(),
+            "NTLM: unavailable".to_owned(),
+        ];
+        let error = no_mssql_connection_error(&failures);
+        match error {
+            welds_connections::Error::Tiberius(
+                tiberius::error::Error::Protocol(Cow::Owned(message)),
+            ) => assert_eq!(
+                message,
+                "No MSSQL connection could be established: SQL-Server-Authentifizierung: unavailable | NTLM: unavailable",
+            ),
+            other => panic!("expected an owned connection error message, got {other:?}"),
+        }
+    }
 }

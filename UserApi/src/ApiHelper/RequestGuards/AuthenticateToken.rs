@@ -201,16 +201,33 @@ async fn validate_session(
         .identity_token(session_token)
         .ok_or(AuthError::TokenExpired)?;
 
-    let identity_data = auth
-        .validate_identity_token(&identity_token, &audience, identity_source)
-        .map_err(map_jwt_error)?;
+    let identity_data = match auth.validate_identity_token(&identity_token, &audience, identity_source) {
+        Ok(data) => data,
+        Err(error) => {
+            log::warn!(
+                target: crate::LOGGER_TARGET,
+                "OIDC_TOKEN_VALIDATION component=identity_token identity_source={:?} result=failed error={:?}",
+                identity_source,
+                error
+            );
+            return Err(map_jwt_error(error));
+        }
+    };
 
     let keycloak_access_token = auth
         .keycloak_access_token(session_token)
         .ok_or(AuthError::TokenExpired)?;
-    let keycloak_data = auth
-        .validate_keycloak_access_token(&keycloak_access_token, &config.oiclientid)
-        .map_err(map_jwt_error)?;
+    let keycloak_data = match auth.validate_keycloak_access_token(&keycloak_access_token, &config.oiclientid) {
+        Ok(data) => data,
+        Err(error) => {
+            log::warn!(
+                target: crate::LOGGER_TARGET,
+                "OIDC_TOKEN_VALIDATION component=keycloak_access_token result=failed error={:?}",
+                error
+            );
+            return Err(map_jwt_error(error));
+        }
+    };
 
     auth
         .fetch_user_info(
@@ -231,6 +248,13 @@ async fn validate_session(
         .collect();
 
     Ok((identity_data, identity_token, groups))
+}
+
+fn may_fallback_to_current_access_token(
+    refresh_was_proactive: bool,
+    refresh_error: &AuthError
+) -> bool {
+    refresh_was_proactive && matches!(refresh_error, AuthError::RefreshAttemptFailed(_))
 }
 
 async fn authenticate_user_from_request(
@@ -280,7 +304,10 @@ async fn authenticate_user_from_request(
 
     let path = state.deployment_path();
 
-    let validation_result = if auth.should_refresh_access_token(&session_token) {
+    // `REFRESH_SKEW_SECONDS` means refresh ahead of expiry. Keep that reason separate from an
+    // actually expired/invalid token so a transient IdP failure does not reject a still-valid JWT.
+    let refresh_was_proactive = auth.should_refresh_session_tokens(&session_token);
+    let validation_result = if refresh_was_proactive {
         Err(AuthError::TokenExpired)
     } else {
         validate_session(state, &path, &session_token).await
@@ -299,17 +326,41 @@ async fn authenticate_user_from_request(
                 )
             ),
         Err(AuthError::TokenExpired) => {
-            auth.refresh(&path, &session_token).await?;
-            validate_session(state, &path, &session_token).await.map(|(jwt, token, groups)| {
-                build_authenticate_token(
-                    auth,
-                    jwt,
-                    token,
-                    groups,
-                    &session_token,
-                    &config.oiuserkeys
-                )
-            })
+            match auth.refresh(&path, &session_token).await {
+                Ok(_) => {
+                    validate_session(state, &path, &session_token).await.map(|(jwt, token, groups)| {
+                        build_authenticate_token(
+                            auth,
+                            jwt,
+                            token,
+                            groups,
+                            &session_token,
+                            &config.oiuserkeys
+                        )
+                    })
+                }
+                Err(refresh_error) if may_fallback_to_current_access_token(
+                    refresh_was_proactive,
+                    &refresh_error
+                ) => {
+                    log::warn!(
+                        target: crate::LOGGER_TARGET,
+                        "Proactive OIDC token refresh failed; revalidating the current access token before rejecting the session: {:?}",
+                        refresh_error
+                    );
+                    validate_session(state, &path, &session_token).await.map(|(jwt, token, groups)| {
+                        build_authenticate_token(
+                            auth,
+                            jwt,
+                            token,
+                            groups,
+                            &session_token,
+                            &config.oiuserkeys
+                        )
+                    })
+                }
+                Err(refresh_error) => Err(refresh_error),
+            }
         }
         Err(error) => Err(error),
     };
@@ -341,6 +392,32 @@ impl<'r> FromRequest<'r> for &'r AuthenticateToken {
                     _ => Outcome::Error((Status::Unauthorized, error)),
                 }
         }
+    }
+}
+
+#[cfg(test)]
+mod refresh_behavior_tests {
+    use super::may_fallback_to_current_access_token;
+    use crate::ApiHelper::RequestGuards::AuthError;
+
+    #[test]
+    fn fallback_is_only_allowed_for_proactive_refresh_unavailability() {
+        let refresh_failed = AuthError::RefreshAttemptFailed("IdP temporarily unavailable".to_owned());
+        assert!(may_fallback_to_current_access_token(true, &refresh_failed));
+        assert!(!may_fallback_to_current_access_token(false, &refresh_failed));
+    }
+
+    #[test]
+    fn fallback_is_not_allowed_for_invalid_expired_or_forbidden_tokens() {
+        assert!(!may_fallback_to_current_access_token(true, &AuthError::TokenExpired));
+        assert!(!may_fallback_to_current_access_token(true, &AuthError::InvalidToken));
+        assert!(!may_fallback_to_current_access_token(true, &AuthError::Forbidden));
+        assert!(
+            !may_fallback_to_current_access_token(
+                true,
+                &AuthError::OtherError("validation failed".to_owned())
+            )
+        );
     }
 }
 

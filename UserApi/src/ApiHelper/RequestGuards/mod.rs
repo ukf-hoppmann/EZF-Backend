@@ -96,6 +96,9 @@ pub enum AuthError {
     TokenExpired,
     Forbidden,
     KeycloakError,
+    /// Refresh did not produce a usable replacement token; callers may revalidate the current
+    /// access token before rejecting a proactive refresh.
+    RefreshAttemptFailed(String),
     PluginDispatcherOverloaded(String),
     OtherError(String),
 }

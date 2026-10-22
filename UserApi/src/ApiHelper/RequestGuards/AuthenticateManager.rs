@@ -32,7 +32,8 @@ use crate::ApiHelper::{
 };
 use crate::ApiHelper::Http::AUTHORIZATION_BEARER_HEADER;
 
-const REFRESH_SKEW_SECONDS: i64 = 60;
+const REFRESH_SKEW_SECONDS: i64 = 900;
+const REFRESH_RETRY_BACKOFF_SECONDS: i64 = 5;
 const USERINFO_CLIENT_REUSE_ENV: &str = "EZF_USERINFO_CLIENT_REUSE";
 
 #[derive(Default, Debug, Clone, PartialEq, Deserialize)]
@@ -75,9 +76,26 @@ struct StoredToken {
     identity_source: IdentitySource,
     keycloak_access_token: String,
     refresh_token: Option<String>,
+    /// Expiry from the JWT claims of the identity token returned by the configured identity source.
+    /// This may differ from the Keycloak access-token lifetime (notably for a brokered LDAP/ADFS identity).
+    identity_token_expires_at: Option<i64>,
     access_token_expires_at: Option<i64>,
     refresh_token_expires_at: Option<i64>,
+    refresh_retry_after: Option<i64>,
     session_expires_at: i64,
+}
+
+/// A secret-free snapshot for diagnosing refresh decisions. Values are relative durations;
+/// raw tokens and session identifiers are deliberately never included in logs.
+#[derive(Debug, Clone)]
+struct TokenTtlSnapshot {
+    identity_source: IdentitySource,
+    identity_token_remaining_seconds: Option<i64>,
+    access_token_remaining_seconds: Option<i64>,
+    refresh_token_remaining_seconds: Option<i64>,
+    refresh_token_present: bool,
+    session_remaining_seconds: i64,
+    retry_after_remaining_seconds: Option<i64>,
 }
 
 #[derive(Debug, Clone, Eq, PartialEq)]
@@ -215,6 +233,32 @@ impl SessionStore {
             })
     }
 
+    fn token_ttl_snapshot(&self, session_token: &str) -> Option<TokenTtlSnapshot> {
+        self.purge_expired();
+        let now = Utc::now().timestamp();
+        self.tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(session_token)
+            .map(|token| TokenTtlSnapshot {
+                identity_source: token.identity_source,
+                identity_token_remaining_seconds: token.identity_token_expires_at.map(|expires_at|
+                    expires_at.saturating_sub(now)
+                ),
+                access_token_remaining_seconds: token.access_token_expires_at.map(|expires_at|
+                    expires_at.saturating_sub(now)
+                ),
+                refresh_token_remaining_seconds: token.refresh_token_expires_at.map(|expires_at|
+                    expires_at.saturating_sub(now)
+                ),
+                refresh_token_present: token.refresh_token.is_some(),
+                session_remaining_seconds: token.session_expires_at.saturating_sub(now),
+                retry_after_remaining_seconds: token.refresh_retry_after.map(|retry_after|
+                    retry_after.saturating_sub(now)
+                ),
+            })
+    }
+
     fn should_refresh(&self, session_token: &str, skew_seconds: i64) -> bool {
         self.purge_expired();
         let now = Utc::now().timestamp();
@@ -222,10 +266,39 @@ impl SessionStore {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .get(session_token)
-            .filter(|token| token.refresh_token.is_some())
-            .and_then(|token| token.access_token_expires_at)
-            .map(|expires_at| now.saturating_add(skew_seconds) >= expires_at)
+            .filter(|token| {
+                token.refresh_token.is_some() &&
+                    token.refresh_token_expires_at
+                        .map(|expires_at| expires_at > now)
+                        .unwrap_or(true) &&
+                    token.refresh_retry_after.map(|retry_after| retry_after <= now).unwrap_or(true)
+            })
+            .and_then(|token| earliest_token_expiration(token))
+            .map(|expires_at| is_within_refresh_skew(now, expires_at, skew_seconds))
             .unwrap_or(false)
+    }
+
+    fn refresh_backoff_active(&self, session_token: &str) -> bool {
+        self.purge_expired();
+        let now = Utc::now().timestamp();
+        self.tokens
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(session_token)
+            .and_then(|token| token.refresh_retry_after)
+            .is_some_and(|retry_after| retry_after > now)
+    }
+
+    fn note_refresh_failure(&self, session_token: &str, backoff_seconds: i64) {
+        let retry_after = Utc::now().timestamp().saturating_add(backoff_seconds.max(0));
+        if
+            let Some(token) = self.tokens
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .get_mut(session_token)
+        {
+            token.refresh_retry_after = Some(retry_after);
+        }
     }
 
     fn refresh_lock_for_session(&self, session_token: &str) -> Arc<AsyncMutex<()>> {
@@ -491,14 +564,132 @@ impl AuthService {
         path: &PathBuf,
         session_token: &str
     ) -> Result<(String, String), AuthError> {
-        let initial_refresh_context = self.sessions
-            .refresh_context(session_token)
-            .ok_or(AuthError::TokenExpired)?;
+        let initial_refresh_context = match self.sessions.refresh_context(session_token) {
+            Some(context) => context,
+            None => {
+                let snapshot = self.sessions.token_ttl_snapshot(session_token);
+                let reason = match snapshot.as_ref() {
+                    Some(state) if !state.refresh_token_present => "refresh_token_missing",
+                    Some(_) => "refresh_context_unavailable",
+                    None => "session_not_found_or_expired",
+                };
+                log::warn!(
+                    target: crate::LOGGER_TARGET,
+                    "OIDC_TOKEN_REFRESH outcome=skipped reason={} identity_source={:?} identity_token_remaining_seconds={:?} access_token_remaining_seconds={:?} refresh_token_remaining_seconds={:?} session_remaining_seconds={:?}",
+                    reason,
+                    snapshot.as_ref().map(|state| state.identity_source),
+                    snapshot.as_ref().and_then(|state| state.identity_token_remaining_seconds),
+                    snapshot.as_ref().and_then(|state| state.access_token_remaining_seconds),
+                    snapshot.as_ref().and_then(|state| state.refresh_token_remaining_seconds),
+                    snapshot.as_ref().map(|state| state.session_remaining_seconds),
+                );
+                return Err(AuthError::TokenExpired);
+            }
+        };
         let refresh_lock = self.sessions.refresh_lock_for_session(session_token);
 
         let result = {
             let _refresh_guard = refresh_lock.lock().await;
-            self.refresh_inner(path, session_token, &initial_refresh_context).await
+            if self.sessions.refresh_backoff_active(session_token) {
+                log::debug!(
+                    target: crate::LOGGER_TARGET,
+                    "OIDC_TOKEN_REFRESH outcome=skipped reason=retry_backoff"
+                );
+                self.sessions
+                    .identity_token(session_token)
+                    .map(|(resource, token, _)| (resource, token))
+                    .ok_or(AuthError::TokenExpired)
+            } else {
+                let snapshot = self.sessions.token_ttl_snapshot(session_token);
+                let access_remaining = snapshot
+                    .as_ref()
+                    .and_then(|state| state.access_token_remaining_seconds);
+                let identity_remaining = snapshot
+                    .as_ref()
+                    .and_then(|state| state.identity_token_remaining_seconds);
+                let (refresh_basis, basis_remaining) = snapshot
+                    .as_ref()
+                    .map(|state| {
+                        match
+                            (
+                                state.identity_token_remaining_seconds,
+                                state.access_token_remaining_seconds,
+                            )
+                        {
+                            (Some(identity), Some(access)) if identity <= access =>
+                                ("identity_token", Some(identity)),
+                            (Some(_), Some(access)) => ("keycloak_access_token", Some(access)),
+                            (Some(identity), None) => ("identity_token", Some(identity)),
+                            (None, Some(access)) => ("keycloak_access_token", Some(access)),
+                            (None, None) => ("unknown", None),
+                        }
+                    })
+                    .unwrap_or(("unknown", None));
+                let reason = match basis_remaining {
+                    Some(remaining) if remaining <= 0 => "token_expired",
+                    Some(_) => "proactive_refresh_window",
+                    None => "token_expiry_unknown",
+                };
+                log::info!(
+                    target: crate::LOGGER_TARGET,
+                    "OIDC_TOKEN_REFRESH outcome=started reason={} refresh_basis={} identity_source={:?} identity_token_remaining_seconds={:?} access_token_remaining_seconds={:?} refresh_token_remaining_seconds={:?} refresh_token_present={} session_remaining_seconds={:?} retry_after_remaining_seconds={:?}",
+                    reason,
+                    refresh_basis,
+                    snapshot.as_ref().map(|state| state.identity_source),
+                    identity_remaining,
+                    access_remaining,
+                    snapshot.as_ref().and_then(|state| state.refresh_token_remaining_seconds),
+                    snapshot.as_ref().map(|state| state.refresh_token_present).unwrap_or(false),
+                    snapshot.as_ref().map(|state| state.session_remaining_seconds),
+                    snapshot.as_ref().and_then(|state| state.retry_after_remaining_seconds),
+                );
+
+                let result = self.refresh_inner(
+                    path,
+                    session_token,
+                    &initial_refresh_context
+                ).await;
+                if matches!(&result, Err(AuthError::RefreshAttemptFailed(_))) {
+                    self.sessions.note_refresh_failure(
+                        session_token,
+                        REFRESH_RETRY_BACKOFF_SECONDS
+                    );
+                }
+                match &result {
+                    Ok(_) =>
+                        log::info!(
+                        target: crate::LOGGER_TARGET,
+                        "OIDC_TOKEN_REFRESH outcome=completed result=success"
+                    ),
+                    Err(AuthError::RefreshAttemptFailed(_)) =>
+                        log::warn!(
+                        target: crate::LOGGER_TARGET,
+                        "OIDC_TOKEN_REFRESH outcome=completed result=failed error_class=refresh_attempt_failed retry_backoff_seconds={}",
+                        REFRESH_RETRY_BACKOFF_SECONDS
+                    ),
+                    Err(AuthError::TokenExpired) =>
+                        log::warn!(
+                        target: crate::LOGGER_TARGET,
+                        "OIDC_TOKEN_REFRESH outcome=completed result=failed error_class=token_expired"
+                    ),
+                    Err(AuthError::InvalidToken) =>
+                        log::warn!(
+                        target: crate::LOGGER_TARGET,
+                        "OIDC_TOKEN_REFRESH outcome=completed result=failed error_class=invalid_token"
+                    ),
+                    Err(AuthError::Forbidden) =>
+                        log::warn!(
+                        target: crate::LOGGER_TARGET,
+                        "OIDC_TOKEN_REFRESH outcome=completed result=failed error_class=forbidden"
+                    ),
+                    Err(_) =>
+                        log::warn!(
+                        target: crate::LOGGER_TARGET,
+                        "OIDC_TOKEN_REFRESH outcome=completed result=failed error_class=other"
+                    ),
+                }
+                result
+            }
         };
 
         drop(refresh_lock);
@@ -528,14 +719,16 @@ impl AuthService {
 
         if let Some(expires_at) = refresh_context.refresh_token_expires_at {
             if Utc::now().timestamp() >= expires_at {
-                self.remove_token(session_token);
-                return Err(AuthError::TokenExpired);
+                // An expired refresh token cannot renew the session, but it does not invalidate a
+                // still-live access token. Let the request guard verify that token before refusing
+                // the request; once the access token expires, normal JWT validation fails closed.
+                return Err(AuthError::RefreshAttemptFailed("Refresh token has expired".to_owned()));
             }
         }
 
-        self.load_keycloak_verifier(path).await.map_err(AuthError::OtherError)?;
+        self.load_keycloak_verifier(path).await.map_err(AuthError::RefreshAttemptFailed)?;
         if refresh_context.identity_source == IdentitySource::LdapBoundary {
-            self.load_ldap_verifier(path).await.map_err(AuthError::OtherError)?;
+            self.load_ldap_verifier(path).await.map_err(AuthError::RefreshAttemptFailed)?;
         }
 
         let token_response = AuthHelper::refresh_tokens(
@@ -543,11 +736,16 @@ impl AuthService {
             path,
             &refresh_context.refresh_token,
             AuthHelper::kctokenurl(self.config.as_ref()).as_str()
-        ).await.map_err(|error| AuthError::OtherError(format!("Token refresh failed: {error:?}")))?;
+        ).await.map_err(|error|
+            AuthError::RefreshAttemptFailed(format!("Token refresh failed: {error:?}"))
+        )?;
 
-        if token_response.access_token.is_empty() {
-            self.remove_token(session_token);
-            return Err(AuthError::TokenExpired);
+        if token_response.access_token.trim().is_empty() {
+            return Err(
+                AuthError::RefreshAttemptFailed(
+                    "Identity provider returned an empty access token during refresh".to_owned()
+                )
+            );
         }
 
         match refresh_context.identity_source {
@@ -582,19 +780,35 @@ impl AuthService {
                                 &refresh_context
                             ).await
                             .map_err(|keycloak_error| {
-                                AuthError::OtherError(
-                                    format!(
-                                        "LDAP refresh failed: {:?}, Keycloak refresh failed: {:?}",
-                                        ldap_error,
-                                        keycloak_error
+                                if
+                                    matches!(
+                                        &ldap_error,
+                                        AuthError::Forbidden |
+                                            AuthError::InvalidToken |
+                                            AuthError::TokenExpired
                                     )
-                                )
+                                {
+                                    return ldap_error;
+                                }
+                                match keycloak_error {
+                                    AuthError::Forbidden => AuthError::Forbidden,
+                                    AuthError::InvalidToken => AuthError::InvalidToken,
+                                    AuthError::TokenExpired => AuthError::TokenExpired,
+                                    other =>
+                                        AuthError::RefreshAttemptFailed(
+                                            format!(
+                                                "LDAP refresh failed: {:?}, Keycloak refresh failed: {:?}",
+                                                ldap_error,
+                                                other
+                                            )
+                                        ),
+                                }
                             }),
                 }
         }
     }
 
-    pub(crate) fn should_refresh_access_token(&self, session_token: &str) -> bool {
+    pub(crate) fn should_refresh_session_tokens(&self, session_token: &str) -> bool {
         self.sessions.should_refresh(session_token, REFRESH_SKEW_SECONDS)
     }
 
@@ -747,8 +961,10 @@ impl AuthService {
             identity_source: IdentitySource::Keycloak,
             keycloak_access_token: keycloak_access_token.to_owned(),
             refresh_token: None,
+            identity_token_expires_at: None,
             access_token_expires_at: Some(Utc::now().timestamp() + 3600),
             refresh_token_expires_at: None,
+            refresh_retry_after: None,
             session_expires_at: Utc::now().timestamp() + 3600,
         };
 
@@ -909,6 +1125,18 @@ impl AuthService {
             log::error!(target: crate::LOGGER_TARGET, "LDAP boundary token validation failed: {:?}", error);
             NetworkResponse::Unauthorized("LDAP identity validation failed".to_owned())
         })?;
+        let identity_token_remaining_seconds = jwt_expiration_claim(&token_data.claims).map(
+            |expires_at| expires_at.saturating_sub(Utc::now().timestamp())
+        );
+        log::info!(
+            target: crate::LOGGER_TARGET,
+            "OIDC_IDENTITY_TOKEN_TTL source=login identity_source=ldap_boundary identity_token_remaining_seconds={:?} broker_access_expires_in={} broker_refresh_expires_in={} broker_refresh_token_expires_in={} broker_access_token_expiration={}",
+            identity_token_remaining_seconds,
+            ldap_token.expires_in,
+            ldap_token.refresh_expires_in,
+            ldap_token.refresh_token_expires_in,
+            ldap_token.access_token_expiration
+        );
 
         self.create_authenticated_session(
             user_service,
@@ -1065,14 +1293,38 @@ impl AuthService {
                 response
             })?;
 
+        let now = Utc::now().timestamp();
+        let identity_token_expires_at = jwt_expiration_claim(&user_token_data.claims);
+        let identity_token_remaining_seconds = identity_token_expires_at.map(|expires_at|
+            expires_at.saturating_sub(now)
+        );
+        let keycloak_access_token_expires_at = jwt_expiration_claim(
+            &keycloak_token_data.claims
+        ).or_else(|| expires_at_from_now(kc_access_token_expires_in));
+        let keycloak_access_token_remaining_seconds = keycloak_access_token_expires_at.map(
+            |expires_at| expires_at.saturating_sub(now)
+        );
+        log::info!(
+            target: crate::LOGGER_TARGET,
+            "OIDC_TOKEN_TTL source=login identity_source={:?} identity_token_remaining_seconds={:?} keycloak_access_token_remaining_seconds={:?} keycloak_access_token_expires_in_response={:?} keycloak_refresh_token_expires_in_response={:?} configured_session_seconds={}",
+            identity_source,
+            identity_token_remaining_seconds,
+            keycloak_access_token_remaining_seconds,
+            kc_access_token_expires_in,
+            kc_refresh_token_expires_in,
+            self.config.cookieExpireSeconds
+        );
+
         let stored_token = StoredToken {
             resource: resource.to_owned(),
             id_token: identity_token.to_owned(),
             identity_source,
             keycloak_access_token: kc_token.to_owned(),
             refresh_token: kc_refresh_token.cloned(),
-            access_token_expires_at: expires_at_from_now(kc_access_token_expires_in),
+            identity_token_expires_at,
+            access_token_expires_at: keycloak_access_token_expires_at,
             refresh_token_expires_at: expires_at_from_now(kc_refresh_token_expires_in),
+            refresh_retry_after: None,
             session_expires_at: Utc::now().timestamp() + self.config.cookieExpireSeconds,
         };
 
@@ -1101,25 +1353,46 @@ impl AuthService {
             "",
             &AUTHORIZATION_BEARER_HEADER.format(&[&token_response.access_token]),
             AuthHelper::ldaptokenurl(self.config.as_ref()).as_str()
-        ).await.map_err(|_| AuthError::KeycloakError)?;
+        ).await.map_err(|error|
+            AuthError::RefreshAttemptFailed(format!("LDAP identity refresh failed: {error}"))
+        )?;
 
         let jwt_result = {
             let verifiers = self.verifiers.read().unwrap_or_else(|poisoned| poisoned.into_inner());
             verifiers.ldap.verify(&ldap_token.id_token, &ldap_token.resource)
         };
 
-        jwt_result.map_err(|error| {
+        let identity_token_data = jwt_result.map_err(|error| {
+            log::warn!(
+                target: crate::LOGGER_TARGET,
+                "OIDC_TOKEN_VALIDATION component=refreshed_identity_token identity_source=ldap_boundary result=failed error={:?}",
+                error
+            );
             self.remove_token(session_token);
             AuthError::OtherError(format!("LDAP identity token validation failed: {:?}", error))
         })?;
+        let identity_token_expires_at = jwt_expiration_claim(&identity_token_data.claims);
+        log::info!(
+            target: crate::LOGGER_TARGET,
+            "OIDC_IDENTITY_TOKEN_TTL source=refresh identity_source=ldap_boundary identity_token_remaining_seconds={:?} broker_access_expires_in={} broker_refresh_expires_in={} broker_refresh_token_expires_in={} broker_access_token_expiration={}",
+            identity_token_expires_at.map(|expires_at| expires_at.saturating_sub(Utc::now().timestamp())),
+            ldap_token.expires_in,
+            ldap_token.refresh_expires_in,
+            ldap_token.refresh_token_expires_in,
+            ldap_token.access_token_expiration
+        );
 
-        self.validate_refreshed_keycloak_access_token(&token_response.access_token)?;
+        let keycloak_access_token_expires_at = self.validate_refreshed_keycloak_access_token(
+            &token_response.access_token
+        )?;
 
         self.persist_refreshed_token(
             session_token,
             ldap_token.resource,
             ldap_token.id_token,
             IdentitySource::LdapBoundary,
+            identity_token_expires_at,
+            keycloak_access_token_expires_at,
             token_response,
             refresh_context
         )
@@ -1149,18 +1422,28 @@ impl AuthService {
             verifiers.keycloak.verify(identity_token, &identity_audience)
         };
 
-        jwt_result.map_err(|error| {
+        let identity_token_data = jwt_result.map_err(|error| {
+            log::warn!(
+                target: crate::LOGGER_TARGET,
+                "OIDC_TOKEN_VALIDATION component=refreshed_identity_token identity_source=keycloak result=failed error={:?}",
+                error
+            );
             self.remove_token(session_token);
             AuthError::OtherError(format!("Keycloak identity token validation failed: {:?}", error))
         })?;
+        let identity_token_expires_at = jwt_expiration_claim(&identity_token_data.claims);
 
-        self.validate_refreshed_keycloak_access_token(&token_response.access_token)?;
+        let keycloak_access_token_expires_at = self.validate_refreshed_keycloak_access_token(
+            &token_response.access_token
+        )?;
 
         self.persist_refreshed_token(
             session_token,
             identity_audience,
             identity_token.to_owned(),
             IdentitySource::Keycloak,
+            identity_token_expires_at,
+            keycloak_access_token_expires_at,
             token_response,
             refresh_context
         )
@@ -1169,16 +1452,17 @@ impl AuthService {
     fn validate_refreshed_keycloak_access_token(
         &self,
         access_token: &str
-    ) -> Result<(), AuthError> {
+    ) -> Result<i64, AuthError> {
         let verifiers = self.verifiers.read().unwrap_or_else(|poisoned| poisoned.into_inner());
         let token_data = keycloak_access_token_data_from(
             &verifiers.keycloak,
             access_token,
             &self.config.oiclientid
         ).ok_or(AuthError::InvalidToken)?;
+        let expires_at = jwt_expiration_claim(&token_data.claims).ok_or(AuthError::InvalidToken)?;
 
         if has_valid_user_group(&token_data, &self.config.oiusergroupkeys) {
-            Ok(())
+            Ok(expires_at)
         } else {
             Err(AuthError::Forbidden)
         }
@@ -1190,6 +1474,8 @@ impl AuthService {
         resource: String,
         identity_token: String,
         identity_source: IdentitySource,
+        identity_token_expires_at: Option<i64>,
+        keycloak_access_token_expires_at: i64,
         token_response: &TokenResponse,
         refresh_context: &RefreshTokenContext
     ) -> Result<(String, String), AuthError> {
@@ -1204,14 +1490,33 @@ impl AuthService {
             .and_then(|expires_in| expires_at_from_now(Some(expires_in)))
             .or(refresh_context.refresh_token_expires_at);
 
+        let now = Utc::now().timestamp();
+        let identity_token_remaining_seconds = identity_token_expires_at.map(|expires_at|
+            expires_at.saturating_sub(now)
+        );
+        let keycloak_access_token_remaining_seconds =
+            keycloak_access_token_expires_at.saturating_sub(now);
+        log::info!(
+            target: crate::LOGGER_TARGET,
+            "OIDC_TOKEN_TTL source=refresh identity_source={:?} identity_token_remaining_seconds={:?} keycloak_access_token_remaining_seconds={} keycloak_access_token_expires_in_response={} keycloak_refresh_token_expires_in_response={:?} configured_session_seconds={}",
+            identity_source,
+            identity_token_remaining_seconds,
+            keycloak_access_token_remaining_seconds,
+            token_response.expires_in,
+            token_response.refresh_expires_in,
+            self.config.cookieExpireSeconds
+        );
+
         let stored_token = StoredToken {
             resource,
             id_token: identity_token,
             identity_source,
             keycloak_access_token: token_response.access_token.clone(),
             refresh_token,
-            access_token_expires_at: expires_at_from_now(Some(token_response.expires_in)),
+            identity_token_expires_at,
+            access_token_expires_at: Some(keycloak_access_token_expires_at),
             refresh_token_expires_at,
+            refresh_retry_after: None,
             session_expires_at: Utc::now().timestamp() + self.config.cookieExpireSeconds,
         };
 
@@ -1281,6 +1586,29 @@ fn create_session_id() -> Result<String, rand::rand_core::OsError> {
     let mut random = rand::rngs::OsRng;
     random.try_fill_bytes(&mut bytes)?;
     Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes))
+}
+
+fn is_within_refresh_skew(now: i64, expires_at: i64, skew_seconds: i64) -> bool {
+    now.saturating_add(skew_seconds.max(0)) >= expires_at
+}
+
+fn earliest_token_expiration(token: &StoredToken) -> Option<i64> {
+    match (token.identity_token_expires_at, token.access_token_expires_at) {
+        (Some(identity), Some(access)) => Some(identity.min(access)),
+        (Some(identity), None) => Some(identity),
+        (None, Some(access)) => Some(access),
+        (None, None) => None,
+    }
+}
+
+fn jwt_expiration_claim(claims: &HashMap<String, Value>) -> Option<i64> {
+    claims
+        .get("exp")
+        .and_then(|value| {
+            value
+                .as_i64()
+                .or_else(|| value.as_u64().and_then(|seconds| i64::try_from(seconds).ok()))
+        })
 }
 
 fn expires_at_from_now(expires_in_seconds: Option<u64>) -> Option<i64> {
@@ -1412,10 +1740,138 @@ mod session_store_tests {
             identity_source: IdentitySource::Keycloak,
             keycloak_access_token: "access-token".to_owned(),
             refresh_token: Some("refresh-token".to_owned()),
+            identity_token_expires_at: Some(Utc::now().timestamp() + 3600),
             access_token_expires_at: Some(Utc::now().timestamp() + 3600),
             refresh_token_expires_at: Some(Utc::now().timestamp() + 7200),
+            refresh_retry_after: None,
             session_expires_at: Utc::now().timestamp() + 7200,
         }
+    }
+
+    #[test]
+    fn token_ttl_snapshot_reports_remaining_lifetimes_without_exposing_token_values() {
+        let store = SessionStore::default();
+        let now = Utc::now().timestamp();
+        let mut token = stored_token();
+        token.identity_token_expires_at = Some(now + 1_800);
+        token.access_token_expires_at = Some(now + 3_600);
+        token.refresh_token_expires_at = Some(now + 7_200);
+        token.session_expires_at = now + 28_800;
+        assert!(store.insert_if_absent("session", token));
+
+        let snapshot = store.token_ttl_snapshot("session").expect("session should exist");
+        let identity_remaining = snapshot.identity_token_remaining_seconds.expect(
+            "identity TTL should exist"
+        );
+        let access_remaining =
+            snapshot.access_token_remaining_seconds.expect("access TTL should exist");
+        let refresh_remaining = snapshot.refresh_token_remaining_seconds.expect(
+            "refresh TTL should exist"
+        );
+        assert!((1_799..=1_800).contains(&identity_remaining));
+        assert!((3_599..=3_600).contains(&access_remaining));
+        assert!((7_199..=7_200).contains(&refresh_remaining));
+        assert!(snapshot.refresh_token_present);
+        assert!((28_799..=28_800).contains(&snapshot.session_remaining_seconds));
+        assert_eq!(snapshot.retry_after_remaining_seconds, None);
+    }
+
+    #[test]
+    fn jwt_expiration_claim_reads_numeric_exp_without_token_content() {
+        let claims = HashMap::from([("exp".to_owned(), Value::from(1_800_000_000_i64))]);
+        assert_eq!(jwt_expiration_claim(&claims), Some(1_800_000_000));
+        let no_exp = HashMap::from([("sub".to_owned(), Value::from("user"))]);
+        assert_eq!(jwt_expiration_claim(&no_exp), None);
+    }
+
+    #[test]
+    fn refresh_skew_starts_before_expiration_and_does_not_define_token_lifetime() {
+        let now = 1_000_i64;
+
+        assert!(!is_within_refresh_skew(now, now + 3_600, 60));
+        assert!(!is_within_refresh_skew(now, now + 61, 60));
+        assert!(is_within_refresh_skew(now, now + 60, 60));
+        assert!(is_within_refresh_skew(now, now + 1, 60));
+        assert!(is_within_refresh_skew(now, now - 1, 60));
+    }
+
+    #[test]
+    fn negative_refresh_skew_is_treated_as_zero() {
+        assert!(!is_within_refresh_skew(1_000, 1_001, -60));
+        assert!(is_within_refresh_skew(1_000, 1_000, -60));
+    }
+
+    #[test]
+    fn earlier_identity_token_expiry_triggers_refresh_before_keycloak_access_token_expiry() {
+        let store = SessionStore::default();
+        let now = Utc::now().timestamp();
+        let mut token = stored_token();
+        token.identity_token_expires_at = Some(now + 80);
+        token.access_token_expires_at = Some(now + 3_600);
+        token.refresh_token_expires_at = Some(now + 7_200);
+        assert!(store.insert_if_absent("session", token));
+
+        // An 80-second identity token should trigger proactive refresh once it enters the 60-second window.
+        assert!(!store.should_refresh("session", 60));
+        {
+            let mut tokens = store.tokens.lock().unwrap();
+            tokens.get_mut("session").expect("session exists").identity_token_expires_at = Some(
+                now + 59
+            );
+        }
+        assert!(store.should_refresh("session", 60));
+    }
+
+    #[test]
+    fn expired_refresh_token_does_not_trigger_an_early_refresh_of_a_live_access_token() {
+        let store = SessionStore::default();
+        let now = Utc::now().timestamp();
+        let mut token = stored_token();
+        token.access_token_expires_at = Some(now + 3_600);
+        token.refresh_token_expires_at = Some(now - 1);
+        assert!(store.insert_if_absent("session", token));
+
+        assert!(!store.should_refresh("session", 60));
+    }
+
+    #[test]
+    fn failed_refresh_backoff_suppresses_retries_until_the_retry_time() {
+        let store = SessionStore::default();
+        let now = Utc::now().timestamp();
+        let mut token = stored_token();
+        token.access_token_expires_at = Some(now + 30);
+        token.refresh_token_expires_at = Some(now + 7_200);
+        assert!(store.insert_if_absent("session", token));
+
+        store.note_refresh_failure("session", 5);
+        assert!(store.refresh_backoff_active("session"));
+        assert!(!store.should_refresh("session", 60));
+
+        {
+            let mut tokens = store.tokens.lock().unwrap();
+            tokens.get_mut("session").expect("session exists").refresh_retry_after = Some(now - 1);
+        }
+        assert!(!store.refresh_backoff_active("session"));
+        assert!(store.should_refresh("session", 60));
+    }
+
+    #[test]
+    fn live_refresh_token_triggers_refresh_only_inside_the_skew_window() {
+        let store = SessionStore::default();
+        let now = Utc::now().timestamp();
+        let mut token = stored_token();
+        token.access_token_expires_at = Some(now + 3_600);
+        token.refresh_token_expires_at = Some(now + 7_200);
+        assert!(store.insert_if_absent("session", token));
+        assert!(!store.should_refresh("session", 60));
+
+        {
+            let mut tokens = store.tokens.lock().unwrap();
+            tokens.get_mut("session").expect("session exists").access_token_expires_at = Some(
+                now + 60
+            );
+        }
+        assert!(store.should_refresh("session", 60));
     }
 
     #[test]
