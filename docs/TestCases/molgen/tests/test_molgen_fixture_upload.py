@@ -6,8 +6,7 @@ import subprocess
 
 import pytest # type: ignore
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
-FIXTURE_DIRECTORY = REPOSITORY_ROOT / "docs" / "TestCases" / "molgen"
+FIXTURE_DIRECTORY = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = FIXTURE_DIRECTORY / "upload_test_fixtures.py"
 
 

@@ -2,7 +2,7 @@
 ///
 /// This module has no knowledge of the REST contract, the session cache, or I/O — only
 /// `crate::Domain` types (`Zygosity`, `SimpleVariantRecord`/`Chromosome`) plus `std`, matching
-/// `ARCH-PLUG-005`'s requirement that `Domain/` never import `Entities`. It implements the
+/// the requirement that `Domain/` never import `Entities`. It implements the
 /// "Complex MOI filter" and "MOI test matrix" sections of
 /// `docs/guides/variant-filter-contract.md`.
 ///
@@ -18,7 +18,7 @@
 ///   `DOM`/`REC`, including the `paternalDiseaseKnown`/`maternalDiseaseKnown` truth table.
 /// - [`comp_het_duo_outcome`]/[`comp_het_trio_outcome`]/[`comp_het_disease_known_satisfied`]:
 ///   the `COMP_HET` evaluation. Gene grouping (finding the two heterozygous index components in
-///   the same gene) is not a MOI rule and stays in `Application/filter_engine.rs`.
+///   the same gene) is not a MOI rule and stays in `Application/filter_engine/complex.rs`.
 /// - [`GeneMoiStatus`]/[`gene_moi_status`]/[`apply_gene_moi_gate`]: the "Gene-MOI and Stringent"
 ///   section — a deliberately prepared checker that always returns `NotKnown` until a validated
 ///   gene-MOI source is connected (`EZF-EFI-S-004`), plus the `stringent` gate applied on top of
@@ -249,7 +249,7 @@ fn rec_trio(father: ZygosityCall, mother: ZygosityCall, options: &MoiOptions) ->
 }
 
 /// `COMP_HET` requires two distinct heterozygous index variants in the same gene; gene grouping
-/// happens in `Application/filter_engine.rs`. Index-only just needs that condition.
+/// happens in `Application/filter_engine/complex.rs`. Index-only just needs that condition.
 pub fn comp_het_index_only_outcome() -> MoiOutcome {
     MoiOutcome::IndexCondition
 }

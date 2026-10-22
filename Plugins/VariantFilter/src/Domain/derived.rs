@@ -2,8 +2,8 @@
 /// functions so a later native column can replace them without changing filter evaluation (see
 /// "Derived simple-filter values" in `docs/guides/variant-filter-contract.md`).
 ///
-/// Pure `Domain` logic: no `Entities` import (`ARCH-PLUG-005`). `Application/filter_engine.rs`
-/// maps [`ImpactSeverity`] onto the wire-contract `Entities::Data::SnvFilter::ImpactSeverity`.
+/// Pure `Domain` logic: no `Entities` import.
+/// `Application/filter_engine/simple.rs` maps [`ImpactSeverity`] onto the wire-contract `Entities::Data::SnvFilter::ImpactSeverity`.
 
 /// Impact severity, ordered ascending so the highest known severity can be picked with
 /// `Iterator::max`.
