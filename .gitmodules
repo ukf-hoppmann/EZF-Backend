@@ -2,3 +2,7 @@
 	path = Plugins/VariantFilter
 	url = https://github.com/ukf-kohnke/EZF-VariantFilter.git
 	branch = main
+[submodule "Contracts"]
+	path = Contracts
+	url = https://github.com/ukf-kohnke/EZF-Contracts.git
+	branch = main

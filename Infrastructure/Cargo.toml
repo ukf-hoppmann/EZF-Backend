@@ -9,11 +9,11 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
 ApplicationConfig = { path = "../ApplicationConfig" }
-DatabaseContracts = {path = "../DatabaseContracts"}
+DatabaseContracts = {path = "../Contracts/DatabaseContracts"}
 FilterContracts = {path = "../FilterContracts"}
-PluginAbi = {path = "../PluginAbi"}
+PluginAbi = {path = "../Contracts/PluginAbi"}
 PluginHost = {path = "../PluginHost"}
-PluginContracts = {path = "../PluginContracts"}
+PluginContracts = {path = "../Contracts/PluginContracts"}
 UseCases = {path = "../UseCases"}
 anyhow = "1.0.80"
 chrono = { version = "0.4.38", features = ["serde"] }
