@@ -22,6 +22,7 @@
 
 | Method | Path | Endpoint ID | Purpose |
 | --- | --- | --- |
+| GET | `/getTreeByProcessId` | `get-tree-by-process-id` | load process instances and recursive form trees by process definition |
 | GET | `/getProcessListById` | `get-process-list-by-id` | process templates or patient processes |
 | GET | `/getProcessById` | `get-process-by-id` | one process template or process instance |
 | GET | `/getFormById` | `get-form-by-id` | one template or process form |
@@ -34,6 +35,16 @@
 | POST | `/persistRecursiveProcessForm` | `persist-recursive-process-form` | persist recursive form data |
 | POST | `/exportDataset` | `export-dataset` | export process dataset files |
 | POST | `/importDataset` | `import-dataset` | import process dataset content |
+
+### `GET /getTreeByProcessId`
+
+The endpoint accepts only a process-definition UUID as `pid` and returns a JSON array containing all active process instances for that definition. Each instance contains `process_id`, `process_name`, `process_value_id`, and recursively nested `forms` / `form_fields` / `child_forms`. `field_options` and `child_form_id` metadata are preserved; stored `field_value` data and `current_step` are not returned. If no matching active process instances exist, the response is `[]`.
+
+Example:
+
+```http
+GET /getTreeByProcessId?pid=92817f75-5d2a-4664-8f66-ad150476e37b
+```
 
 Endpoint query/body descriptors are exported through the plugin manifest and incorporated into the combined OpenAPI document by `UserApi`.
 

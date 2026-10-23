@@ -30,33 +30,33 @@ Dieses README ist eine Dokumentationsaufnahme des mitgelieferten Projektarchivs,
 
 ## Projektstand
 
-| Bereich | Aktueller Stand |
-| --- | --- |
-| Workspace-Version | `3.5.0` |
-| Rust Edition | `2024` |
-| HTTP-Framework | Rocket `0.5.1` |
-| Ausführbares Crate | `BackendSrv` |
-| Listener | laut mitgelieferter `Rocket.toml`: `0.0.0.0:8081` |
-| API-Präfix | `/` in den mitgelieferten Templates |
-| Für Release-Skript verwendetes Login-Feature | `login_required` |
-| Swagger-Unterstützung | in `UserApi` enthalten; wird aktiviert, wenn `BackendSrv` mit Swagger-Option gestartet wird |
-| Stabile Plugin-ABI | V2, Konstruktorsymbol `InstantiateV2` |
-| Logischer Plugin-Vertrag | Version `7` |
-| API-erforderliche Endpoint-Verträge | aus Plugin-Manifests zur Laufzeit aufgelöste REST-Endpunkte |
-| Aktuell implementiertes Datenbank-Plugin | `MolgenDB` (`DataSource`) |
-| Standard-Plugin-Call-Timeout | `30 s` |
-| Standard-Unload-Timeout | `10 s` |
-| Standard-Timeout für Lifecycle-Callbacks | `10 s` |
-| Standardgrenze paralleler Calls je Plugin | `64` |
-| Session-Cookie | `sid_token` |
+| Bereich                                      | Aktueller Stand                                                                             |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Workspace-Version                            | `3.5.0`                                                                                     |
+| Rust Edition                                 | `2024`                                                                                      |
+| HTTP-Framework                               | Rocket `0.5.1`                                                                              |
+| Ausführbares Crate                           | `BackendSrv`                                                                                |
+| Listener                                     | laut mitgelieferter `Rocket.toml`: `0.0.0.0:8081`                                           |
+| API-Präfix                                   | `/` in den mitgelieferten Templates                                                         |
+| Für Release-Skript verwendetes Login-Feature | `login_required`                                                                            |
+| Swagger-Unterstützung                        | in `UserApi` enthalten; wird aktiviert, wenn `BackendSrv` mit Swagger-Option gestartet wird |
+| Stabile Plugin-ABI                           | V2, Konstruktorsymbol `InstantiateV2`                                                       |
+| Logischer Plugin-Vertrag                     | Version `7`                                                                                 |
+| API-erforderliche Endpoint-Verträge          | aus Plugin-Manifests zur Laufzeit aufgelöste REST-Endpunkte                                 |
+| Aktuell implementiertes Datenbank-Plugin     | `MolgenDB` (`DataSource`)                                                                   |
+| Standard-Plugin-Call-Timeout                 | `30 s`                                                                                      |
+| Standard-Unload-Timeout                      | `10 s`                                                                                      |
+| Standard-Timeout für Lifecycle-Callbacks     | `10 s`                                                                                      |
+| Standardgrenze paralleler Calls je Plugin    | `64`                                                                                        |
+| Session-Cookie                               | `sid_token`                                                                                 |
 
 Die Plugin-Paketversionen werden separat gepflegt und sind aktuell:
 
-| Plugin | Paketversion | Typ |
-| --- | ---: | --- |
-| `ProcessTracker` | `2.0.0` | Domain |
-| `VariantFilter` | `0.9.8` | Domain-Plugin |
-| `MolgenDB` | `2.1.0` | Datenquelle |
+| Plugin           | Paketversion | Typ           |
+| ---------------- | -----------: | ------------- |
+| `ProcessTracker` |      `2.0.0` | Domain        |
+| `VariantFilter`  |      `0.9.8` | Domain-Plugin |
+| `MolgenDB`       |      `2.1.0` | Datenquelle   |
 
 Im aktuellen Workspace existieren **kein `Onkostar`- und kein `Panels`-Crate**. Ältere READMEs, die diese Plugins nennen, beziehen sich auf einen früheren Projektstand.
 
@@ -104,20 +104,20 @@ flowchart LR
 
 ### Verantwortungsgrenzen
 
-| Komponente | Verantwortung |
-| --- | --- |
-| `BackendSrv` | Startup, Konfigurations-Bootstrap, CLI-Dispatch, Plugin-Preload, Import/Export und Verbindungstest |
-| `UserApi` | Rocket-Routen, Auth-/Authorization-Guards, Sessions, CORS, statische API, Dynamic-API-Bridge, OpenAPI/Swagger |
-| `UseCases` | Benutzeridentitäts-Persistenzvertrag und Dataset-Transfer-Service; kein Patienten-Stammdatenservice |
-| `Infrastructure` | Composition Root, UserIdentity-/DataTransfer-Adapter und gemeinsame DB-Capability-Verdrahtung |
-| `PluginContracts` | Rust-seitiges Plugin-SDK, Manifest, Endpoint-Modell, Catalog, Database-Capability und Session-Kontext |
-| `PluginAbi` | stabile C-kompatible ABI V2, Buffer-Ownership, Cancellation und Host-Services |
-| `PluginHost` | Dynamic-Library-Loading, Manifestvalidierung, Catalog, begrenzte Ausführung, Health/Readiness, Quiescing, Unload und Destroy |
-| `DatabaseContracts` | neutrale Datenbank-Requests/Ergebnisse/Fehler ohne applikationsspezifische DTOs |
-| `MolgenDB` | technisches Microsoft-SQL-Server-Plugin für neutrale Datenbankanfragen |
-| `PatientMaster` | Patientenlisten-/Zähl-/Persistenz-Use-Cases, Query-/Filtersemantik, Patientenmodelle, SQL-Mapping und Patienten-REST-Manifest |
-| `ProcessTracker` | Prozess/Form/View/Dataset-Services plus endpoint-basierter REST-Dispatch |
-| `VariantFilter` | sessionbezogenes SNV-Loading, Cache-Lesen und Filtern |
+| Komponente          | Verantwortung                                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `BackendSrv`        | Startup, Konfigurations-Bootstrap, CLI-Dispatch, Plugin-Preload, Import/Export und Verbindungstest                                   |
+| `UserApi`           | Rocket-Routen, Auth-/Authorization-Guards, Sessions, CORS, statische API, Dynamic-API-Bridge, OpenAPI/Swagger                        |
+| `UseCases`          | Benutzeridentitäts-Persistenzvertrag und Dataset-Transfer-Service; kein Patienten-Stammdatenservice                                  |
+| `Infrastructure`    | Composition Root, UserIdentity-/DataTransfer-Adapter und gemeinsame DB-Capability-Verdrahtung                                        |
+| `PluginContracts`   | Rust-seitiges Plugin-SDK, Manifest, Endpoint-Modell, Catalog, Database-Capability und Session-Kontext                                |
+| `PluginAbi`         | stabile C-kompatible ABI V2, Buffer-Ownership, Cancellation und Host-Services                                                        |
+| `PluginHost`        | Dynamic-Library-Loading, Manifestvalidierung, Catalog, begrenzte Ausführung, Health/Readiness, Quiescing, Unload und Destroy         |
+| `DatabaseContracts` | neutrale Datenbank-Requests/Ergebnisse/Fehler ohne applikationsspezifische DTOs                                                      |
+| `MolgenDB`          | technisches Microsoft-SQL-Server-Plugin für neutrale Datenbankanfragen                                                               |
+| `PatientMaster`     | Patientenlisten-/Zähl-/Persistenz-Use-Cases, Query-/Filtersemantik, Patientenmodelle, SQL-Mapping und Patienten-REST-Manifest        |
+| `ProcessTracker`    | Prozess/Form/View/Dataset-Services plus endpoint-basierter REST-Dispatch                                                             |
+| `VariantFilter`     | sessionbezogenes SNV-Loading, Cache-Lesen und Filtern                                                                                |
 | `ApplicationConfig` | Konfigurationstypen und Runtime-Pfad-Helper; `MainConfig` wird beim Startup geladen und explizit übergeben, nicht global gespeichert |
 
 ## Plugin-Architektur
@@ -236,10 +236,10 @@ zu lesen und eine Notiz an diesen Fall anzulegen.
 
 Dann definiere die Use Cases vor dem Anlegen von Dateien:
 
-| Use Case | Eingabe | Ausgabe | Seiteneffekt |
-| --- | --- | --- | --- |
-| `get_case_summary` | `case_id` | `CaseSummary` | keiner |
-| `create_case_note` | `case_id`, Notiztext | `CaseNote` | Datenbankschreibzugriff |
+| Use Case           | Eingabe              | Ausgabe       | Seiteneffekt            |
+| ------------------ | -------------------- | ------------- | ----------------------- |
+| `get_case_summary` | `case_id`            | `CaseSummary` | keiner                  |
+| `create_case_note` | `case_id`, Notiztext | `CaseNote`    | Datenbankschreibzugriff |
 
 Beantworte an dieser Stelle vier Fragen:
 
@@ -256,10 +256,10 @@ Definiere die API, bevor die Implementierung geschrieben wird.
 
 Für das Beispiel:
 
-| Methode | Pfad | Endpoint-ID | Request | Response |
-| --- | --- | --- | --- | --- |
-| GET | `/getCaseSummary` | `get-case-summary` | Query `caseId` | JSON `CaseSummary` |
-| POST | `/createCaseNote` | `create-case-note` | JSON Body | JSON `CaseNote` |
+| Methode | Pfad              | Endpoint-ID        | Request        | Response           |
+| ------- | ----------------- | ------------------ | -------------- | ------------------ |
+| GET     | `/getCaseSummary` | `get-case-summary` | Query `caseId` | JSON `CaseSummary` |
+| POST    | `/createCaseNote` | `create-case-note` | JSON Body      | JSON `CaseNote`    |
 
 Die HTTP-Semantik wird explizit festgelegt:
 
@@ -289,14 +289,14 @@ Beispiel-Response:
 
 Auch Fehler werden gleichzeitig definiert. Ein sinnvoller Mindestumfang ist:
 
-| HTTP-Status | Bedeutung |
-| ---: | --- |
-| `400` | fehlerhafte oder ungültige Eingabe |
-| `401` | nicht authentifiziert; normalerweise Aufgabe von `UserApi` |
-| `403` | nicht autorisiert; normalerweise `UserApi`/UMA |
-| `404` | Fachobjekt nicht vorhanden |
-| `409` | fachlicher Konflikt, falls relevant |
-| `500` | unerwarteter Plugin-/Serverfehler |
+| HTTP-Status | Bedeutung                                                  |
+| ----------: | ---------------------------------------------------------- |
+|       `400` | fehlerhafte oder ungültige Eingabe                         |
+|       `401` | nicht authentifiziert; normalerweise Aufgabe von `UserApi` |
+|       `403` | nicht autorisiert; normalerweise `UserApi`/UMA             |
+|       `404` | Fachobjekt nicht vorhanden                                 |
+|       `409` | fachlicher Konflikt, falls relevant                        |
+|       `500` | unerwarteter Plugin-/Serverfehler                          |
 
 Kein eigenes REST-Framework im Plugin erfinden. Das Framework stellt bereits `PluginEndpointRequest` und `PluginEndpointResponse` bereit.
 
@@ -1175,6 +1175,7 @@ Dataset-Import/-Export ist jetzt über `UseCases::DataTransfer::Application::Dat
 
 Die folgenden REST-Flows verwenden aktuell lokale ProcessTracker-Application-Services und neutrale Datenbankadapter:
 
+- `/getTreeByProcessId`
 - `/getProcessListById`
 - `/getProcessById`
 - `/getFormById`
@@ -1196,50 +1197,51 @@ Alle HTTP-/Security-Belange liegen in `UserApi`. Dynamische Domain-Plugins liefe
 
 ### Statische Endpunkte
 
-| Methode | Pfad | Zweck |
-| --- | --- | --- |
-| GET | `/login` | Start des OIDC-Login-Flows |
-| GET | `/redirect` | OIDC-Callback |
-| GET | `/logout` | Logout-/Session-Weiterleitung |
-| GET | `/getlogout` | Logout-Hilfsroute |
-| GET | `/isAuthenticated` | Authentifizierungsstatus |
-| GET | `/healthz` | Liveness-Probe |
-| GET | `/readyz` | Readiness für Plugins + Datenbank |
-| GET | `/version` | Backend-Version |
-| GET | `/pluginCatalog` | JSON-Liste der Domain-Plugin-Manifeste mit mindestens einem deklarierten Endpunkt |
-| GET | `/getLoginUrl` | konfigurierte Login-URL |
-| GET | `/getLogoutUrl` | konfigurierte Logout-URL |
-| GET | `/getTableRowCount` | Patientenzahl |
-| GET | `/getPatientList` | Patientenliste |
-| POST | `/persistPatient` | Patientenpersistenz |
-| POST | `/persistLogFromUi` | UI-Logging |
+| Methode | Pfad                | Zweck                                                                             |
+| ------- | ------------------- | --------------------------------------------------------------------------------- |
+| GET     | `/login`            | Start des OIDC-Login-Flows                                                        |
+| GET     | `/redirect`         | OIDC-Callback                                                                     |
+| GET     | `/logout`           | Logout-/Session-Weiterleitung                                                     |
+| GET     | `/getlogout`        | Logout-Hilfsroute                                                                 |
+| GET     | `/isAuthenticated`  | Authentifizierungsstatus                                                          |
+| GET     | `/healthz`          | Liveness-Probe                                                                    |
+| GET     | `/readyz`           | Readiness für Plugins + Datenbank                                                 |
+| GET     | `/version`          | Backend-Version                                                                   |
+| GET     | `/pluginCatalog`    | JSON-Liste der Domain-Plugin-Manifeste mit mindestens einem deklarierten Endpunkt |
+| GET     | `/getLoginUrl`      | konfigurierte Login-URL                                                           |
+| GET     | `/getLogoutUrl`     | konfigurierte Logout-URL                                                          |
+| GET     | `/getTableRowCount` | Patientenzahl                                                                     |
+| GET     | `/getPatientList`   | Patientenliste                                                                    |
+| POST    | `/persistPatient`   | Patientenpersistenz                                                               |
+| POST    | `/persistLogFromUi` | UI-Logging                                                                        |
 
 Die mitgelieferten Templates verwenden `/` als `baseUrlExtension`. Ein anderes Präfix wird normalisiert und auf API-Mount und Swagger/OpenAPI-Servermetadaten angewendet.
 
 ### ProcessTracker-Endpunkte
 
-| Methode | Pfad | Zweck |
-| --- | --- | --- |
-| GET | `/getProcessListById` | Prozessvorlagen oder Patientenprozesse |
-| GET | `/getProcessById` | einzelne Prozessvorlage oder Prozessinstanz |
-| GET | `/getFormById` | einzelnes Template oder Prozessformular |
-| GET | `/getRecursiveFormById` | rekursive Child-Form-Daten |
-| GET | `/getFieldExtension` | dynamische Field-Extension-Werte |
-| GET | `/getViewByProcessIdRowCount` | Row-Count einer Process-View |
-| GET | `/getViewByProcessId` | prozessbezogene Patientensicht |
-| POST | `/persistProcessTemplate` | Prozess-Template speichern |
-| POST | `/persistProcessForm` | Prozessformular speichern |
-| POST | `/persistRecursiveProcessForm` | rekursives Prozessformular speichern |
-| POST | `/exportDataset` | Prozessdaten exportieren |
-| POST | `/importDataset` | Prozessdaten importieren |
+| Methode | Pfad                           | Zweck                                                                                        |
+| ------- | ------------------------------ | -------------------------------------------------------------------------------------------- |
+| GET     | `/getTreeByProcessId`          | aktive Prozessinstanzen und ihre rekursiven Formularbäume anhand der Prozessdefinitions-UUID |
+| GET     | `/getProcessListById`          | Prozessvorlagen oder Patientenprozesse                                                       |
+| GET     | `/getProcessById`              | einzelne Prozessvorlage oder Prozessinstanz                                                  |
+| GET     | `/getFormById`                 | einzelnes Template oder Prozessformular                                                      |
+| GET     | `/getRecursiveFormById`        | rekursive Child-Form-Daten                                                                   |
+| GET     | `/getFieldExtension`           | dynamische Field-Extension-Werte                                                             |
+| GET     | `/getViewByProcessIdRowCount`  | Row-Count einer Process-View                                                                 |
+| GET     | `/getViewByProcessId`          | prozessbezogene Patientensicht                                                               |
+| POST    | `/persistProcessTemplate`      | Prozess-Template speichern                                                                   |
+| POST    | `/persistProcessForm`          | Prozessformular speichern                                                                    |
+| POST    | `/persistRecursiveProcessForm` | rekursives Prozessformular speichern                                                         |
+| POST    | `/exportDataset`               | Prozessdaten exportieren                                                                     |
+| POST    | `/importDataset`               | Prozessdaten importieren                                                                     |
 
 ### VariantFilter-Endpunkte
 
-| Methode | Pfad | Zweck |
-| --- | --- | --- |
-| POST | `/loadSnvData` | SNV-Daten für eine oder mehrere eindeutige Patienten-UUIDs in den Session-Cache laden |
-| GET | `/getSnvCache` | SNV-Daten des aktuellen Sessionscopes liefern |
-| POST | `/filterSnvData` | aktuellen SNV-Cache mit typisiertem `FilterSettings` filtern |
+| Methode | Pfad             | Zweck                                                                                 |
+| ------- | ---------------- | ------------------------------------------------------------------------------------- |
+| POST    | `/loadSnvData`   | SNV-Daten für eine oder mehrere eindeutige Patienten-UUIDs in den Session-Cache laden |
+| GET     | `/getSnvCache`   | SNV-Daten des aktuellen Sessionscopes liefern                                         |
+| POST    | `/filterSnvData` | aktuellen SNV-Cache mit typisiertem `FilterSettings` filtern                          |
 
 ### Härtung der Dynamic API
 
@@ -1318,30 +1320,30 @@ Config/config_test.json
 
 ### Wichtige Hauptkonfigurationsfelder
 
-| Feld | Zweck |
-| --- | --- |
-| `authorization_lists` | Endpoint-Klassifikation für Whitelist- und ressourcenbasierte Autorisierung |
-| `allowedOrigins` | exakte CORS-Allowlist |
-| `servicelocation` | Pfadanteil für die Versionsermittlung |
-| `deploymentlocation` | Deployment-Pfad für Runtime-/Auth-Helfer |
-| `loglevel` | Log-Level |
-| `domain` | optionaler Cookie-Domainwert |
-| `secureCookie` | setzt `Secure` bei Cookies |
-| `httpOnlyCookie` | setzt `HttpOnly` beim Session-Cookie |
-| `cookieExpireSeconds` | Lebensdauer von Session und Browser-Cookie |
-| `baseUrlExtension` | API-Präfix; Templates verwenden `/` |
-| `preferredidp` | optionaler Keycloak-IdP-Hint |
-| `oiidentitysource` | `keycloak`, `auto` oder LDAP-Boundary-Modus |
-| `oiallowinsecuretls` | bei `true` deaktivierte Zertifikatsprüfung; nur Entwicklung |
-| `oiuserkeys` | semikolongetrenntes User-Claim-Mapping |
-| `oiusergroupkeys` | Claimname plus erlaubte Gruppen |
-| `oildapconfigurationendpoint` | OIDC-Discovery für LDAP-/ADFS-Boundary |
-| `oikeycloakbase` / `oirealm` | Keycloak-Adresse und Realm |
-| `oiclientid` / `oiclientsecret` | Confidential-Client-Credentials; sicher injizieren |
-| `oiredirectendpoint` | exakte OIDC-Callback-URL |
-| `oiuserinfo` / `oilogoutendpoint` / `oiauthendpoint` / Token-Endpoints | OIDC-Endpoint-Templates |
-| `loginurl` / `redirectafterlogin` | Login-/Frontend-Weiterleitungsziele |
-| `systemuser` | konfigurierte System-/Admin-Identität |
+| Feld                                                                   | Zweck                                                                       |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `authorization_lists`                                                  | Endpoint-Klassifikation für Whitelist- und ressourcenbasierte Autorisierung |
+| `allowedOrigins`                                                       | exakte CORS-Allowlist                                                       |
+| `servicelocation`                                                      | Pfadanteil für die Versionsermittlung                                       |
+| `deploymentlocation`                                                   | Deployment-Pfad für Runtime-/Auth-Helfer                                    |
+| `loglevel`                                                             | Log-Level                                                                   |
+| `domain`                                                               | optionaler Cookie-Domainwert                                                |
+| `secureCookie`                                                         | setzt `Secure` bei Cookies                                                  |
+| `httpOnlyCookie`                                                       | setzt `HttpOnly` beim Session-Cookie                                        |
+| `cookieExpireSeconds`                                                  | Lebensdauer von Session und Browser-Cookie                                  |
+| `baseUrlExtension`                                                     | API-Präfix; Templates verwenden `/`                                         |
+| `preferredidp`                                                         | optionaler Keycloak-IdP-Hint                                                |
+| `oiidentitysource`                                                     | `keycloak`, `auto` oder LDAP-Boundary-Modus                                 |
+| `oiallowinsecuretls`                                                   | bei `true` deaktivierte Zertifikatsprüfung; nur Entwicklung                 |
+| `oiuserkeys`                                                           | semikolongetrenntes User-Claim-Mapping                                      |
+| `oiusergroupkeys`                                                      | Claimname plus erlaubte Gruppen                                             |
+| `oildapconfigurationendpoint`                                          | OIDC-Discovery für LDAP-/ADFS-Boundary                                      |
+| `oikeycloakbase` / `oirealm`                                           | Keycloak-Adresse und Realm                                                  |
+| `oiclientid` / `oiclientsecret`                                        | Confidential-Client-Credentials; sicher injizieren                          |
+| `oiredirectendpoint`                                                   | exakte OIDC-Callback-URL                                                    |
+| `oiuserinfo` / `oilogoutendpoint` / `oiauthendpoint` / Token-Endpoints | OIDC-Endpoint-Templates                                                     |
+| `loginurl` / `redirectafterlogin`                                      | Login-/Frontend-Weiterleitungsziele                                         |
+| `systemuser`                                                           | konfigurierte System-/Admin-Identität                                       |
 
 Der Legacy-Key `function_modules` ist kein aktiver Bestandteil des Plugin-Dispatches mehr; REST-Zuordnung erfolgt ausschließlich über Plugin-Endpoint-Verträge.
 
@@ -1379,7 +1381,6 @@ Die Shell-Staging-Pipeline ist primär Unix-orientiert. Unter Linux wird `so`, u
 ```bash
 export EZFBACKEND_HOME="$PWD"
 export EZFBACKEND_SHAREDLIBS=so       # unter macOS: dylib
-export EZFBACKEND_DOCKERIZED=0
 export EZFBACKEND_SWAGGERUI=1
 export EZFBACKEND_LOGIN_REQUIRED=1
 ```
@@ -1476,10 +1477,10 @@ Betriebsoperationen benötigen das konfigurierte Rocket-Secret. Der Wrapper unte
 
 Standardwerte:
 
-| Limit | Standard |
-| --- | ---: |
-| Idle-TTL | `30 min` |
-| Maximale Sessions | `16` |
+| Limit                       |  Standard |
+| --------------------------- | --------: |
+| Idle-TTL                    |  `30 min` |
+| Maximale Sessions           |      `16` |
 | geschätzter Resident-Memory | `256 MiB` |
 
 Umgebungsüberschreibungen:
@@ -1496,10 +1497,10 @@ Der Cache nutzt LRU-Eviction unter inaktiven Sessions. Ein aktiver Load wird nie
 
 Standardwerte:
 
-| Limit | Standard |
-| --- | ---: |
-| Idle-TTL | `10 min` |
-| Maximale Sessions | `16` |
+| Limit                       |  Standard |
+| --------------------------- | --------: |
+| Idle-TTL                    |  `10 min` |
+| Maximale Sessions           |      `16` |
 | geschätzter Resident-Memory | `128 MiB` |
 
 Umgebungsüberschreibungen:
@@ -1512,12 +1513,12 @@ VARIANT_FILTER_FILTERED_CACHE_MAX_BYTES
 
 ### Plugin-Laufzeitgrenzen
 
-| Variable | Standard | Bedeutung |
-| --- | ---: | --- |
-| `EZF_PLUGIN_CALL_TIMEOUT_MS` | `30000` | sichtbares Timeout eines Plugin-Calls |
-| `EZF_PLUGIN_UNLOAD_TIMEOUT_MS` | `10000` | Wartezeit auf Quiescing aktiver Calls |
-| `EZF_PLUGIN_LIFECYCLE_TIMEOUT_MS` | `10000` | Timeout für `on_unload` / `destroy` |
-| `EZF_PLUGIN_MAX_CONCURRENT_CALLS` | `64` | maximal zugelassene parallele Calls je Plugin |
+| Variable                          | Standard | Bedeutung                                     |
+| --------------------------------- | -------: | --------------------------------------------- |
+| `EZF_PLUGIN_CALL_TIMEOUT_MS`      |  `30000` | sichtbares Timeout eines Plugin-Calls         |
+| `EZF_PLUGIN_UNLOAD_TIMEOUT_MS`    |  `10000` | Wartezeit auf Quiescing aktiver Calls         |
+| `EZF_PLUGIN_LIFECYCLE_TIMEOUT_MS` |  `10000` | Timeout für `on_unload` / `destroy`           |
+| `EZF_PLUGIN_MAX_CONCURRENT_CALLS` |     `64` | maximal zugelassene parallele Calls je Plugin |
 
 Timeouts werden durch die Runtime begrenzt; Cancellation bleibt kooperativ.
 

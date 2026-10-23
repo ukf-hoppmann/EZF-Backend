@@ -22,6 +22,7 @@
 
 | Methode | Pfad | Endpoint-ID | Zweck |
 | --- | --- | --- | --- |
+| GET | `/getTreeByProcessId` | `get-tree-by-process-id` | Prozessinstanzen und rekursive Formularbäume nach Prozessdefinition laden |
 | GET | `/getProcessListById` | `get-process-list-by-id` | Prozessvorlagen oder Patientenprozesse |
 | GET | `/getProcessById` | `get-process-by-id` | einzelne Vorlage oder Prozessinstanz |
 | GET | `/getFormById` | `get-form-by-id` | einzelnes Template oder Prozessformular |
@@ -34,6 +35,18 @@
 | POST | `/persistRecursiveProcessForm` | `persist-recursive-process-form` | rekursive Formdaten speichern |
 | POST | `/exportDataset` | `export-dataset` | Prozessdataset exportieren |
 | POST | `/importDataset` | `import-dataset` | Prozessdataset importieren |
+
+
+### `GET /getTreeByProcessId`
+
+Der Endpunkt erwartet ausschließlich eine Prozessdefinitions-UUID als `pid` und liefert ein JSON-Array mit allen aktiven Prozessinstanzen dieser Definition. Jede Instanz enthält `process_id`, `process_name`, `process_value_id` und die rekursiv verschachtelten `forms` / `form_fields` / `child_forms`. Die Metadaten `field_options` und `child_form_id` bleiben erhalten; gespeicherte `field_value`-Daten sowie `current_step` werden nicht ausgegeben. Bei keiner passenden aktiven Prozessinstanz wird `[]` zurückgegeben.
+
+Beispiel:
+
+```http
+GET /getTreeByProcessId?pid=92817f75-5d2a-4664-8f66-ad150476e37b
+```
+
 
 Die Endpoint-Deskriptoren inklusive Query-/Body-Beschreibung werden im Plugin-Manifest veröffentlicht und von `UserApi` in die kombinierte OpenAPI-Beschreibung übernommen.
 

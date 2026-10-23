@@ -1,7 +1,7 @@
 #!/bin/bash
 
 #TODO adapt BACKEND_VERSION
-BACKEND_VERSION="3.5.1"
+BACKEND_VERSION="3.5.2"
 
 #TODO adapt BASE_DIR
 BASE_DIR=${EZFBACKEND_HOME}
@@ -12,10 +12,6 @@ DEPLOYMENT_DIR=$BASE_DIR/deployment
 #TODO adapt SWAGGER
 SWAGGER_ENV=${EZFBACKEND_SWAGGERUI}
 SWAGGER=swagger
-
-if [[ $LOGIN_REQUIRED_ENV == 0 ]]; then
-    LOGIN_REQUIRED=no_login_required
-fi
 
 if [[ $SWAGGER_ENV == 0 ]]; then
     SWAGGER=noswagger

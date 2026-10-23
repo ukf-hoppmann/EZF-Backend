@@ -31,33 +31,33 @@ This README is a current-state documentation snapshot of the supplied project ar
 
 ## Project status
 
-| Area | Current state |
-| --- | --- |
-| Workspace version | `3.5.0` |
-| Rust edition | `2024` |
-| HTTP framework | Rocket `0.5.1` |
-| Executable | `BackendSrv` |
-| Listener | `0.0.0.0:8081` by the supplied `Rocket.toml` |
-| Root API prefix | `/` in the supplied templates |
-| Authentication feature used by release script | `login_required` |
-| Swagger support | compiled into `UserApi`; exposed when `BackendSrv` is started with Swagger enabled |
-| Stable plugin ABI | V2, constructor symbol `InstantiateV2` |
-| Logical plugin contract | version `7` |
-| API-required endpoint contracts | catalog-resolved REST endpoints declared by plugin manifests |
-| Database plugin currently implemented | `MolgenDB` (`DataSource`) |
-| Plugin call timeout default | `30 s` |
-| Plugin unload timeout default | `10 s` |
-| Plugin lifecycle callback timeout default | `10 s` |
-| Per-plugin concurrent call limit default | `64` |
-| Session cookie | `sid_token` |
+| Area                                          | Current state                                                                      |
+| --------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Workspace version                             | `3.5.0`                                                                            |
+| Rust edition                                  | `2024`                                                                             |
+| HTTP framework                                | Rocket `0.5.1`                                                                     |
+| Executable                                    | `BackendSrv`                                                                       |
+| Listener                                      | `0.0.0.0:8081` by the supplied `Rocket.toml`                                       |
+| Root API prefix                               | `/` in the supplied templates                                                      |
+| Authentication feature used by release script | `login_required`                                                                   |
+| Swagger support                               | compiled into `UserApi`; exposed when `BackendSrv` is started with Swagger enabled |
+| Stable plugin ABI                             | V2, constructor symbol `InstantiateV2`                                             |
+| Logical plugin contract                       | version `7`                                                                        |
+| API-required endpoint contracts               | catalog-resolved REST endpoints declared by plugin manifests                       |
+| Database plugin currently implemented         | `MolgenDB` (`DataSource`)                                                          |
+| Plugin call timeout default                   | `30 s`                                                                             |
+| Plugin unload timeout default                 | `10 s`                                                                             |
+| Plugin lifecycle callback timeout default     | `10 s`                                                                             |
+| Per-plugin concurrent call limit default      | `64`                                                                               |
+| Session cookie                                | `sid_token`                                                                        |
 
 Plugin package versions are independently managed and currently are:
 
-| Plugin | Package version | Kind |
-| --- | ---: | --- |
-| `ProcessTracker` | `2.0.0` | Domain |
-| `VariantFilter` | `0.9.8` | Domain |
-| `MolgenDB` | `2.1.0` | Data source |
+| Plugin           | Package version | Kind        |
+| ---------------- | --------------: | ----------- |
+| `ProcessTracker` |         `2.0.0` | Domain      |
+| `VariantFilter`  |         `0.9.8` | Domain      |
+| `MolgenDB`       |         `2.1.0` | Data source |
 
 There is **no `Onkostar` or `Panels` crate in the current workspace**. Older documentation that mentions them describes an earlier project state.
 
@@ -105,20 +105,20 @@ flowchart LR
 
 ### Responsibility boundaries
 
-| Component | Responsibility |
-| --- | --- |
-| `BackendSrv` | startup, configuration bootstrap, CLI dispatch, plugin preload, import/export and connection-test commands |
-| `UserApi` | Rocket routes, authentication/authorization guards, session handling, CORS, static API, dynamic route bridge, OpenAPI/Swagger |
-| `UseCases` | user-identity persistence contract and dataset-transfer application service; no patient master-data service |
-| `Infrastructure` | composition root, UserIdentity/DataTransfer adapters, and shared database-capability wiring |
-| `PluginContracts` | Rust-side plugin SDK, logical plugin manifest, endpoint model, catalog, database capability and session context |
-| `PluginAbi` | stable C-compatible ABI V2, buffer ownership, cancellation callbacks, host services and plugin vtable |
-| `PluginHost` | dynamic library loading, manifest validation, catalog registration, bounded execution, health/readiness, quiescing, unload and destroy |
-| `DatabaseContracts` | neutral database requests/results/errors; no application-specific DTOs |
-| `MolgenDB` | technical Microsoft SQL Server plugin that executes neutral database requests |
-| `PatientMaster` | patient list/count/persistence domain use cases, query/filter semantics, patient models, SQL mapping, and patient REST manifest |
-| `ProcessTracker` | process/form/view/dataset domain application services exposed through endpoint contracts |
-| `VariantFilter` | session-scoped SNV loading, cache retrieval and filtering |
+| Component           | Responsibility                                                                                                                          |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `BackendSrv`        | startup, configuration bootstrap, CLI dispatch, plugin preload, import/export and connection-test commands                              |
+| `UserApi`           | Rocket routes, authentication/authorization guards, session handling, CORS, static API, dynamic route bridge, OpenAPI/Swagger           |
+| `UseCases`          | user-identity persistence contract and dataset-transfer application service; no patient master-data service                             |
+| `Infrastructure`    | composition root, UserIdentity/DataTransfer adapters, and shared database-capability wiring                                             |
+| `PluginContracts`   | Rust-side plugin SDK, logical plugin manifest, endpoint model, catalog, database capability and session context                         |
+| `PluginAbi`         | stable C-compatible ABI V2, buffer ownership, cancellation callbacks, host services and plugin vtable                                   |
+| `PluginHost`        | dynamic library loading, manifest validation, catalog registration, bounded execution, health/readiness, quiescing, unload and destroy  |
+| `DatabaseContracts` | neutral database requests/results/errors; no application-specific DTOs                                                                  |
+| `MolgenDB`          | technical Microsoft SQL Server plugin that executes neutral database requests                                                           |
+| `PatientMaster`     | patient list/count/persistence domain use cases, query/filter semantics, patient models, SQL mapping, and patient REST manifest         |
+| `ProcessTracker`    | process/form/view/dataset domain application services exposed through endpoint contracts                                                |
+| `VariantFilter`     | session-scoped SNV loading, cache retrieval and filtering                                                                               |
 | `ApplicationConfig` | configuration value types and runtime path helpers; `MainConfig` is loaded by startup and passed explicitly rather than stored globally |
 
 ## Plugin architecture
@@ -237,10 +237,10 @@ and create a note attached to that case.
 
 Then define the use cases before creating files:
 
-| Use case | Input | Output | Side effect |
-| --- | --- | --- | --- |
-| `get_case_summary` | `case_id` | `CaseSummary` | none |
-| `create_case_note` | `case_id`, note text | `CaseNote` | database write |
+| Use case           | Input                | Output        | Side effect    |
+| ------------------ | -------------------- | ------------- | -------------- |
+| `get_case_summary` | `case_id`            | `CaseSummary` | none           |
+| `create_case_note` | `case_id`, note text | `CaseNote`    | database write |
 
 At this stage answer four questions:
 
@@ -257,10 +257,10 @@ Define the API before writing the implementation.
 
 For this example:
 
-| Method | Path | Endpoint ID | Request | Response |
-| --- | --- | --- | --- | --- |
-| GET | `/getCaseSummary` | `get-case-summary` | query `caseId` | JSON `CaseSummary` |
-| POST | `/createCaseNote` | `create-case-note` | JSON body | JSON `CaseNote` |
+| Method | Path              | Endpoint ID        | Request        | Response           |
+| ------ | ----------------- | ------------------ | -------------- | ------------------ |
+| GET    | `/getCaseSummary` | `get-case-summary` | query `caseId` | JSON `CaseSummary` |
+| POST   | `/createCaseNote` | `create-case-note` | JSON body      | JSON `CaseNote`    |
 
 Decide the HTTP semantics explicitly:
 
@@ -290,14 +290,14 @@ Example response:
 
 Define failure behavior at the same time. A useful minimum is:
 
-| HTTP status | Meaning |
-| ---: | --- |
-| `400` | malformed or invalid input |
-| `401` | unauthenticated; normally handled by `UserApi` |
-| `403` | unauthorized; normally handled by `UserApi`/UMA |
-| `404` | requested domain object does not exist |
-| `409` | business conflict, when applicable |
-| `500` | unexpected plugin/server failure |
+| HTTP status | Meaning                                         |
+| ----------: | ----------------------------------------------- |
+|       `400` | malformed or invalid input                      |
+|       `401` | unauthenticated; normally handled by `UserApi`  |
+|       `403` | unauthorized; normally handled by `UserApi`/UMA |
+|       `404` | requested domain object does not exist          |
+|       `409` | business conflict, when applicable              |
+|       `500` | unexpected plugin/server failure                |
 
 Do not invent a private REST framework inside the plugin. The framework already provides `PluginEndpointRequest` and `PluginEndpointResponse`.
 
@@ -1178,6 +1178,7 @@ Dataset import/export is now exposed through `UseCases::DataTransfer::Applicatio
 
 The following REST flows currently use ProcessTracker-local application services and neutral database adapters:
 
+- `/getTreeByProcessId`
 - `/getProcessListById`
 - `/getProcessById`
 - `/getFormById`
@@ -1197,50 +1198,51 @@ All HTTP/security concerns remain in `UserApi`. Dynamic domain plugins provide e
 
 ### Static endpoints
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET | `/login` | starts the OIDC login flow |
-| GET | `/redirect` | OIDC callback |
-| GET | `/logout` | redirects out of the login/session flow |
-| GET | `/getlogout` | logout helper route |
-| GET | `/isAuthenticated` | reports authentication state |
-| GET | `/healthz` | liveness probe |
-| GET | `/readyz` | readiness probe for plugins + database |
-| GET | `/version` | backend version |
-| GET | `/pluginCatalog` | JSON list of manifests for Domain plugins that declare at least one endpoint |
-| GET | `/getLoginUrl` | configured login URL |
-| GET | `/getLogoutUrl` | configured logout URL |
-| GET | `/getTableRowCount` | patient row count |
-| GET | `/getPatientList` | patient list |
-| POST | `/persistPatient` | patient persistence |
-| POST | `/persistLogFromUi` | UI log message |
+| Method | Path                | Purpose                                                                      |
+| ------ | ------------------- | ---------------------------------------------------------------------------- |
+| GET    | `/login`            | starts the OIDC login flow                                                   |
+| GET    | `/redirect`         | OIDC callback                                                                |
+| GET    | `/logout`           | redirects out of the login/session flow                                      |
+| GET    | `/getlogout`        | logout helper route                                                          |
+| GET    | `/isAuthenticated`  | reports authentication state                                                 |
+| GET    | `/healthz`          | liveness probe                                                               |
+| GET    | `/readyz`           | readiness probe for plugins + database                                       |
+| GET    | `/version`          | backend version                                                              |
+| GET    | `/pluginCatalog`    | JSON list of manifests for Domain plugins that declare at least one endpoint |
+| GET    | `/getLoginUrl`      | configured login URL                                                         |
+| GET    | `/getLogoutUrl`     | configured logout URL                                                        |
+| GET    | `/getTableRowCount` | patient row count                                                            |
+| GET    | `/getPatientList`   | patient list                                                                 |
+| POST   | `/persistPatient`   | patient persistence                                                          |
+| POST   | `/persistLogFromUi` | UI log message                                                               |
 
 The supplied templates use `/` as the root `baseUrlExtension`. A different prefix is normalized and applied to the API mount and Swagger/OpenAPI server metadata.
 
 ### ProcessTracker endpoints
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET | `/getProcessListById` | process templates or patient processes |
-| GET | `/getProcessById` | one process template or process instance |
-| GET | `/getFormById` | one template or process form |
-| GET | `/getRecursiveFormById` | recursive child-form data |
-| GET | `/getFieldExtension` | dynamic field-extension values |
-| GET | `/getViewByProcessIdRowCount` | process-view row count |
-| GET | `/getViewByProcessId` | process-oriented patient view |
-| POST | `/persistProcessTemplate` | persist a process template |
-| POST | `/persistProcessForm` | persist a process form |
-| POST | `/persistRecursiveProcessForm` | persist a recursive process form |
-| POST | `/exportDataset` | export process datasets |
-| POST | `/importDataset` | import process datasets |
+| Method | Path                           | Purpose                                                                            |
+| ------ | ------------------------------ | ---------------------------------------------------------------------------------- |
+| GET    | `/getTreeByProcessId`          | active process instances and their recursive form trees by process definition UUID |
+| GET    | `/getProcessListById`          | process templates or patient processes                                             |
+| GET    | `/getProcessById`              | one process template or process instance                                           |
+| GET    | `/getFormById`                 | one template or process form                                                       |
+| GET    | `/getRecursiveFormById`        | recursive child-form data                                                          |
+| GET    | `/getFieldExtension`           | dynamic field-extension values                                                     |
+| GET    | `/getViewByProcessIdRowCount`  | process-view row count                                                             |
+| GET    | `/getViewByProcessId`          | process-oriented patient view                                                      |
+| POST   | `/persistProcessTemplate`      | persist a process template                                                         |
+| POST   | `/persistProcessForm`          | persist a process form                                                             |
+| POST   | `/persistRecursiveProcessForm` | persist a recursive process form                                                   |
+| POST   | `/exportDataset`               | export process datasets                                                            |
+| POST   | `/importDataset`               | import process datasets                                                            |
 
 ### VariantFilter endpoints
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| POST | `/loadSnvData` | load SNV data for one or more unique patient UUIDs into the current session cache |
-| GET | `/getSnvCache` | return SNV data cached for the current session |
-| POST | `/filterSnvData` | filter the current session's SNV cache with typed `FilterSettings` |
+| Method | Path             | Purpose                                                                           |
+| ------ | ---------------- | --------------------------------------------------------------------------------- |
+| POST   | `/loadSnvData`   | load SNV data for one or more unique patient UUIDs into the current session cache |
+| GET    | `/getSnvCache`   | return SNV data cached for the current session                                    |
+| POST   | `/filterSnvData` | filter the current session's SNV cache with typed `FilterSettings`                |
 
 ### Dynamic API request hardening
 
@@ -1319,30 +1321,30 @@ Config/config_test.json
 
 ### Main configuration fields
 
-| Field | Purpose |
-| --- | --- |
-| `authorization_lists` | endpoint classification for whitelist and resource-based authorization |
-| `allowedOrigins` | exact CORS origin allowlist |
-| `servicelocation` | location used by version-related executable lookup |
-| `deploymentlocation` | deployment directory used by runtime/auth helpers |
-| `loglevel` | application log level |
-| `domain` | optional cookie domain |
-| `secureCookie` | adds `Secure` to cookies |
-| `httpOnlyCookie` | adds `HttpOnly` to cookies |
-| `cookieExpireSeconds` | browser/session lifetime |
-| `baseUrlExtension` | API mount prefix; supplied templates use `/` |
-| `preferredidp` | optional Keycloak identity-provider hint |
-| `oiidentitysource` | `keycloak`, `auto`, or LDAP-boundary mode |
-| `oiallowinsecuretls` | disables OIDC certificate verification when true; development only |
-| `oiuserkeys` | semicolon-separated user-claim mapping |
-| `oiusergroupkeys` | claim name plus accepted groups |
-| `oildapconfigurationendpoint` | OIDC discovery endpoint for the LDAP/ADFS boundary |
-| `oikeycloakbase` / `oirealm` | Keycloak location and realm |
-| `oiclientid` / `oiclientsecret` | confidential client credentials; inject securely |
-| `oiredirectendpoint` | exact OIDC callback URL |
-| `oiuserinfo` / `oilogoutendpoint` / `oiauthendpoint` / token endpoints | OIDC endpoint templates |
-| `loginurl` / `redirectafterlogin` | frontend/login navigation targets |
-| `systemuser` | configured administrative/system identity |
+| Field                                                                  | Purpose                                                                |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `authorization_lists`                                                  | endpoint classification for whitelist and resource-based authorization |
+| `allowedOrigins`                                                       | exact CORS origin allowlist                                            |
+| `servicelocation`                                                      | location used by version-related executable lookup                     |
+| `deploymentlocation`                                                   | deployment directory used by runtime/auth helpers                      |
+| `loglevel`                                                             | application log level                                                  |
+| `domain`                                                               | optional cookie domain                                                 |
+| `secureCookie`                                                         | adds `Secure` to cookies                                               |
+| `httpOnlyCookie`                                                       | adds `HttpOnly` to cookies                                             |
+| `cookieExpireSeconds`                                                  | browser/session lifetime                                               |
+| `baseUrlExtension`                                                     | API mount prefix; supplied templates use `/`                           |
+| `preferredidp`                                                         | optional Keycloak identity-provider hint                               |
+| `oiidentitysource`                                                     | `keycloak`, `auto`, or LDAP-boundary mode                              |
+| `oiallowinsecuretls`                                                   | disables OIDC certificate verification when true; development only     |
+| `oiuserkeys`                                                           | semicolon-separated user-claim mapping                                 |
+| `oiusergroupkeys`                                                      | claim name plus accepted groups                                        |
+| `oildapconfigurationendpoint`                                          | OIDC discovery endpoint for the LDAP/ADFS boundary                     |
+| `oikeycloakbase` / `oirealm`                                           | Keycloak location and realm                                            |
+| `oiclientid` / `oiclientsecret`                                        | confidential client credentials; inject securely                       |
+| `oiredirectendpoint`                                                   | exact OIDC callback URL                                                |
+| `oiuserinfo` / `oilogoutendpoint` / `oiauthendpoint` / token endpoints | OIDC endpoint templates                                                |
+| `loginurl` / `redirectafterlogin`                                      | frontend/login navigation targets                                      |
+| `systemuser`                                                           | configured administrative/system identity                              |
 
 The legacy `function_modules` key is no longer part of active plugin dispatch. REST ownership is resolved exclusively from plugin endpoint contracts.
 
@@ -1380,7 +1382,6 @@ The repository's shell staging workflow is primarily Unix-oriented. Linux uses `
 ```bash
 export EZFBACKEND_HOME="$PWD"
 export EZFBACKEND_SHAREDLIBS=so       # dylib on macOS
-export EZFBACKEND_DOCKERIZED=0
 export EZFBACKEND_SWAGGERUI=1
 export EZFBACKEND_LOGIN_REQUIRED=1
 ```
@@ -1477,10 +1478,10 @@ Operational commands require the configured Rocket secret. The wrapper supports 
 
 Default policy:
 
-| Limit | Default |
-| --- | ---: |
-| Idle TTL | `30 min` |
-| Maximum sessions | `16` |
+| Limit                     |   Default |
+| ------------------------- | --------: |
+| Idle TTL                  |  `30 min` |
+| Maximum sessions          |      `16` |
 | Estimated resident memory | `256 MiB` |
 
 Environment overrides use:
@@ -1497,10 +1498,10 @@ The cache uses least-recently-used eviction among inactive sessions. An active l
 
 Default policy:
 
-| Limit | Default |
-| --- | ---: |
-| Idle TTL | `10 min` |
-| Maximum sessions | `16` |
+| Limit                     |   Default |
+| ------------------------- | --------: |
+| Idle TTL                  |  `10 min` |
+| Maximum sessions          |      `16` |
 | Estimated resident memory | `128 MiB` |
 
 Environment overrides use:
@@ -1513,12 +1514,12 @@ VARIANT_FILTER_FILTERED_CACHE_MAX_BYTES
 
 ### Plugin runtime limits
 
-| Variable | Default | Meaning |
-| --- | ---: | --- |
-| `EZF_PLUGIN_CALL_TIMEOUT_MS` | `30000` | caller-visible plugin call timeout |
-| `EZF_PLUGIN_UNLOAD_TIMEOUT_MS` | `10000` | wait for in-flight calls to quiesce |
+| Variable                          | Default | Meaning                                       |
+| --------------------------------- | ------: | --------------------------------------------- |
+| `EZF_PLUGIN_CALL_TIMEOUT_MS`      | `30000` | caller-visible plugin call timeout            |
+| `EZF_PLUGIN_UNLOAD_TIMEOUT_MS`    | `10000` | wait for in-flight calls to quiesce           |
 | `EZF_PLUGIN_LIFECYCLE_TIMEOUT_MS` | `10000` | timeout for `on_unload` / `destroy` callbacks |
-| `EZF_PLUGIN_MAX_CONCURRENT_CALLS` | `64` | maximum admitted concurrent calls per plugin |
+| `EZF_PLUGIN_MAX_CONCURRENT_CALLS` |    `64` | maximum admitted concurrent calls per plugin  |
 
 Timeouts are bounded by the runtime implementation; plugin cancellation remains cooperative.
 
@@ -1619,6 +1620,7 @@ EZF-Backend/
 ```
 
 ## Further documentation
+
 - [Domain Plugin Cookbook](docs/DOMAIN_PLUGIN_COOKBOOK.md)
 - [Domain Plugin Cookbook (German)](docs/DOMAIN_PLUGIN_COOKBOOK_DE.md)
 

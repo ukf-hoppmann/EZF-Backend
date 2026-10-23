@@ -26,6 +26,11 @@ use crate::{
     Application::{
         dataset_export::{ ExportDatasetRequest, export_dataset_with },
         dataset_import::{ ImportDatasetRequest, import_dataset_with },
+        process_tree::{
+            GetTreeByProcessIdError,
+            GetTreeByProcessIdRequest,
+            get_tree_by_process_id_with,
+        },
         field_extensions::{
             GetFieldExtensionError,
             GetFieldExtensionRequest,
@@ -221,6 +226,19 @@ pub(crate) fn manifest() -> PluginManifest {
     );
 
     manifest.endpoints = vec![
+        PluginContracts::ApiContract::PluginEndpointDescriptor
+            ::get("get-tree-by-process-id", "/getTreeByProcessId")
+            .documented(
+                TITLE,
+                "Returns process instances and their recursive form trees by process definition ID",
+                Some("Query parameter: pid={processId}")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("pid")
+                    .documented("Process-definition UUID")
+                    .example("92817f75-5d2a-4664-8f66-ad150476e37b")
+            ),
         get(
             TITLE,
             "get-process-list-by-id",
@@ -343,6 +361,7 @@ pub(crate) fn handle(
     request: PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     match request.endpoint_id.as_str() {
+        "get-tree-by-process-id" => get_tree_by_process_id(&request),
         "get-process-list-by-id" => get_process_list_by_id(&request),
         "get-process-by-id" => get_process_by_id(&request),
         "get-form-by-id" => get_form_by_id(&request),
@@ -464,6 +483,57 @@ fn json_result<T: serde::Serialize>(
     value: Result<T, PluginEndpointError>
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     PluginEndpointResponse::json(200, &value?)
+}
+
+fn get_tree_by_process_id(
+    request: &PluginEndpointRequest
+) -> Result<PluginEndpointResponse, PluginEndpointError> {
+    let Some(query) = request.raw_query.as_deref() else {
+        return Err(
+            PluginEndpointError::bad_request(
+                "missing_query_parameter",
+                "Process ID is missing",
+                "Expected pid=<process UUID>"
+            )
+        );
+    };
+
+    let process_id = parse_tree_process_id_query(query)?;
+
+    let result = get_tree_by_process_id_with(
+        &MolgenProcessSource,
+        &(GetTreeByProcessIdRequest { process_id })
+    ).map_err(|error| {
+        match error {
+            GetTreeByProcessIdError::Source(details) => {
+                operation_error("Failed to load process tree", details)
+            }
+        }
+    });
+    json_result(result)
+}
+
+fn parse_tree_process_id_query(query: &str) -> Result<Uuid, PluginEndpointError> {
+    let parameters = parse_form_urlencoded(query.as_bytes()).collect::<Vec<_>>();
+    if parameters.len() != 1 || !parameters[0].0.eq_ignore_ascii_case("pid") {
+        return Err(
+            PluginEndpointError::bad_request(
+                "invalid_query_parameter",
+                "Only the pid query parameter is supported",
+                "Expected exactly one query parameter: pid=<process UUID>"
+            )
+        );
+    }
+
+    parameters[0].1
+        .parse::<Uuid>()
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_process_id",
+                "Process ID must be a UUID",
+                error.to_string()
+            )
+        })
 }
 
 fn get_process_list_by_id(
@@ -1181,6 +1251,15 @@ mod tests {
         let manifest = manifest();
         assert!(manifest.endpoints.iter().any(|endpoint| endpoint.path == "/persistProcessForm"));
 
+        let process_tree = manifest.endpoints
+            .iter()
+            .find(|endpoint| endpoint.path == "/getTreeByProcessId")
+            .expect("process-tree endpoint is missing");
+        assert_eq!(process_tree.id, "get-tree-by-process-id");
+        assert_eq!(process_tree.query_parameters.len(), 1);
+        assert_eq!(process_tree.query_parameters[0].name, "pid");
+        assert!(process_tree.query_parameters[0].required);
+
         let process_list = manifest.endpoints
             .iter()
             .find(|endpoint| endpoint.path == "/getProcessListById")
@@ -1233,6 +1312,39 @@ mod tests {
         serde_json
             ::from_value::<WrapupRecursiveProcess>(recursive_example.clone())
             .expect("recursive process form example does not match WrapupRecursiveProcess");
+    }
+}
+
+#[cfg(test)]
+mod process_tree_query_tests {
+    use super::*;
+
+    const ID: &str = "92817f75-5d2a-4664-8f66-ad150476e37b";
+
+    #[test]
+    fn process_tree_query_accepts_only_one_uuid_pid() {
+        let parsed = parse_tree_process_id_query(&format!("pid={ID}")).expect(
+            "the process UUID should parse"
+        );
+        assert_eq!(parsed.to_string(), ID);
+    }
+
+    #[test]
+    fn process_tree_query_rejects_additional_parameters() {
+        let error = parse_tree_process_id_query(&format!("pid={ID}&template=false")).expect_err(
+            "unexpected query parameters must be rejected"
+        );
+        assert_eq!(error.status, 400);
+        assert_eq!(error.code, "invalid_query_parameter");
+    }
+
+    #[test]
+    fn process_tree_query_rejects_non_uuid_ids() {
+        let error = parse_tree_process_id_query("pid=not-a-uuid").expect_err(
+            "non-UUID process IDs must be rejected"
+        );
+        assert_eq!(error.status, 400);
+        assert_eq!(error.code, "invalid_process_id");
     }
 }
 

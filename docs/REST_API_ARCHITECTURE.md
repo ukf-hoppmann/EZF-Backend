@@ -93,7 +93,7 @@ flowchart TB
 | `ApiStartUp.rs`      | Plugin preload, catalog retrieval, route and OpenAPI construction, Rocket launch                       |
 | `PluginRouteFactory` | Translate plugin endpoint descriptors into Rocket routes and OpenAPI operations                        |
 | `PluginManager`      | Discover, load, initialize, retain, and unload libraries; rebuild the catalog                          |
-| `PluginCatalog`      | Unique ownership of `(method, path)` pairs                                               |
+| `PluginCatalog`      | Unique ownership of `(method, path)` pairs                                                             |
 | Domain plugin        | Manifest, query/body validation, domain dispatcher, and response creation                              |
 | Database plugin      | Persistence and data access; normally no public REST API                                               |
 
@@ -103,20 +103,20 @@ flowchart TB
 
 These routes remain in the static `UserApi` module:
 
-| Method    | Path               | Mount point        | Purpose                                               |
-| --------- | ------------------ | ------------------ | ----------------------------------------------------- |
-| `GET`     | `/login`           | server root        | Start the OIDC Authorization Code Flow                |
-| `GET`     | `/redirect`        | server root        | OIDC callback, state validation, and token exchange   |
-| `GET`     | `/logout`          | server root        | Post-logout redirect                                  |
-| `GET`     | `/isAuthenticated` | server root        | Validate the current session                          |
-| `GET`     | `/getLoginUrl`     | `baseUrlExtension` | Return the login URL; currently excluded from OpenAPI |
-| `GET`     | `/getLogoutUrl`    | `baseUrlExtension` | Return the provider logout URL                        |
-| `GET`     | `/getlogout`       | `baseUrlExtension` | Remove backend session and cookie                     |
-| `GET`     | `/version`         | `baseUrlExtension` | Backend version                                       |
+| Method    | Path               | Mount point        | Purpose                                                                      |
+| --------- | ------------------ | ------------------ | ---------------------------------------------------------------------------- |
+| `GET`     | `/login`           | server root        | Start the OIDC Authorization Code Flow                                       |
+| `GET`     | `/redirect`        | server root        | OIDC callback, state validation, and token exchange                          |
+| `GET`     | `/logout`          | server root        | Post-logout redirect                                                         |
+| `GET`     | `/isAuthenticated` | server root        | Validate the current session                                                 |
+| `GET`     | `/getLoginUrl`     | `baseUrlExtension` | Return the login URL; currently excluded from OpenAPI                        |
+| `GET`     | `/getLogoutUrl`    | `baseUrlExtension` | Return the provider logout URL                                               |
+| `GET`     | `/getlogout`       | `baseUrlExtension` | Remove backend session and cookie                                            |
+| `GET`     | `/version`         | `baseUrlExtension` | Backend version                                                              |
 | `GET`     | `/pluginCatalog`   | `baseUrlExtension` | JSON list of manifests for Domain plugins that declare at least one endpoint |
-| `OPTIONS` | `/<_..>`           | server root        | CORS preflight                                        |
-| `GET`     | `/openapi.json`    | `baseUrlExtension` | Merged OpenAPI document                               |
-| `GET`     | `/docs`            | `baseUrlExtension` | Swagger UI                                            |
+| `OPTIONS` | `/<_..>`           | server root        | CORS preflight                                                               |
+| `GET`     | `/openapi.json`    | `baseUrlExtension` | Merged OpenAPI document                                                      |
+| `GET`     | `/docs`            | `baseUrlExtension` | Swagger UI                                                                   |
 
 Login, Keycloak/LDAP brokering, JWKS validation, token refresh, session cookies, and UMA authorization remain entirely inside `UserApi`.
 The plugin catalog endpoint reads the registered runtime catalog and returns only Domain-plugin manifests that declare at least one endpoint, as a JSON array ordered by plugin name. Data-source plugins and endpoint-less Domain plugins are omitted. Filtering is local to this HTTP endpoint; the factory catalog remains unchanged. The route is reserved to the static API so a plugin cannot shadow it.
@@ -125,11 +125,11 @@ The plugin catalog endpoint reads the registered runtime catalog and returns onl
 
 `PatientMaster` owns the patient master-data behavior and publishes these endpoints through its plugin manifest:
 
-| Method | Path | Owner | Responsibility |
-| --- | --- | --- | --- |
-| `GET` | `/getTableRowCount` | `PatientMaster` | Filter-aware patient row count |
-| `GET` | `/getPatientList` | `PatientMaster` | Filter-aware patient list and identifier mapping |
-| `POST` | `/persistPatient` | `PatientMaster` | Patient persistence |
+| Method | Path                | Owner           | Responsibility                                   |
+| ------ | ------------------- | --------------- | ------------------------------------------------ |
+| `GET`  | `/getTableRowCount` | `PatientMaster` | Filter-aware patient row count                   |
+| `GET`  | `/getPatientList`   | `PatientMaster` | Filter-aware patient list and identifier mapping |
+| `POST` | `/persistPatient`   | `PatientMaster` | Patient persistence                              |
 
 These endpoints are required at API startup. If the `PatientMaster` plugin is missing or does not register the required paths, API startup fails closed. They are not implemented as static handlers in `UserApi`.
 
@@ -540,7 +540,7 @@ The route should handle only transport, authentication, and type conversion. Sma
 /// Returns example data using an optional filter.
 #[function_name::named]
 #[openapi(
-    tag = "Master data",
+    tag = "Core data",
     operation_id = "getExample"
 )]
 #[get("/getExample?<query>")]
@@ -965,7 +965,7 @@ PY
 
 ### New static endpoint
 
-- [ ] Ownership is platform, login/session, or static master data.
+- [ ] Ownership is platform, login/session, or static core data.
 - [ ] Request and response models are defined.
 - [ ] Domain logic is separated from the Rocket handler.
 - [ ] `AuthorizeToken` or the appropriate static guard is present.
@@ -1000,9 +1000,9 @@ PY
 | [`UserApi/swagger_assets/swagger-index.css`](../UserApi/swagger_assets/swagger-index.css)           | Query-input layout                                             |
 | [`UserApi/swagger_assets/swagger-initializer.js`](../UserApi/swagger_assets/swagger-initializer.js) | Swagger textarea component                                     |
 | [`PluginContracts/src/ApiContract.rs`](../PluginContracts/src/ApiContract.rs)                       | Manifest, endpoint, request, response, and catalog types       |
-| [`PluginContracts/src/IPlugin.rs`](../PluginContracts/src/IPlugin.rs)                       | Plugin trait and exported constructor                          |
-| [`PluginHost/src/PluginManager.rs`](../PluginHost/src/PluginManager.rs)                   | Library and plugin lifecycle                                   |
-| [`PluginHost/src/lib.rs`](../PluginHost/src/lib.rs)                                       | Global factory and dispatch                                    |
+| [`PluginContracts/src/IPlugin.rs`](../PluginContracts/src/IPlugin.rs)                               | Plugin trait and exported constructor                          |
+| [`PluginHost/src/PluginManager.rs`](../PluginHost/src/PluginManager.rs)                             | Library and plugin lifecycle                                   |
+| [`PluginHost/src/lib.rs`](../PluginHost/src/lib.rs)                                                 | Global factory and dispatch                                    |
 | [`Plugins/ProcessTracker/src/Api/mod.rs`](../Plugins/ProcessTracker/src/Api/mod.rs)                 | ProcessTracker manifest and handlers                           |
 | [`Plugins/VariantFilter/src/Api/mod.rs`](../Plugins/VariantFilter/src/Api/mod.rs)                   | VariantFilter manifest and handlers                            |
 

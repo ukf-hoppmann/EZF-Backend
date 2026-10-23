@@ -96,20 +96,20 @@ flowchart TB
 
 Diese Routen bleiben im statischen Modul `UserApi`:
 
-| Methode   | Pfad               | Mountpunkt         | Zweck                                                      |
-| --------- | ------------------ | ------------------ | ---------------------------------------------------------- |
-| `GET`     | `/login`           | Server-Root        | Start des OIDC Authorization Code Flow                     |
-| `GET`     | `/redirect`        | Server-Root        | OIDC-Callback, State-Prüfung und Tokenaustausch            |
-| `GET`     | `/logout`          | Server-Root        | Redirect nach dem Logout                                   |
-| `GET`     | `/isAuthenticated` | Server-Root        | Prüfung der bestehenden Session                            |
-| `GET`     | `/getLoginUrl`     | `baseUrlExtension` | Rückgabe der Login-URL; aktuell aus OpenAPI ausgeschlossen |
-| `GET`     | `/getLogoutUrl`    | `baseUrlExtension` | Provider-Logout-URL                                        |
-| `GET`     | `/getlogout`       | `baseUrlExtension` | Backend-Session und Cookie entfernen                       |
-| `GET`     | `/version`         | `baseUrlExtension` | Backend-Version                                            |
+| Methode   | Pfad               | Mountpunkt         | Zweck                                                                   |
+| --------- | ------------------ | ------------------ | ----------------------------------------------------------------------- |
+| `GET`     | `/login`           | Server-Root        | Start des OIDC Authorization Code Flow                                  |
+| `GET`     | `/redirect`        | Server-Root        | OIDC-Callback, State-Prüfung und Tokenaustausch                         |
+| `GET`     | `/logout`          | Server-Root        | Redirect nach dem Logout                                                |
+| `GET`     | `/isAuthenticated` | Server-Root        | Prüfung der bestehenden Session                                         |
+| `GET`     | `/getLoginUrl`     | `baseUrlExtension` | Rückgabe der Login-URL; aktuell aus OpenAPI ausgeschlossen              |
+| `GET`     | `/getLogoutUrl`    | `baseUrlExtension` | Provider-Logout-URL                                                     |
+| `GET`     | `/getlogout`       | `baseUrlExtension` | Backend-Session und Cookie entfernen                                    |
+| `GET`     | `/version`         | `baseUrlExtension` | Backend-Version                                                         |
 | `GET`     | `/pluginCatalog`   | `baseUrlExtension` | Manifeste von Domain-Plugins mit mindestens einem deklarierten Endpunkt |
-| `OPTIONS` | `/<_..>`           | Server-Root        | CORS-Preflight                                             |
-| `GET`     | `/openapi.json`    | `baseUrlExtension` | Zusammengeführte OpenAPI-Spezifikation                     |
-| `GET`     | `/docs`            | `baseUrlExtension` | Swagger UI                                                 |
+| `OPTIONS` | `/<_..>`           | Server-Root        | CORS-Preflight                                                          |
+| `GET`     | `/openapi.json`    | `baseUrlExtension` | Zusammengeführte OpenAPI-Spezifikation                                  |
+| `GET`     | `/docs`            | `baseUrlExtension` | Swagger UI                                                              |
 
 Login, Keycloak-/LDAP-Vermittlung, JWKS-Prüfung, Token-Refresh, Session-Cookies und UMA bleiben vollständig in `UserApi`.
 
@@ -119,11 +119,11 @@ Der Pluginkatalog-Endpunkt liefert ausschließlich Manifeste vom Typ `Domain`, d
 
 `PatientMaster` besitzt die fachliche Logik für Patienten-Stammdaten und veröffentlicht diese Endpunkte über sein Plugin-Manifest:
 
-| Methode | Pfad | Eigentümer | Verantwortung |
-| --- | --- | --- | --- |
-| `GET` | `/getTableRowCount` | `PatientMaster` | Gefilterte Anzahl sichtbarer Patienten |
-| `GET` | `/getPatientList` | `PatientMaster` | Gefilterte Patientenliste und Identifier-Mapping |
-| `POST` | `/persistPatient` | `PatientMaster` | Persistenz von Patienten |
+| Methode | Pfad                | Eigentümer      | Verantwortung                                    |
+| ------- | ------------------- | --------------- | ------------------------------------------------ |
+| `GET`   | `/getTableRowCount` | `PatientMaster` | Gefilterte Anzahl sichtbarer Patienten           |
+| `GET`   | `/getPatientList`   | `PatientMaster` | Gefilterte Patientenliste und Identifier-Mapping |
+| `POST`  | `/persistPatient`   | `PatientMaster` | Persistenz von Patienten                         |
 
 Diese Endpunkte sind beim API-Start erforderlich. Fehlt das `PatientMaster`-Plugin oder registriert es die erforderlichen Pfade nicht, schlägt der API-Start geschlossen fehl. Sie werden nicht als statische Handler in `UserApi` implementiert.
 
@@ -534,7 +534,7 @@ Die Route sollte nur Transport, Authentifizierung und Typkonvertierung übernehm
 /// Liefert Beispieldaten anhand eines optionalen Filters.
 #[function_name::named]
 #[openapi(
-    tag = "Master data",
+    tag = "Core data",
     operation_id = "getExample"
 )]
 #[get("/getExample?<query>")]
@@ -994,9 +994,9 @@ PY
 | [`UserApi/swagger_assets/swagger-index.css`](../UserApi/swagger_assets/swagger-index.css)           | Layout der Queryeingabe                                             |
 | [`UserApi/swagger_assets/swagger-initializer.js`](../UserApi/swagger_assets/swagger-initializer.js) | Swagger-Textarea-Komponente                                         |
 | [`PluginContracts/src/ApiContract.rs`](../PluginContracts/src/ApiContract.rs)                       | Manifest-, Endpunkt-, Request-, Response- und Katalogtypen          |
-| [`PluginContracts/src/IPlugin.rs`](../PluginContracts/src/IPlugin.rs)                       | Plugintrait und exportierter Constructor                            |
-| [`PluginHost/src/PluginManager.rs`](../PluginHost/src/PluginManager.rs)                   | Bibliotheks- und Plugin-Lifecycle                                   |
-| [`PluginHost/src/lib.rs`](../PluginHost/src/lib.rs)                                       | globale Factory und Dispatch                                        |
+| [`PluginContracts/src/IPlugin.rs`](../PluginContracts/src/IPlugin.rs)                               | Plugintrait und exportierter Constructor                            |
+| [`PluginHost/src/PluginManager.rs`](../PluginHost/src/PluginManager.rs)                             | Bibliotheks- und Plugin-Lifecycle                                   |
+| [`PluginHost/src/lib.rs`](../PluginHost/src/lib.rs)                                                 | globale Factory und Dispatch                                        |
 | [`Plugins/ProcessTracker/src/Api/mod.rs`](../Plugins/ProcessTracker/src/Api/mod.rs)                 | ProcessTracker-Manifest und Handler                                 |
 | [`Plugins/VariantFilter/src/Api/mod.rs`](../Plugins/VariantFilter/src/Api/mod.rs)                   | VariantFilter-Manifest und Handler                                  |
 
