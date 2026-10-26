@@ -4,7 +4,7 @@ git = "https://github.com/Keeper-Security/tiberius.git"
 rev = "781fb71ab77fd3dd57b828e4af38a0487652ef41"
 
 [workspace]
-exclude = ["Contracts"]
+exclude = ["Plugin-SDK"]
 members = [
 	"FilterContracts",
     "PluginHost",
