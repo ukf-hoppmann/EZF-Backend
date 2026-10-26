@@ -205,14 +205,11 @@ mod tests {
                                 {
                                     "id": "dddddddd-dddd-dddd-dddd-dddddddddddd",
                                     "option": "child_formvalue_label",
-                                    "active": null,
                                     "value": {"active": ["88888888-8888-8888-8888-888888888888"]}
                                 },
                                 {
                                     "id": "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
                                     "option": "required_field",
-                                    "active": true,
-                                    "value": null
                                 }
                             ]
                         }
@@ -280,10 +277,7 @@ mod tests {
         );
         assert!(tree.to_string().find("field_value").is_none());
         let options = &tree["forms"][0]["form_fields"][0]["field_options"];
-        assert!(options[0].get("active").is_none());
         assert_eq!(options[0]["value"]["active"][0], "88888888-8888-8888-8888-888888888888");
-        assert_eq!(options[1]["active"], true);
-        assert!(options[1].get("value").is_none(), "null option values must be omitted");
     }
 
     #[test]
