@@ -8,6 +8,7 @@
     [{ "key": "/gettablerowcount" }, "WhiteList"],
     [{ "key": "/getpatientlist" }, "WhiteList"],
     [{ "key": "/getprocesslistbyid" }, "WhiteList"],
+    [{ "key": "/gettreebyprocessid" }, "WhiteList"],
     [{ "key": "/getprocessbyid" }, "WhiteList"],
     [{ "key": "/getrecursiveformbyid" }, "WhiteList"],
     [{ "key": "/getfieldextension" }, "WhiteList"],
@@ -16,8 +17,8 @@
     [{ "key": "/persistprocessform" }, "WhiteList"],
     [{ "key": "/persistrecursiveprocessform" }, "WhiteList"],
     [{ "key": "/persistpatient" }, "WhiteList"],
-    [{ "key": "/loadSnvData" }, "WhiteList"],
-    [{ "key": "/getSnvCache" }, "WhiteList"],
+    [{ "key": "/loadsnvdata" }, "WhiteList"],
+    [{ "key": "/getsnvcache" }, "WhiteList"],
     [{ "key": "/filtersnvdata" }, "WhiteList"],
     [{ "key": "/getformbyid" }, "ResourceTemplateBlackList"],
     [

@@ -8,6 +8,7 @@
     [{ "key": "/gettablerowcount" }, "WhiteList"],
     [{ "key": "/getpatientlist" }, "WhiteList"],
     [{ "key": "/getprocesslistbyid" }, "WhiteList"],
+    [{ "key": "/gettreebyprocessid" }, "WhiteList"],
     [{ "key": "/getprocessbyid" }, "WhiteList"],
     [{ "key": "/getrecursiveformbyid" }, "WhiteList"],
     [{ "key": "/getfieldextension" }, "WhiteList"],
