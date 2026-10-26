@@ -19,7 +19,7 @@ Infrastructure = {path = "../Infrastructure"}
 ApplicationConfig = { path = "../ApplicationConfig" }
 FilterContracts = {path = "../FilterContracts"}
 PluginHost = {path = "../PluginHost"}
-PluginContracts = {path = "../Contracts/PluginContracts"}
+PluginContracts = {path = "../Plugin-SDK/PluginContracts"}
 UseCases = {path = "../UseCases"}
 function_name = "0.3.0"
 serde = "*"
