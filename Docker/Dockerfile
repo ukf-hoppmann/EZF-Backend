@@ -4,6 +4,7 @@ ENV EZFBACKEND_HOME=/opt/ezf-backend
 ENV EZFBACKEND_SWAGGERUI=1
 ENV EZFBACKEND_LOGIN_REQUIRED=1
 ENV EZFBACKEND_SHAREDLIBS=so
+ENV EZFBACKEND_REFRESH_SKEW_SECONDS=3600
 RUN apt -y update && apt -y upgrade
 RUN apt -y install tmux
 RUN apt -y install vim && apt -y install less

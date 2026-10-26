@@ -32,9 +32,17 @@ use crate::ApiHelper::{
 };
 use crate::ApiHelper::Http::AUTHORIZATION_BEARER_HEADER;
 
-const REFRESH_SKEW_SECONDS: i64 = 900;
+const DEFAULT_REFRESH_SKEW_SECONDS: i64 = 600;
 const REFRESH_RETRY_BACKOFF_SECONDS: i64 = 5;
 const USERINFO_CLIENT_REUSE_ENV: &str = "EZF_USERINFO_CLIENT_REUSE";
+const REFRESH_SKEW_SECONDS_ENV: &str = "EZFBACKEND_REFRESH_SKEW_SECONDS";
+
+fn refresh_skew_seconds() -> i64 {
+    env::var(REFRESH_SKEW_SECONDS_ENV)
+        .ok()
+        .and_then(|value| value.parse::<i64>().ok())
+        .unwrap_or(DEFAULT_REFRESH_SKEW_SECONDS)
+}
 
 #[derive(Default, Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -709,7 +717,7 @@ impl AuthService {
 
         if
             refresh_context != *initial_refresh_context &&
-            !self.sessions.should_refresh(session_token, REFRESH_SKEW_SECONDS)
+            !self.sessions.should_refresh(session_token, refresh_skew_seconds())
         {
             return self.sessions
                 .identity_token(session_token)
@@ -809,7 +817,7 @@ impl AuthService {
     }
 
     pub(crate) fn should_refresh_session_tokens(&self, session_token: &str) -> bool {
-        self.sessions.should_refresh(session_token, REFRESH_SKEW_SECONDS)
+        self.sessions.should_refresh(session_token, refresh_skew_seconds())
     }
 
     pub(crate) fn remove_token(&self, session_token: &str) -> bool {
