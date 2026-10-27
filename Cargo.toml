@@ -6,11 +6,11 @@ rev = "781fb71ab77fd3dd57b828e4af38a0487652ef41"
 [workspace]
 exclude = ["Plugin-SDK"]
 members = [
-	"FilterContracts",
     "PluginHost",
-	"welds-macros",
-	"welds",
-	"welds-connections",
+    "PluginIpc",
+    "PluginWorker",
+    "PluginExecutionCore",
+	"FilterContracts",
 	"odbc-rs",
 	"UserApi",
 	"UseCases",
@@ -19,7 +19,10 @@ members = [
 	"Plugins/PatientMaster",
 	"Plugins/VariantFilter",
     "Plugins/ProcessTracker",
-	"Plugins/Database/MolgenDB"
+	"Plugins/Database/MolgenDB",
+	"welds-macros",
+	"welds",
+	"welds-connections"
 ]
 
 resolver = "2"
