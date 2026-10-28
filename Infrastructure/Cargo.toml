@@ -11,7 +11,6 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 PluginContracts = {path = "../Plugin-SDK/PluginContracts"}
 DatabaseContracts = {path = "../Plugin-SDK/DatabaseContracts"}
 PluginAbi = {path = "../Plugin-SDK/PluginAbi"}
-FilterContracts = {path = "../FilterContracts"}
 ApplicationConfig = { path = "../ApplicationConfig" }
 PluginHost = {path = "../PluginHost"}
 UseCases = {path = "../UseCases"}
