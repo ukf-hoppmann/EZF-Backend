@@ -808,6 +808,8 @@ Use a real `cdylib` fixture to prove:
 
 The existing `PluginHost/tests/` fixtures are the model for this level of testing.
 
+**Parallelism depends on the executor:** `InProcessExecutor` can execute up to `min(worker_threads, max_concurrent_calls)` plugin operations concurrently. The current `ProcessExecutor` uses one worker process and a single-flight IPC gate, so effective plugin-operation parallelism is `1`. In both modes, `max_concurrent_calls` limits admitted calls; in process mode it does not describe effective parallelism. Health diagnostics expose `max_parallel_plugin_calls` separately.
+
 #### 18.5 Database integration tests
 
 Use a disposable non-production database with a known schema. Test the adapter and actual SQL separately from general plugin lifecycle tests.

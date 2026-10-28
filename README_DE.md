@@ -47,7 +47,7 @@ Dieses README ist eine Dokumentationsaufnahme des mitgelieferten Projektarchivs,
 | Standard-Plugin-Call-Timeout                 | `30 s`                                                                                      |
 | Standard-Unload-Timeout                      | `10 s`                                                                                      |
 | Standard-Timeout für Lifecycle-Callbacks     | `10 s`                                                                                      |
-| Standardgrenze paralleler Calls je Plugin    | `64`                                                                                        |
+| Standardgrenze zugelassener Calls je Plugin  | `32`                                                                                        |
 | Session-Cookie                               | `sid_token`                                                                                 |
 
 Die Plugin-Paketversionen werden separat gepflegt und sind aktuell:
@@ -156,7 +156,9 @@ Die Catalog-Registrierung validiert Manifest-Konflikte, bevor das Plugin im Lauf
 
 Jedes geladene Plugin besitzt eine eigene, begrenzte Runtime-Gate.
 
-Normale Plugin-Calls verwenden eine Shared-Gate und dürfen bis zur Grenze `max_concurrent_calls` parallel laufen. Die Ausführung erfolgt über einen persistenten Worker-Pool statt über einen neuen OS-Thread je Request.
+Im **InProcessExecutor** können Plugin-Operationen parallel ausgeführt werden, höchstens bis `min(worker_threads, max_concurrent_calls)`. `max_concurrent_calls` ist dabei die Admission-Grenze für laufende und wartende Aufrufe, nicht die Zahl der Ausführungs-Threads.
+
+Der **ProcessExecutor** arbeitet dagegen aktuell mit genau einem Worker-Prozess und einer Single-Flight-IPC-Gate. Deshalb läuft in diesem Modus höchstens **eine Plugin-Operation gleichzeitig im Kindprozess** – unabhängig von `worker_threads` oder `max_concurrent_calls`. Weitere zugelassene Calls können in der Runtime-Queue oder auf der IPC-Gate warten und dabei Host-Runtime-Ressourcen belegen. Der Health-Snapshot weist deshalb `max_parallel_plugin_calls` getrennt aus: im In-Process-Modus `min(worker_threads, max_concurrent_calls)`, im aktuellen Prozessmodus `1`. Echte parallele Prozessausführung erfordert mehrere Worker-Instanzen oder ein multiplexiertes Ausführungsprotokoll.
 
 Unload ist ein Quiescing-Protokoll:
 
@@ -1512,12 +1514,13 @@ VARIANT_FILTER_FILTERED_CACHE_MAX_BYTES
 
 ### Plugin-Laufzeitgrenzen
 
-| Variable                          | Standard | Bedeutung                                     |
-| --------------------------------- | -------: | --------------------------------------------- |
-| `EZF_PLUGIN_CALL_TIMEOUT_MS`      |  `30000` | sichtbares Timeout eines Plugin-Calls         |
-| `EZF_PLUGIN_UNLOAD_TIMEOUT_MS`    |  `10000` | Wartezeit auf Quiescing aktiver Calls         |
-| `EZF_PLUGIN_LIFECYCLE_TIMEOUT_MS` |  `10000` | Timeout für `on_unload` / `destroy`           |
-| `EZF_PLUGIN_MAX_CONCURRENT_CALLS` |     `64` | maximal zugelassene parallele Calls je Plugin |
+| Variable                          | Standard | Bedeutung                                                                                            |
+| --------------------------------- | -------: | ---------------------------------------------------------------------------------------------------- |
+| `EZF_PLUGIN_CALL_TIMEOUT_MS`      |  `30000` | sichtbares Timeout eines Plugin-Calls                                                                |
+| `EZF_PLUGIN_UNLOAD_TIMEOUT_MS`    |  `10000` | Wartezeit auf Quiescing aktiver Calls                                                                |
+| `EZF_PLUGIN_LIFECYCLE_TIMEOUT_MS` |  `10000` | Timeout für `on_unload` / `destroy`                                                                  |
+| `EZF_PLUGIN_WORKER_THREADS`       |     `16` | Host-Runtime-Worker pro Plugin; erhöht im Prozessmodus nicht die parallele Ausführung im Kindprozess |
+| `EZF_PLUGIN_MAX_CONCURRENT_CALLS` |     `32` | maximale Zahl zugelassener Calls je Plugin, einschließlich wartender Calls                           |
 
 Timeouts werden durch die Runtime begrenzt; Cancellation bleibt kooperativ.
 

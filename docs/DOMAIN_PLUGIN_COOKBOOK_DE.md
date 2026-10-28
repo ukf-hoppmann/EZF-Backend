@@ -806,6 +806,8 @@ Ein echtes `cdylib`-Fixture verwenden und prüfen:
 
 Die vorhandenen `PluginHost/tests/`-Fixtures dienen dafür als Vorlage.
 
+**Parallelität hängt vom Executor ab:** `InProcessExecutor` kann bis zu `min(worker_threads, max_concurrent_calls)` Plugin-Operationen gleichzeitig ausführen. `ProcessExecutor` hat aktuell einen einzelnen Worker-Prozess mit einer Single-Flight-IPC-Gate; dort beträgt die effektive parallele Plugin-Ausführung daher `1`. `max_concurrent_calls` begrenzt in beiden Fällen die zugelassenen Calls, ist im Prozessmodus aber keine Parallelitätsangabe. Die Health-Diagnostik weist `max_parallel_plugin_calls` separat aus.
+
 #### 18.5 Datenbank-Integrationstests
 
 Eine disposable Nicht-Produktionsdatenbank mit bekanntem Schema verwenden. Adapter und echtes SQL separat vom allgemeinen Plugin-Lifecycle testen.

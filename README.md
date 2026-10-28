@@ -48,7 +48,7 @@ This README is a current-state documentation snapshot of the supplied project ar
 | Plugin call timeout default                   | `30 s`                                                                             |
 | Plugin unload timeout default                 | `10 s`                                                                             |
 | Plugin lifecycle callback timeout default     | `10 s`                                                                             |
-| Per-plugin concurrent call limit default      | `64`                                                                               |
+| Per-plugin admitted-call limit default        | `32`                                                                               |
 | Session cookie                                | `sid_token`                                                                        |
 
 Plugin package versions are independently managed and currently are:
@@ -157,7 +157,9 @@ Catalog registration validates manifest conflicts before the plugin is made visi
 
 Each loaded plugin has its own bounded runtime gate.
 
-Normal plugin calls use a shared runtime gate and can execute concurrently up to `max_concurrent_calls`. Calls are dispatched through a persistent worker pool rather than creating a new OS thread for every request.
+With **InProcessExecutor**, plugin operations can execute concurrently up to `min(worker_threads, max_concurrent_calls)`. `max_concurrent_calls` is the admission limit for executing and waiting calls, not the number of execution threads.
+
+The current **ProcessExecutor** uses exactly one worker process and a single-flight IPC gate. Therefore, at most **one plugin operation executes inside the child process at a time**, regardless of `worker_threads` or `max_concurrent_calls`. Other admitted calls may wait in the runtime queue or at the IPC gate while occupying host runtime resources. The health snapshot reports `max_parallel_plugin_calls` separately: `min(worker_threads, max_concurrent_calls)` in in-process mode and `1` in the current process mode. Actual parallel process execution would require multiple worker instances or a multiplexed execution protocol.
 
 Unload is a quiescing protocol:
 
@@ -988,6 +990,8 @@ Use a real `cdylib` fixture to prove:
 
 The existing `PluginHost/tests/` fixtures are the model for this level of testing.
 
+**Parallelism depends on the executor:** `InProcessExecutor` can execute up to `min(worker_threads, max_concurrent_calls)` plugin operations concurrently. The current `ProcessExecutor` uses one worker process and a single-flight IPC gate, so effective plugin-operation parallelism is `1`. In both modes, `max_concurrent_calls` limits admitted calls; in process mode it does not describe effective parallelism. Health diagnostics expose `max_parallel_plugin_calls` separately.
+
 #### 18.5 Database integration tests
 
 Use a disposable non-production database with a known schema. Test the adapter and actual SQL separately from general plugin lifecycle tests.
@@ -1514,12 +1518,13 @@ VARIANT_FILTER_FILTERED_CACHE_MAX_BYTES
 
 ### Plugin runtime limits
 
-| Variable                          | Default | Meaning                                       |
-| --------------------------------- | ------: | --------------------------------------------- |
-| `EZF_PLUGIN_CALL_TIMEOUT_MS`      | `30000` | caller-visible plugin call timeout            |
-| `EZF_PLUGIN_UNLOAD_TIMEOUT_MS`    | `10000` | wait for in-flight calls to quiesce           |
-| `EZF_PLUGIN_LIFECYCLE_TIMEOUT_MS` | `10000` | timeout for `on_unload` / `destroy` callbacks |
-| `EZF_PLUGIN_MAX_CONCURRENT_CALLS` |    `64` | maximum admitted concurrent calls per plugin  |
+| Variable                          | Default | Meaning                                                                                           |
+| --------------------------------- | ------: | ------------------------------------------------------------------------------------------------- |
+| `EZF_PLUGIN_CALL_TIMEOUT_MS`      | `30000` | caller-visible plugin call timeout                                                                |
+| `EZF_PLUGIN_UNLOAD_TIMEOUT_MS`    | `10000` | wait for in-flight calls to quiesce                                                               |
+| `EZF_PLUGIN_LIFECYCLE_TIMEOUT_MS` | `10000` | timeout for `on_unload` / `destroy` callbacks                                                     |
+| `EZF_PLUGIN_WORKER_THREADS`       |    `16` | host-side runtime workers per plugin; does not increase child-process parallelism in process mode |
+| `EZF_PLUGIN_MAX_CONCURRENT_CALLS` |    `32` | maximum admitted calls per plugin, including calls waiting for execution                          |
 
 Timeouts are bounded by the runtime implementation; plugin cancellation remains cooperative.
 
