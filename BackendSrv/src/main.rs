@@ -109,6 +109,7 @@ const EXIT_API_START_FAILED: i32 = 6;
 const EXIT_CLI_AUTH_FAILED: i32 = 7;
 const EXIT_CLI_ARGUMENTS_INVALID: i32 = 8;
 const EXIT_CATALOG_FAILED: i32 = 9;
+const EXIT_PLUGIN_SHUTDOWN_FAILED: i32 = 10;
 
 #[tokio::main]
 async fn main() {
@@ -137,6 +138,25 @@ async fn run(args: args::Args) -> i32 {
         }
     };
 
+    // CLI operations load plugins into the same process-global Factory used by the API.
+    // Unlike the API lifecycle fairing, the CLI has no shutdown callback; unload explicitly
+    // before main() calls process::exit(), which skips Rust destructors.
+    let operation_exit_code = run_after_startup(args, main_config).await;
+    match shutdown_cli_plugin_workers() {
+        Ok(()) => operation_exit_code,
+        Err(error) => {
+            eprintln!("Plugin worker shutdown failed: {error}");
+            if operation_exit_code == EXIT_SUCCESS {
+                EXIT_PLUGIN_SHUTDOWN_FAILED
+            } else {
+                // Preserve the original command failure while making cleanup failure visible.
+                operation_exit_code
+            }
+        }
+    }
+}
+
+async fn run_after_startup(args: args::Args, main_config: MainConfig) -> i32 {
     let username = match resolve_user_name(&args, &main_config) {
         Ok(username) => username,
         Err(message) => {
@@ -193,6 +213,68 @@ async fn run(args: args::Args) -> i32 {
     exit_code
 }
 
+/// Gracefully shuts down every plugin worker started by a standalone CLI operation.
+///
+/// IDs are unloaded in reverse registration order: CLI flows typically register the database
+/// provider first and domain plugins afterward, so reverse order stops dependants before their
+/// provider. Every worker is attempted even when one unload fails.
+fn shutdown_cli_plugin_workers() -> Result<(), String> {
+    let plugin_ids = PluginHost::Factory::loaded_plugin_ids();
+    if plugin_ids.is_empty() {
+        log::debug!(target: LOGGER_TARGET, "CLI_PLUGIN_SHUTDOWN_SKIP reason=no_registered_plugins");
+        return Ok(());
+    }
+
+    log::info!(
+        target: LOGGER_TARGET,
+        "CLI_PLUGIN_SHUTDOWN_BEGIN registered_plugins={}",
+        plugin_ids.len(),
+    );
+    let result = unload_plugins_in_reverse_registration_order(plugin_ids, |id| {
+        log::info!(target: LOGGER_TARGET, "CLI_PLUGIN_UNLOAD_BEGIN plugin_id={}", id);
+        match PluginHost::Factory::unload_plugin(id) {
+            Ok(()) => {
+                log::info!(target: LOGGER_TARGET, "CLI_PLUGIN_UNLOAD_COMPLETE plugin_id={}", id);
+                Ok(())
+            }
+            Err(error) => {
+                log::error!(
+                    target: LOGGER_TARGET,
+                    "CLI_PLUGIN_UNLOAD_FAILURE plugin_id={} error={}",
+                    id,
+                    error,
+                );
+                Err(error)
+            }
+        }
+    });
+
+    match &result {
+        Ok(()) => log::info!(target: LOGGER_TARGET, "CLI_PLUGIN_SHUTDOWN_COMPLETE"),
+        Err(error) =>
+            log::error!(target: LOGGER_TARGET, "CLI_PLUGIN_SHUTDOWN_INCOMPLETE errors={}", error),
+    }
+    result
+}
+
+fn unload_plugins_in_reverse_registration_order<E: std::fmt::Display>(
+    mut plugin_ids: Vec<i64>,
+    mut unload: impl FnMut(i64) -> Result<(), E>
+) -> Result<(), String> {
+    plugin_ids.sort_unstable_by(|left, right| right.cmp(left));
+    let mut failures = Vec::new();
+    for id in plugin_ids {
+        if let Err(error) = unload(id) {
+            failures.push(format!("plugin id {id}: {error}"));
+        }
+    }
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("; "))
+    }
+}
+
 fn resolve_user_name(args: &args::Args, config: &MainConfig) -> Result<String, String> {
     if args.sysuser {
         let username = functions::create_system_user(config)?;
@@ -231,5 +313,38 @@ fn print_error(prefix: &str, error: &functions::CliError) {
         if !details.is_empty() {
             eprintln!("{details}");
         }
+    }
+}
+
+#[cfg(test)]
+mod cli_shutdown_tests {
+    use super::unload_plugins_in_reverse_registration_order;
+
+    #[test]
+    fn cli_shutdown_unloads_in_reverse_registration_order_and_attempts_every_plugin() {
+        let mut attempted = Vec::new();
+        let result = unload_plugins_in_reverse_registration_order(vec![10, 12, 11], |id| {
+            attempted.push(id);
+            if id == 11 {
+                Err("fixture unload failure")
+            } else {
+                Ok(())
+            }
+        });
+
+        assert_eq!(attempted, vec![12, 11, 10]);
+        assert_eq!(result.unwrap_err(), "plugin id 11: fixture unload failure");
+    }
+
+    #[test]
+    fn cli_shutdown_with_no_plugins_is_a_successful_noop() {
+        let mut attempted = Vec::new();
+        let result = unload_plugins_in_reverse_registration_order(Vec::new(), |id| {
+            attempted.push(id);
+            Ok::<(), &'static str>(())
+        });
+
+        assert!(result.is_ok());
+        assert!(attempted.is_empty());
     }
 }

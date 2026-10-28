@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Added explicit CLI plugin-worker shutdown after operational commands, including error paths. Workers are unloaded in reverse registration order so domain plugins stop before the database provider; shutdown failures are logged and return a dedicated non-zero exit code when the operation itself succeeded.
+- Added Phase 8 Linux-first enforced plugin worker sandbox profiles using Landlock and seccomp, with fail-closed startup, private temp directories, inherited-FD reduction, capability-set verification, syscall/egress policy reporting, and real-worker sandbox negative tests. CPU/memory cgroups, dedicated worker identity/user namespace, total temp quota, and DataSource destination-IP egress remain explicitly deployment-managed.
 - Established `Plugins/PatientMaster` as the owner of patient-list, row-count, persistence, filtering, SQL, and patient-result mapping; removed the dormant legacy patient handlers from `UserApi`.
 - Removed the process-global `MainConfigFactory`; startup returns `MainConfig` and passes it explicitly to CLI operations and `AppState`.
 - Routed `PatientMaster` database access through the neutral plugin host-service capability while keeping patient SQL and mapping inside the domain plugin.
