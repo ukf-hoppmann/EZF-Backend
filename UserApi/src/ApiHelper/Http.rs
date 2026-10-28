@@ -33,6 +33,7 @@ pub(crate) mod SecureHttpFactory {
     #[derive(Clone, Debug, Eq, PartialEq, Hash)]
     struct HttpClientKey {
         accept_invalid_tls: bool,
+        bypass_proxy: bool,
         connect_timeout_nanos: Option<u128>,
         request_timeout_nanos: Option<u128>,
         identity_path: Option<String>,
@@ -48,7 +49,8 @@ pub(crate) mod SecureHttpFactory {
             phrase: &str,
             selfsignedcert: bool,
             connect_timeout: Option<Duration>,
-            request_timeout: Option<Duration>
+            request_timeout: Option<Duration>,
+            bypass_proxy: bool
         ) -> Self {
             let uses_identity = issecured && !phrase.is_empty();
             let identity_path = uses_identity.then(|| path.to_owned());
@@ -61,6 +63,7 @@ pub(crate) mod SecureHttpFactory {
 
             Self {
                 accept_invalid_tls: selfsignedcert,
+                bypass_proxy,
                 connect_timeout_nanos: connect_timeout.map(|value| value.as_nanos()),
                 request_timeout_nanos: request_timeout.map(|value| value.as_nanos()),
                 identity_path,
@@ -88,7 +91,8 @@ pub(crate) mod SecureHttpFactory {
             selfsignedcert: bool,
             connect_timeout: Option<Duration>,
             request_timeout: Option<Duration>,
-            reuse: bool
+            reuse: bool,
+            bypass_proxy: bool
         ) -> Result<ReusableClientLease, String> {
             let acquire_started = Instant::now();
             let key = HttpClientKey::new(
@@ -97,7 +101,8 @@ pub(crate) mod SecureHttpFactory {
                 phrase,
                 selfsignedcert,
                 connect_timeout,
-                request_timeout
+                request_timeout,
+                bypass_proxy
             );
 
             if !reuse {
@@ -109,7 +114,8 @@ pub(crate) mod SecureHttpFactory {
                     phrase,
                     selfsignedcert,
                     connect_timeout,
-                    request_timeout
+                    request_timeout,
+                    bypass_proxy
                 ).await?;
                 return Ok(ReusableClientLease {
                     client,
@@ -137,7 +143,8 @@ pub(crate) mod SecureHttpFactory {
                 phrase,
                 selfsignedcert,
                 connect_timeout,
-                request_timeout
+                request_timeout,
+                bypass_proxy
             ).await?;
             let client_build_us = client_build_started.elapsed().as_micros();
             clients.insert(key, client.clone());
@@ -254,7 +261,8 @@ pub(crate) mod SecureHttpFactory {
                 phrase,
                 selfsignedcert,
                 connect_timeout,
-                request_timeout
+                request_timeout,
+                endpoint_uses_loopback(endpoint)
             ).await
         {
             Ok(client) => client,
@@ -336,15 +344,44 @@ pub(crate) mod SecureHttpFactory {
         Ok(build_response(status, version, &headers, &body))
     }
 
+    /// True only for local loopback endpoints. This avoids accidentally routing local test or
+    /// same-host OIDC endpoints through an environment-configured HTTP proxy.
+    pub(crate) fn endpoint_uses_loopback(endpoint: &str) -> bool {
+        let Ok(url) = reqwest::Url::parse(endpoint) else {
+            return false;
+        };
+        let Some(host) = url.host_str() else {
+            return false;
+        };
+        let host = host.trim_start_matches('[').trim_end_matches(']');
+        if
+            host.eq_ignore_ascii_case("localhost") ||
+            host.to_ascii_lowercase().ends_with(".localhost")
+        {
+            return true;
+        }
+        host.parse::<std::net::IpAddr>()
+            .map(|address| address.is_loopback())
+            .unwrap_or(false)
+    }
+
     async fn build_client(
         path: &str,
         issecured: bool,
         phrase: &str,
         selfsignedcert: bool,
         connect_timeout: Option<Duration>,
-        request_timeout: Option<Duration>
+        request_timeout: Option<Duration>,
+        bypass_proxy: bool
     ) -> Result<Client, String> {
         let mut builder = ClientBuilder::new().redirect(reqwest::redirect::Policy::none());
+
+        // Local OIDC/test endpoints must be reached directly, even when the invoking shell or CI
+        // environment defines HTTP(S)_PROXY without a matching NO_PROXY entry. Do not disable
+        // proxies for non-loopback production endpoints.
+        if bypass_proxy {
+            builder = builder.no_proxy();
+        }
 
         if let Some(timeout) = connect_timeout {
             builder = builder.connect_timeout(timeout);
@@ -642,7 +679,8 @@ pub(crate) mod SecureHttpFactory {
                 "",
                 false,
                 connect_timeout,
-                request_timeout
+                request_timeout,
+                false
             );
             let relaxed_tls = HttpClientKey::new(
                 "/unused",
@@ -650,7 +688,8 @@ pub(crate) mod SecureHttpFactory {
                 "",
                 true,
                 connect_timeout,
-                request_timeout
+                request_timeout,
+                false
             );
             assert_ne!(strict_tls, relaxed_tls);
 
@@ -660,7 +699,8 @@ pub(crate) mod SecureHttpFactory {
                 "phrase-a",
                 false,
                 connect_timeout,
-                request_timeout
+                request_timeout,
+                false
             );
             let certificate_b_path = HttpClientKey::new(
                 "/cert-b",
@@ -668,7 +708,8 @@ pub(crate) mod SecureHttpFactory {
                 "phrase-a",
                 false,
                 connect_timeout,
-                request_timeout
+                request_timeout,
+                false
             );
             let certificate_b_phrase = HttpClientKey::new(
                 "/cert-a",
@@ -676,7 +717,8 @@ pub(crate) mod SecureHttpFactory {
                 "phrase-b",
                 false,
                 connect_timeout,
-                request_timeout
+                request_timeout,
+                false
             );
             assert_ne!(certificate_a, certificate_b_path);
             assert_ne!(certificate_a, certificate_b_phrase);
@@ -689,7 +731,8 @@ pub(crate) mod SecureHttpFactory {
                 "",
                 false,
                 connect_timeout,
-                request_timeout
+                request_timeout,
+                false
             );
             let no_identity_b = HttpClientKey::new(
                 "/ignored-b",
@@ -697,9 +740,32 @@ pub(crate) mod SecureHttpFactory {
                 "",
                 false,
                 connect_timeout,
-                request_timeout
+                request_timeout,
+                false
             );
             assert_eq!(no_identity_a, no_identity_b);
+
+            // Proxy behavior is part of the client security profile: a loopback connection must
+            // never reuse a client configured to inherit external proxy settings.
+            let direct_loopback = HttpClientKey::new(
+                "/ignored-a",
+                false,
+                "",
+                false,
+                connect_timeout,
+                request_timeout,
+                true
+            );
+            assert_ne!(no_identity_a, direct_loopback);
+        }
+
+        #[test]
+        fn loopback_endpoint_detection_is_exact_and_case_insensitive() {
+            assert!(endpoint_uses_loopback("http://127.0.0.1:43121/userinfo"));
+            assert!(endpoint_uses_loopback("http://[::1]:43121/userinfo"));
+            assert!(endpoint_uses_loopback("http://LOCALHOST:43121/userinfo"));
+            assert!(!endpoint_uses_loopback("https://id.example.org/userinfo"));
+            assert!(!endpoint_uses_loopback("not a url"));
         }
 
         #[rocket::async_test]
@@ -709,23 +775,23 @@ pub(crate) mod SecureHttpFactory {
             let request_timeout = Some(Duration::from_secs(5));
 
             let first = pool
-                .acquire("", false, "", false, connect_timeout, request_timeout, true).await
+                .acquire("", false, "", false, connect_timeout, request_timeout, true, false).await
                 .expect("first client should build");
             assert_eq!(pool.cached_client_count(), 1);
 
             let second = pool
-                .acquire("", false, "", false, connect_timeout, request_timeout, true).await
+                .acquire("", false, "", false, connect_timeout, request_timeout, true, false).await
                 .expect("same profile should reuse cached client");
             assert_eq!(second.client_build_us, 0);
             assert_eq!(pool.cached_client_count(), 1);
 
             let relaxed_tls = pool
-                .acquire("", false, "", true, connect_timeout, request_timeout, true).await
+                .acquire("", false, "", true, connect_timeout, request_timeout, true, false).await
                 .expect("different TLS profile should build its own client");
             assert_eq!(pool.cached_client_count(), 2);
 
             let relaxed_tls_reuse = pool
-                .acquire("", false, "", true, connect_timeout, request_timeout, true).await
+                .acquire("", false, "", true, connect_timeout, request_timeout, true, false).await
                 .expect("relaxed TLS profile should reuse its own client");
             assert_eq!(relaxed_tls_reuse.client_build_us, 0);
             assert_eq!(pool.cached_client_count(), 2);

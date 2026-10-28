@@ -454,9 +454,11 @@ impl Fairing for ApiLifecycle {
                     for plugin in Factory::plugin_health() {
                         log::info!(
                             target: crate::LOGGER_TARGET,
-                            "PLUGIN_HOST_SNAPSHOT component={} state={:?} active_calls={} queued_jobs={} running_workers={} worker_threads={} max_concurrent_calls={} queue_capacity={} total_calls={} completed_calls={} failed_calls={} rejected_calls={} timed_out_calls={} timed_out_active_calls={}",
+                            "PLUGIN_HOST_SNAPSHOT component={} state={:?} executor={} worker_pid={} active_calls={} queued_jobs={} running_workers={} worker_threads={} max_concurrent_calls={} queue_capacity={} total_calls={} completed_calls={} failed_calls={} rejected_calls={} timed_out_calls={} timed_out_active_calls={}",
                             plugin.name,
                             plugin.state,
+                            plugin.executor.as_str(),
+                            plugin.worker_pid.map(|pid| pid.to_string()).unwrap_or_else(|| "none".to_owned()),
                             plugin.active_calls,
                             plugin.queued_jobs,
                             plugin.running_workers,
@@ -481,6 +483,29 @@ impl Fairing for ApiLifecycle {
             state.mark_shutting_down();
         }
 
+        // Record the process workers before unload removes their health entries. This makes a
+        // graceful SIGTERM-driven shutdown observable without enabling API performance timing.
+        let health = PluginHost::Factory::plugin_health();
+        let process_workers = health.iter().filter(|plugin| plugin.worker_pid.is_some()).count();
+        log::info!(
+            target: crate::LOGGER_TARGET,
+            "PLUGIN_SHUTDOWN_BEGIN registered_plugins={} process_workers={}",
+            health.len(),
+            process_workers,
+        );
+        for plugin in &health {
+            if let Some(worker_pid) = plugin.worker_pid {
+                log::info!(
+                    target: crate::LOGGER_TARGET,
+                    "PLUGIN_WORKER_SHUTDOWN_BEGIN component={} executor={} worker_pid={} state={:?}",
+                    plugin.name,
+                    plugin.executor.as_str(),
+                    worker_pid,
+                    plugin.state,
+                );
+            }
+        }
+
         // `PluginHost::Factory` does not expose a bulk plugin-shutdown operation in the
         // current API. Use the existing public lifecycle primitives instead. We snapshot the
         // plugin ids first so a failed unload does not prevent the remaining plugins from being
@@ -490,8 +515,22 @@ impl Fairing for ApiLifecycle {
             let mut failures = Vec::new();
 
             for id in plugin_ids {
-                if let Err(error) = PluginHost::Factory::unload_plugin(id) {
-                    failures.push(format!("plugin id {}: {}", id, error));
+                log::info!(target: crate::LOGGER_TARGET, "PLUGIN_UNLOAD_BEGIN plugin_id={}", id);
+                match PluginHost::Factory::unload_plugin(id) {
+                    Ok(()) => log::info!(
+                        target: crate::LOGGER_TARGET,
+                        "PLUGIN_UNLOAD_COMPLETE plugin_id={}",
+                        id,
+                    ),
+                    Err(error) => {
+                        log::error!(
+                            target: crate::LOGGER_TARGET,
+                            "PLUGIN_UNLOAD_FAILURE plugin_id={} error={}",
+                            id,
+                            error,
+                        );
+                        failures.push(format!("plugin id {}: {}", id, error));
+                    }
                 }
             }
 

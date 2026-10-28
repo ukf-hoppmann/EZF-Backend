@@ -47,11 +47,13 @@ case "$1" in
   ;;
  
   'stop')
-	$BASE_DIR/BACKEND_LAUNCHER stop
-  	sleep 1s
-	
-	# shutdown tmux
-	tmux kill-server
+    if "$BASE_DIR/BACKEND_LAUNCHER" stop; then
+        # Keep the tmux session alive if graceful backend shutdown failed.
+        tmux kill-session -t "$session"
+    else
+        echo "Backend shutdown failed; keeping tmux session '$session' for inspection." >&2
+        exit 1
+    fi
   ;;
   
   *)

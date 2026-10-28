@@ -3,6 +3,117 @@
 #TODO adapt BASE_DIR
 BASE_DIR=${EZFBACKEND_HOME}
 
+# Send SIGTERM first so Rocket's shutdown fairing can unload plugins and terminate
+# process-backed workers over IPC. SIGKILL is used only after a bounded grace period.
+backend_pid_is_running() {
+    local pid="$1"
+    local state
+    state="$(ps -p "$pid" -o stat= 2>/dev/null || true)"
+    state="${state//[[:space:]]/}"
+    [[ -n "$state" && "$state" != Z* ]]
+}
+
+wait_for_backend_exit() {
+    local pid="$1"
+    local timeout_seconds="$2"
+    local waited=0
+    while backend_pid_is_running "$pid"; do
+        if (( waited >= timeout_seconds )); then
+            return 1
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+    return 0
+}
+
+stop_backend_service() {
+    local pid_file="$BASE_DIR/RUNNING_BACKEND_PID"
+    local pid
+    local timeout_seconds="${EZFBACKEND_SHUTDOWN_TIMEOUT_SECONDS:-60}"
+    local process_command
+    local recognized=0
+
+    if [[ ! -f "$pid_file" ]]; then
+        echo "-------------------------------------------------------------------------"
+        echo " No PIDs to indicate that backend is running"
+        echo "-------------------------------------------------------------------------"
+        return 0
+    fi
+
+    pid="$(cat "$pid_file")"
+    if [[ ! "$pid" =~ ^[1-9][0-9]*$ ]]; then
+        echo "Error: invalid PID in $pid_file; refusing to signal a process: '$pid'" >&2
+        return 1
+    fi
+
+    if [[ ! "$timeout_seconds" =~ ^[0-9]{1,3}$ ]] || (( 10#$timeout_seconds < 1 || 10#$timeout_seconds > 600 )); then
+        echo "Error: EZFBACKEND_SHUTDOWN_TIMEOUT_SECONDS must be an integer from 1 to 600." >&2
+        return 1
+    fi
+    timeout_seconds=$((10#$timeout_seconds))
+
+    process_command="$(ps -ww -p "$pid" -o command= 2>/dev/null || true)"
+    if [[ -z "$process_command" ]]; then
+        echo "Backend PID $pid is no longer running; removing stale PID file."
+        rm -f "$pid_file"
+        return 0
+    fi
+
+    case "$process_command" in
+        *BackendSrv*|*run.sh*) recognized=1 ;;
+    esac
+    if [[ -n "${EZFBACKEND_BINARY:-}" && "$process_command" == *"$EZFBACKEND_BINARY"* ]]; then
+        recognized=1
+    fi
+    if (( recognized == 0 )); then
+        echo "Error: PID $pid does not look like BackendSrv; refusing to signal it." >&2
+        echo "Process command: $process_command" >&2
+        echo "Check $pid_file before retrying." >&2
+        return 1
+    fi
+
+    echo "#########################################################################"
+    echo " Shutting down backend gracefully"
+    echo "#########################################################################"
+    echo "-------------------------------------------------------------------------"
+    echo " Sending SIGTERM to backend process PID: $pid"
+    echo " Waiting up to ${timeout_seconds}s for Rocket and plugin workers to shut down"
+    echo "-------------------------------------------------------------------------"
+
+    if ! kill -TERM "$pid" 2>/dev/null; then
+        if ! backend_pid_is_running "$pid"; then
+            rm -f "$pid_file"
+            echo "Backend PID $pid has already exited; removed PID file."
+            return 0
+        fi
+        echo "Error: could not send SIGTERM to backend PID $pid; keeping PID file." >&2
+        return 1
+    fi
+
+    if wait_for_backend_exit "$pid" "$timeout_seconds"; then
+        rm -f "$pid_file"
+        echo "Backend PID $pid shut down cleanly; removed $pid_file."
+        return 0
+    fi
+
+    echo "WARNING: backend PID $pid did not exit within ${timeout_seconds}s." >&2
+    echo "Sending SIGKILL as a last-resort fallback." >&2
+    if ! kill -KILL "$pid" 2>/dev/null && backend_pid_is_running "$pid"; then
+        echo "Error: could not force-stop backend PID $pid; keeping PID file." >&2
+        return 1
+    fi
+
+    if wait_for_backend_exit "$pid" 5; then
+        rm -f "$pid_file"
+        echo "Backend PID $pid was force-stopped; removed $pid_file. Check shutdown logs for the cause." >&2
+        return 0
+    fi
+
+    echo "Error: backend PID $pid still appears to be running; keeping PID file." >&2
+    return 1
+}
+
 ###############################################################################
 ###############################################################################
 
@@ -54,36 +165,7 @@ case "$1" in
 
  
   'stop')
-
-    PID_FILE=$BASE_DIR/RUNNING_BACKEND_PID
-	
-    if [ -f "$PID_FILE" ]; then
-
-      PID=$(cat $PID_FILE)
-  
-      echo "#########################################################################"
-      echo " Shutting down backend" $ZPM_SITE
-      echo "#########################################################################"
-  
-      echo "-------------------------------------------------------------------------"
-      echo " Killing backend process PID:" $PID
-      echo "-------------------------------------------------------------------------"
-      
-      sleep 1s
-	  kill -9 $PID
-      rm $PID_FILE
-      
-	  echo "-------------------------------------------------------------------------"
-	  echo " Removed $PID_FILE"
-      echo "-------------------------------------------------------------------------"
-
-    else
-      
-	  echo "-------------------------------------------------------------------------"
-      echo " No PIDs to indicate that backend is running"
-      echo "-------------------------------------------------------------------------"
-    fi
-
+    stop_backend_service
   ;;
 
   *)

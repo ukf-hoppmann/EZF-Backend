@@ -1382,7 +1382,6 @@ Die Shell-Staging-Pipeline ist primär Unix-orientiert. Unter Linux wird `so`, u
 export EZFBACKEND_HOME="$PWD"
 export EZFBACKEND_SHAREDLIBS=so       # unter macOS: dylib
 export EZFBACKEND_SWAGGERUI=1
-export EZFBACKEND_LOGIN_REQUIRED=1
 ```
 
 ### Build
@@ -1413,7 +1412,7 @@ Manuelles Staging über `make.sh`:
 ./make.sh build --release
 ```
 
-Das Release-Skript setzt `login_required` fest; nur `run_make_dev.sh` wertet `EZFBACKEND_LOGIN_REQUIRED=0` aus und kann `no_login_required` wählen.
+Das Release-Skript setzt `login_required` fest; nur `run_make_dev.sh` und kann `no_login_required` wählen.
 
 ### Serverstart
 

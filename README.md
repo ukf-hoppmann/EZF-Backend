@@ -1414,7 +1414,7 @@ Manual staging is handled by `make.sh`:
 ./make.sh build --release
 ```
 
-The release script currently hard-codes `login_required`; `run_make_dev.sh` honors `EZFBACKEND_LOGIN_REQUIRED=0` and can select `no_login_required`.
+The release script currently hard-codes `login_required`; `run_make_dev.sh` and can select `no_login_required`.
 
 ### Runtime start
 

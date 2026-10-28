@@ -388,6 +388,8 @@ impl AuthService {
         let mut body_read_us = 0_u128;
         let mut deserialize_us = 0_u128;
         let mut status: Option<u16> = None;
+        let bypass_proxy =
+            crate::ApiHelper::Http::SecureHttpFactory::endpoint_uses_loopback(endpoint);
 
         let result: Result<UserInfo, &'static str> = (async {
             let connect_timeout = crate::ApiHelper::Http::SecureHttpFactory
@@ -407,7 +409,8 @@ impl AuthService {
                     allow_invalid_tls,
                     connect_timeout,
                     request_timeout,
-                    self.reuse_user_info_client
+                    self.reuse_user_info_client,
+                    bypass_proxy
                 ).await
                 .map_err(|_| "client_error")?;
             client_build_us = lease.client_build_us;
@@ -423,8 +426,21 @@ impl AuthService {
                 .header(CONTENT_TYPE, "application/json");
 
             let send_started = Instant::now();
-            let response = request.send().await.map_err(|_| {
+            let response = request.send().await.map_err(|error| {
                 send_us = send_started.elapsed().as_micros();
+                // Never log the request URL, headers, access token, or response body. The error
+                // classification is sufficient to distinguish proxy/connectivity issues from a
+                // server response while keeping authentication material out of logs.
+                log::warn!(
+                    target: crate::LOGGER_TARGET,
+                    "API_USERINFO_SEND_ERROR bypass_proxy={} is_connect={} is_timeout={} is_request={} is_builder={} is_redirect={}",
+                    bypass_proxy,
+                    error.is_connect(),
+                    error.is_timeout(),
+                    error.is_request(),
+                    error.is_builder(),
+                    error.is_redirect(),
+                );
                 "send_error"
             })?;
             send_us = send_started.elapsed().as_micros();
