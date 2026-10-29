@@ -1561,7 +1561,16 @@ cargo test -p PluginHost --test pluginhost_p2
 cargo test -p VariantFilter
 ```
 
-Live database integration requires a disposable, non-production SQL Server environment with matching credentials and schema.
+### Minimal standalone plugin test host
+
+`PluginTestHost` provides the `ezf-plugin-test-host` CLI. It loads one exact dynamic-library path in an independent `PluginHostInstance`, validates ABI V2 and the manifest, lists endpoints, executes a JSON request, and unloads the plugin without starting `BackendSrv`. It uses the In-Process executor and a deterministic database mock (empty query results, one affected row for execute operations).
+
+```bash
+cargo run -p PluginTestHost -- inspect ./path/to/libdomain_plugin.so
+cargo run -p PluginTestHost -- call ./path/to/libdomain_plugin.so --request PluginTestHost/examples/request.json
+```
+
+See [`PluginTestHost/README.md`](PluginTestHost/README.md) for the request-file schema and mock behavior. This mock does not validate real SQL behavior; live database integration requires a disposable, non-production SQL Server environment with matching schema.
 
 ### Selenium/component UI tests without Keycloak
 
@@ -1607,6 +1616,7 @@ EZF-Backend/
 ├── PluginAbi/                  # C-compatible ABI V2
 ├── PluginContracts/            # plugin SDK, catalog, endpoint contract
 ├── PluginHost/                 # dynamic loader + bounded runtime
+├── PluginTestHost/             # standalone CLI for testing one plugin without BackendSrv
 ├── Plugins/
 │   ├── ProcessTracker/         # process/form/view/dataset domain plugin
 │   ├── VariantFilter/          # SNV load/cache/filter domain plugin

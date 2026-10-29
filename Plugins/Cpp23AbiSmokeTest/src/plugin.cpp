@@ -280,7 +280,7 @@ namespace
         return R"json({"Ok":{"status":200,"content_type":"application/json","headers":[],"body":""}})json";
     }
 
-    constexpr std::string_view kPingBody =
+    const std::string_view kPingBody =
         R"json({"plugin":"Cpp23AbiSmokeTest","language":"C++23","abi_version":2,"endpoint":"ping","loaded":true,"message":"C++ plugin crossed Rust PluginHost ABI successfully"})json";
 
     std::string endpoint_error_envelope(std::uint16_t status, std::string_view code,

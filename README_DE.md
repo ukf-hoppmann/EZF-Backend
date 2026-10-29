@@ -1557,7 +1557,16 @@ cargo test -p PluginHost --test pluginhost_p2
 cargo test -p VariantFilter
 ```
 
-Live-Datenbanktests benötigen eine disposable Nicht-Produktionsumgebung mit passender SQL-Server-Struktur und Zugangsdaten.
+### Minimaler eigenständiger Plugin-Testhost
+
+`PluginTestHost` stellt die CLI `ezf-plugin-test-host` bereit. Sie lädt genau eine Dynamic-Library über ihren Dateipfad in einer unabhängigen `PluginHostInstance`, validiert ABI V2 und Manifest, listet Endpunkte auf, führt einen JSON-Request aus und entlädt das Plugin wieder, ohne `BackendSrv` zu starten. Verwendet werden der In-Process-Executor und ein deterministischer Datenbank-Mock (leere Query-Ergebnisse, eine betroffene Zeile bei Execute-Aufrufen).
+
+```bash
+cargo run -p PluginTestHost -- inspect ./path/to/libdomain_plugin.so
+cargo run -p PluginTestHost -- call ./path/to/libdomain_plugin.so --request PluginTestHost/examples/request.json
+```
+
+Details zum Request-JSON und zum Mock stehen in [`PluginTestHost/README.md`](PluginTestHost/README.md). Der Mock validiert kein echtes SQL-Verhalten; Live-Datenbanktests benötigen weiterhin eine isolierte Nicht-Produktionsumgebung mit passendem Schema.
 
 ## Betriebsrelevante Hinweise und bekannte Einschränkungen
 
@@ -1594,6 +1603,7 @@ EZF-Backend/
 ├── PluginAbi/                  # C-kompatible ABI V2
 ├── PluginContracts/            # Plugin-SDK, Catalog, Endpoint-Vertrag
 ├── PluginHost/                 # Dynamic Loader + begrenzte Runtime
+├── PluginTestHost/             # eigenständige CLI zum Testen eines Plugins ohne BackendSrv
 ├── Plugins/
 │   ├── ProcessTracker/         # Prozess/Form/View/Dataset-Plugin
 │   ├── VariantFilter/          # SNV Load/Cache/Filter-Plugin

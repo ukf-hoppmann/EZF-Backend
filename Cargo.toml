@@ -7,6 +7,7 @@ rev = "781fb71ab77fd3dd57b828e4af38a0487652ef41"
 exclude = ["Plugin-SDK"]
 members = [
     "PluginHost",
+    "PluginTestHost",
     "PluginIpc",
     "PluginWorker",
     "PluginExecutionCore",
