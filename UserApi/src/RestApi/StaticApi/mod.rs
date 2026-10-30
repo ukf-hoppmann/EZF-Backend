@@ -30,6 +30,7 @@ use std::process::Command;
 use std::env;
 use crate::ApiHelper::RequestGuards::NetworkResponse::NetworkResponse;
 use crate::ApiHelper::AppState::AppState;
+use PluginHost::PluginHostInstance::{ PluginHostInstance, PluginHealthState };
 use rocket::State;
 use rocket::serde::json::Json;
 use crate::RestApi::LogFromUx;
@@ -275,15 +276,14 @@ fn is_domain_plugin_catalog_manifest(manifest: &PluginManifest) -> bool {
     manifest.kind == PluginKind::Domain && !manifest.endpoints.is_empty()
 }
 
-fn required_api_readiness_state() -> (Vec<String>, Vec<String>) {
+fn required_api_readiness_state(plugin_host: &PluginHostInstance) -> (Vec<String>, Vec<String>) {
     let (missing_required_api_endpoints, required_api_plugins) =
-        crate::ApiHelper::ApiStartUp::required_api_endpoint_status();
+        crate::ApiHelper::ApiStartUp::required_api_endpoint_status(plugin_host);
     let unhealthy_required_api_plugins = required_api_plugins
         .iter()
         .filter_map(|required| {
-            match PluginHost::Factory::plugin_health_by_name(required) {
-                Some(snapshot) if snapshot.state == PluginHost::Factory::PluginHealthState::Ready =>
-                    None,
+            match plugin_host.plugin_health_by_name(required) {
+                Some(snapshot) if snapshot.state == PluginHealthState::Ready => None,
                 // A required endpoint without a corresponding runtime-health entry is not ready.
                 Some(_) | None => Some(required.clone()),
             }
@@ -297,9 +297,11 @@ fn required_api_readiness_state() -> (Vec<String>, Vec<String>) {
 /// Database connectivity is deliberately excluded: in container environments the API process
 /// must be able to start before the database container is ready. `/readyz` remains the source of
 /// truth for traffic readiness and performs the live database probe.
-pub(crate) fn build_startup_readiness_report() -> (Status, Json<ReadinessResponse>) {
+pub(crate) fn build_startup_readiness_report(
+    plugin_host: &PluginHostInstance
+) -> (Status, Json<ReadinessResponse>) {
     let (missing_required_api_endpoints, unhealthy_required_api_plugins) =
-        required_api_readiness_state();
+        required_api_readiness_state(plugin_host);
     let ready =
         missing_required_api_endpoints.is_empty() && unhealthy_required_api_plugins.is_empty();
     let response = ReadinessResponse {
@@ -318,15 +320,17 @@ pub(crate) fn build_startup_readiness_report() -> (Status, Json<ReadinessRespons
 
 /// Full runtime readiness includes a live database connectivity probe. It is used by `/readyz`,
 /// not as a process-start gate, so a temporary database startup delay does not terminate the API.
-pub(crate) fn build_readiness_report() -> (Status, Json<ReadinessResponse>) {
+pub(crate) fn build_readiness_report(
+    plugin_host: &PluginHostInstance
+) -> (Status, Json<ReadinessResponse>) {
     let (missing_required_api_endpoints, unhealthy_required_api_plugins) =
-        required_api_readiness_state();
+        required_api_readiness_state(plugin_host);
 
     let database = if
         missing_required_api_endpoints.is_empty() &&
         unhealthy_required_api_plugins.is_empty()
     {
-        match PluginHost::Factory::check_database_readiness() {
+        match plugin_host.check_database_readiness() {
             Ok(()) => "ok".to_owned(),
             Err(error) => {
                 log::warn!(target: crate::LOGGER_TARGET, "Readiness database probe failed: {}", error);
@@ -376,7 +380,10 @@ pub async fn readyz(state: &State<AppState>) -> (Status, Json<ReadinessResponse>
         );
     }
 
-    let report = rocket::tokio::task::spawn_blocking(build_readiness_report).await;
+    let plugin_host = std::sync::Arc::clone(state.plugin_host());
+    let report = rocket::tokio::task::spawn_blocking(move ||
+        build_readiness_report(plugin_host.as_ref())
+    ).await;
     match report {
         Ok(response) => response,
         Err(error) => {
@@ -398,12 +405,13 @@ pub async fn readyz(state: &State<AppState>) -> (Status, Json<ReadinessResponse>
 #[openapi(skip = true)]
 #[get("/pluginCatalog")]
 pub fn getPluginCatalog(
+    state: &State<AppState>,
     token: Result<AuthorizeToken<'_>, NetworkResponse>
 ) -> Result<Json<Vec<PluginManifest>>, NetworkResponse> {
     let authorized = token?;
     crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
 
-    let manifests = PluginHost::Factory::plugin_manifests();
+    let manifests = state.plugin_host().plugin_manifests();
     Ok(Json(manifests.into_iter().filter(is_domain_plugin_catalog_manifest).collect()))
 }
 

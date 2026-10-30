@@ -72,7 +72,8 @@ use UseCases::{
     UserIdentity::Domain::UserCore::UserCore,
 };
 use ApplicationConfig::MainConfig;
-use PluginHost::Factory;
+use PluginHost::PluginHostInstance::PluginHostInstance;
+use std::sync::Arc;
 use glob::glob;
 use std::path::Path;
 
@@ -91,7 +92,10 @@ impl CliError {
     }
 }
 
-pub(crate) fn create_system_user(main_config: &MainConfig) -> Result<String, String> {
+pub(crate) fn create_system_user(
+    main_config: &MainConfig,
+    plugin_host: Arc<PluginHostInstance>
+) -> Result<String, String> {
     const DEFAULT_SYSTEM_USER: &str = "test_generator";
     let fallback_user = DEFAULT_SYSTEM_USER.split_once('_').unwrap_or(("test", "generator"));
     let (given_name, family_name) = main_config.systemuser.split_once('_').unwrap_or(fallback_user);
@@ -106,16 +110,22 @@ pub(crate) fn create_system_user(main_config: &MainConfig) -> Result<String, Str
         api_key: None,
     };
 
-    load_database_plugins_for_cli("system-user provisioning")?;
+    load_database_plugins_for_cli(&plugin_host, "system-user provisioning")?;
 
-    let user_service = Infrastructure::UserIdentity::build_service();
+    let user_service = Infrastructure::UserIdentity::build_service_with_host(
+        Arc::clone(&plugin_host)
+    );
     user_service
         .persist_user(&username, true, &main_config.systemuser, user)
         .map_err(|error| error.to_string())?;
     Ok(username)
 }
 
-pub(crate) fn export_files(args: &Args, username: &str) -> Option<CliError> {
+pub(crate) fn export_files(
+    args: &Args,
+    username: &str,
+    plugin_host: Arc<PluginHostInstance>
+) -> Option<CliError> {
     let Some(path) = args.export_path.as_ref() else {
         return Some(
             make_error(
@@ -125,22 +135,25 @@ pub(crate) fn export_files(args: &Args, username: &str) -> Option<CliError> {
         );
     };
 
-    let plugin_path = ApplicationConfig::plugin_root_dir();
-    let _ = Factory::load_plugins_with_policy(
-        &plugin_path,
-        Factory::PluginLoadPolicy::optional_all()
-    )
+    let plugin_path = plugin_host.config().plugin_root.to_string_lossy().into_owned();
+    let _ = plugin_host
+        .load_plugins_with_policy(
+            &plugin_path,
+            PluginHost::PluginHostInstance::PluginLoadPolicy::optional_all()
+        )
         .map(|_| ())
         .map_err(|error| {
             log::error!(target: crate::LOGGER_TARGET, "Failed to load plugins from '{}': {}", plugin_path, error);
         })
         .unwrap_or(());
 
-    if let Err(error) = load_database_plugins_for_cli("dataset export") {
+    if let Err(error) = load_database_plugins_for_cli(&plugin_host, "dataset export") {
         return Some(make_error("Failed to load database plugin for export.", Some(&error)));
     }
 
-    let dataset_transfer = Infrastructure::DataTransfer::build_service();
+    let dataset_transfer = Infrastructure::DataTransfer::build_service_with_host(
+        Arc::clone(&plugin_host)
+    );
     dataset_transfer
         .export_dataset(username, path, args.template)
         .err()
@@ -153,7 +166,11 @@ pub(crate) fn export_files(args: &Args, username: &str) -> Option<CliError> {
         })
 }
 
-pub(crate) fn import_files(args: &Args, username: &str) -> Result<(), CliError> {
+pub(crate) fn import_files(
+    args: &Args,
+    username: &str,
+    plugin_host: Arc<PluginHostInstance>
+) -> Result<(), CliError> {
     let files = import_file_list(args)?;
 
     if files.is_empty() {
@@ -161,14 +178,22 @@ pub(crate) fn import_files(args: &Args, username: &str) -> Result<(), CliError> 
         return Ok(());
     }
 
-    load_database_plugins_for_cli("dataset import").map_err(|error| {
+    load_database_plugins_for_cli(&plugin_host, "dataset import").map_err(|error| {
         make_error("Failed to load database plugin for import.", Some(&error))
     })?;
 
-    let dataset_transfer = Infrastructure::DataTransfer::build_service();
+    let dataset_transfer = Infrastructure::DataTransfer::build_service_with_host(
+        Arc::clone(&plugin_host)
+    );
 
     for (index, filename) in files.iter().enumerate() {
-        let result = import_one_file(&dataset_transfer, filename, username, args.template);
+        let result = import_one_file(
+            &dataset_transfer,
+            filename,
+            username,
+            args.template,
+            &plugin_host
+        );
         log_import_result(index, filename, args.template, result.as_ref().err());
         result?;
     }
@@ -178,25 +203,28 @@ pub(crate) fn import_files(args: &Args, username: &str) -> Result<(), CliError> 
 
 /// CLI database operations are standalone entry points and therefore initialize the database
 /// capability explicitly. API request paths only verify that startup already loaded it.
-fn load_database_plugins_for_cli(operation: &str) -> Result<(), String> {
-    Factory::load_database_plugins().map_err(|error| {
-        format!("failed to load database plugins for {operation}: {error}")
-    })?;
+fn load_database_plugins_for_cli(
+    plugin_host: &PluginHostInstance,
+    operation: &str
+) -> Result<(), String> {
+    plugin_host
+        .load_database_plugins()
+        .map_err(|error| { format!("failed to load database plugins for {operation}: {error}") })?;
 
-    if Factory::has_database_plugin() {
+    if plugin_host.has_database_plugin() {
         Ok(())
     } else {
         Err(format!("no database data-source plugin is loaded for {operation}"))
     }
 }
 
-pub(crate) fn test_database_connection() -> bool {
-    if let Err(error) = load_database_plugins_for_cli("database connectivity test") {
+pub(crate) fn test_database_connection(plugin_host: &PluginHostInstance) -> bool {
+    if let Err(error) = load_database_plugins_for_cli(plugin_host, "database connectivity test") {
         log::error!(target: crate::LOGGER_TARGET, "Database plugin loading failed: {}", error);
         return false;
     }
 
-    match Infrastructure::Datasource::DatabaseExecutor::test_connection() {
+    match Infrastructure::Datasource::DatabaseExecutor::test_connection_with_host(plugin_host) {
         Ok(()) => {
             log::info!(target: crate::LOGGER_TARGET, "Database capability connectivity test succeeded");
             true
@@ -208,19 +236,21 @@ pub(crate) fn test_database_connection() -> bool {
     }
 }
 
-pub(crate) fn get_plugins_catalog() -> Result<usize, CliError> {
-    let plugin_path = ApplicationConfig::plugin_root_dir();
-    let has_catalog = Factory::load_plugins_with_policy(
-        &plugin_path,
-        Factory::PluginLoadPolicy::optional_all()
-    ).map(|report| report.loaded_count());
+pub(crate) fn get_plugins_catalog(plugin_host: &PluginHostInstance) -> Result<usize, CliError> {
+    let plugin_path = plugin_host.config().plugin_root.to_string_lossy().into_owned();
+    let has_catalog = plugin_host
+        .load_plugins_with_policy(
+            &plugin_path,
+            PluginHost::PluginHostInstance::PluginLoadPolicy::optional_all()
+        )
+        .map(|report| report.loaded_count());
 
     has_catalog.map_err(|error| {
         make_error("Failed to load plugins for catalog.", Some(&error.to_string()))
     })?;
 
     let mut count = 0;
-    let catalog = Factory::plugin_catalog();
+    let catalog = plugin_host.plugin_catalog();
     for (name, manifest) in &catalog.plugins {
         count += if !manifest.endpoints.is_empty() { 1 } else { 0 };
         for endpoint in &manifest.endpoints {
@@ -292,7 +322,8 @@ fn import_one_file(
     dataset_transfer: &DatasetTransferService,
     filename: &str,
     username: &str,
-    template: bool
+    template: bool,
+    plugin_host: &PluginHostInstance
 ) -> Result<(), CliError> {
     let json = std::fs
         ::read_to_string(filename)
@@ -312,11 +343,12 @@ fn import_one_file(
             )
         })?;
 
-    let plugin_path = ApplicationConfig::plugin_root_dir();
-    let _ = Factory::load_plugins_with_policy(
-        &plugin_path,
-        Factory::PluginLoadPolicy::optional_all()
-    )
+    let plugin_path = plugin_host.config().plugin_root.to_string_lossy().into_owned();
+    let _ = plugin_host
+        .load_plugins_with_policy(
+            &plugin_path,
+            PluginHost::PluginHostInstance::PluginLoadPolicy::optional_all()
+        )
         .map(|_| ())
         .map_err(|error| {
             log::error!(target: crate::LOGGER_TARGET, "Failed to load plugins from '{}': {}", plugin_path, error);

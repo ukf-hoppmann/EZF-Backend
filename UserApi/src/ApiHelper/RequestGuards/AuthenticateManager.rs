@@ -11,6 +11,7 @@ use rocket::{ http::Cookie, tokio::sync::Mutex as AsyncMutex };
 use serde::Deserialize;
 use serde_json::Value;
 use std::{ collections::HashMap, env, path::PathBuf, sync::{ Arc, Mutex, RwLock }, time::Instant };
+use PluginHost::PluginHostInstance::PluginHostInstance;
 use uuid::Uuid;
 use rand::TryRngCore;
 use reqwest::header::{ HeaderValue, AUTHORIZATION, CONTENT_TYPE };
@@ -28,7 +29,7 @@ use crate::ApiHelper::{
         OidcVerifier::OidcVerifier,
         get_oi_endpoint,
     },
-    SessionContext::notify_plugins_session_closed,
+    SessionContext::{ notify_plugins_session_closed, notify_plugins_session_closed_with_host },
 };
 use crate::ApiHelper::Http::AUTHORIZATION_BEARER_HEADER;
 
@@ -126,11 +127,24 @@ struct VerifierStore {
 /// refresh operation is still holding an `Arc`; it is removed on the next cleanup pass.
 #[derive(Clone, Default)]
 pub(crate) struct SessionStore {
+    plugin_host: Option<Arc<PluginHostInstance>>,
     tokens: Arc<Mutex<HashMap<String, StoredToken>>>,
     refresh_locks: Arc<Mutex<HashMap<String, Arc<AsyncMutex<()>>>>>,
 }
 
 impl SessionStore {
+    fn with_plugin_host(plugin_host: Arc<PluginHostInstance>) -> Self {
+        Self { plugin_host: Some(plugin_host), ..Self::default() }
+    }
+
+    fn notify_session_closed(&self, session_token: &str) {
+        if let Some(plugin_host) = self.plugin_host.as_deref() {
+            notify_plugins_session_closed_with_host(plugin_host, session_token);
+        } else {
+            notify_plugins_session_closed(session_token);
+        }
+    }
+
     fn purge_expired(&self) {
         let now = Utc::now().timestamp();
         let expired = {
@@ -147,7 +161,7 @@ impl SessionStore {
         };
 
         for session_token in expired {
-            notify_plugins_session_closed(&session_token);
+            self.notify_session_closed(&session_token);
         }
 
         self.cleanup_refresh_locks();
@@ -191,7 +205,7 @@ impl SessionStore {
         };
 
         if removed {
-            notify_plugins_session_closed(session_token);
+            self.notify_session_closed(session_token);
         }
 
         self.cleanup_refresh_locks();
@@ -348,7 +362,23 @@ pub(crate) struct AuthService {
 }
 
 impl AuthService {
-    pub(crate) fn new(config: Arc<MainConfig>, cookie_policy: CookiePolicy) -> Self {
+    pub(crate) fn new_with_plugin_host(
+        config: Arc<MainConfig>,
+        cookie_policy: CookiePolicy,
+        plugin_host: Arc<PluginHostInstance>
+    ) -> Self {
+        Self::new_with_session_store(
+            config,
+            cookie_policy,
+            SessionStore::with_plugin_host(plugin_host)
+        )
+    }
+
+    fn new_with_session_store(
+        config: Arc<MainConfig>,
+        cookie_policy: CookiePolicy,
+        sessions: SessionStore
+    ) -> Self {
         let reuse_user_info_client = env
             ::var(USERINFO_CLIENT_REUSE_ENV)
             .ok()
@@ -363,7 +393,7 @@ impl AuthService {
         Self {
             config,
             cookie_policy,
-            sessions: SessionStore::default(),
+            sessions,
             verifiers: Arc::new(RwLock::new(VerifierStore::default())),
             user_info_clients: ReusableHttpClientPool::default(),
             reuse_user_info_client,
@@ -920,7 +950,7 @@ impl AuthService {
         };
 
         if expired {
-            crate::ApiHelper::SessionContext::notify_plugins_session_closed(session_token);
+            self.sessions.notify_session_closed(session_token);
         }
         principal
     }
@@ -933,7 +963,7 @@ impl AuthService {
             .remove(session_token)
             .is_some();
         if removed {
-            crate::ApiHelper::SessionContext::notify_plugins_session_closed(session_token);
+            self.sessions.notify_session_closed(session_token);
         }
         removed
     }
@@ -956,7 +986,7 @@ impl AuthService {
             expired
         };
         for session_token in expired {
-            crate::ApiHelper::SessionContext::notify_plugins_session_closed(&session_token);
+            self.sessions.notify_session_closed(&session_token);
         }
     }
 

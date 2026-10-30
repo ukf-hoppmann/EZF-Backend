@@ -22,7 +22,7 @@
 /// 1. Incoming request matched to a plugin endpoint route
 /// 2. User authentication via [`authenticated_principal`]
 /// 3. Content-type and request body validation
-/// 4. Plugin execution via [`Factory::handle_endpoint`]
+/// 4. Plugin execution through the explicitly owned `PluginHostInstance`
 /// 5. Response validation and sanitization
 /// 6. HTTP response returned to client
 use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
@@ -42,7 +42,6 @@ use PluginContracts::{
         PLUGIN_OVERLOADED_USER_MESSAGE,
     },
 };
-use PluginHost::Factory;
 use crate::ApiHelper::AppState::AppState;
 use rocket::{
     Data,
@@ -646,12 +645,13 @@ impl Handler for PluginEndpointHandler {
         };
         timing.dispatch_gate_us = gate_started.elapsed().as_micros();
 
+        let plugin_host = std::sync::Arc::clone(state.plugin_host());
         let blocking_started = Instant::now();
         let execution = rocket::tokio::task::spawn_blocking(move || {
             let blocking_schedule_us = blocking_started.elapsed().as_micros();
             dispatch_permit.mark_task_started();
             let plugin_host_started = Instant::now();
-            let result = Factory::handle_endpoint(plugin_request);
+            let result = plugin_host.handle_endpoint(plugin_request);
             (result, blocking_schedule_us, plugin_host_started.elapsed().as_micros())
         }).await;
 

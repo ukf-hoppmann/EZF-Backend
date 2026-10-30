@@ -10,6 +10,8 @@ use UseCases::UserIdentity::{
 use rust_embed::RustEmbed;
 use uuid::Uuid;
 use crate::UserIdentity::support::read_sql_asset;
+use std::sync::Arc;
+use PluginHost::PluginHostInstance::PluginHostInstance;
 
 #[derive(RustEmbed)]
 #[folder = "src/UserIdentity/sql/"]
@@ -17,8 +19,16 @@ struct SqlAssets;
 
 const PERSIST_USER_SQL: &str = "persist_user.sql";
 
-#[derive(Debug, Default)]
-pub(crate) struct MolgenUserPersistence;
+//#[derive(Debug)]
+pub(crate) struct MolgenUserPersistence {
+    plugin_host: Arc<PluginHostInstance>,
+}
+
+impl MolgenUserPersistence {
+    pub(crate) fn new(plugin_host: Arc<PluginHostInstance>) -> Self {
+        Self { plugin_host }
+    }
+}
 
 fn user_id(user: &UserCore) -> Result<Uuid, String> {
     user.id.parse::<Uuid>().map_err(|error| format!("user id is not a valid UUID: {error}"))
@@ -54,7 +64,8 @@ fn build_execute_request(request: &PersistUserRequest) -> Result<ExecuteRequest,
 
 impl UserPersistenceSource for MolgenUserPersistence {
     fn persist_user(&self, request: &PersistUserRequest) -> Result<(), String> {
-        crate::Datasource::DatabaseExecutor::execute_statement(
+        crate::Datasource::DatabaseExecutor::execute_statement_with_host(
+            &self.plugin_host,
             DatabaseRequest::Execute(build_execute_request(request)?),
             "user persistence"
         )

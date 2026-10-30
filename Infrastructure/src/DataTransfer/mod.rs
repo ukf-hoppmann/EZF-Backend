@@ -10,10 +10,12 @@ use base64::Engine;
 use serde::Deserialize;
 use serde_json::Value;
 use std::{ path::Path, sync::Arc };
+use PluginHost::PluginHostInstance::PluginHostInstance;
 use UseCases::DataTransfer::Application::service::{ DatasetTransferPort, DatasetTransferService };
 
-#[derive(Default)]
-struct PluginDatasetTransfer;
+struct PluginDatasetTransfer {
+    plugin_host: Arc<PluginHostInstance>,
+}
 
 impl DatasetTransferPort for PluginDatasetTransfer {
     fn import_dataset(&self, user_id: &str, data: &Value, template: bool) -> Result<(), String> {
@@ -30,7 +32,7 @@ impl DatasetTransferPort for PluginDatasetTransfer {
             principal: principal(user_id),
         };
 
-        execute(request, "Dataset import failed")
+        execute(&self.plugin_host, request, "Dataset import failed")
     }
 
     fn export_dataset(&self, user_id: &str, path: &Path, template: bool) -> Result<(), String> {
@@ -51,7 +53,7 @@ impl DatasetTransferPort for PluginDatasetTransfer {
             principal: principal(user_id),
         };
 
-        execute(request, "Dataset export failed")
+        execute(&self.plugin_host, request, "Dataset export failed")
     }
 }
 
@@ -74,8 +76,12 @@ struct PluginFailurePayload {
     detailed_message: Option<String>,
 }
 
-fn execute(request: PluginEndpointRequest, fallback_message: &str) -> Result<(), String> {
-    match PluginHost::Factory::handle_endpoint(request) {
+fn execute(
+    plugin_host: &PluginHostInstance,
+    request: PluginEndpointRequest,
+    fallback_message: &str
+) -> Result<(), String> {
+    match plugin_host.handle_endpoint(request) {
         Ok(response) if (200..300).contains(&response.status) => Ok(()),
         Ok(response) => Err(format_plugin_failure(&response, fallback_message)),
         Err(error) => {
@@ -108,6 +114,14 @@ fn format_plugin_failure(response: &PluginEndpointResponse, fallback_message: &s
 }
 
 /// Builds the application-facing dataset transfer service.
+pub fn build_service_with_host(plugin_host: Arc<PluginHostInstance>) -> DatasetTransferService {
+    DatasetTransferService::new(Arc::new(PluginDatasetTransfer { plugin_host }))
+}
+
+/// Compatibility builder for older callers. BackendSrv uses `build_service_with_host`.
+#[deprecated(note = "inject Arc<PluginHostInstance> using build_service_with_host")]
 pub fn build_service() -> DatasetTransferService {
-    DatasetTransferService::new(Arc::new(PluginDatasetTransfer))
+    #[allow(deprecated)]
+    let plugin_host = PluginHost::Factory::shared_instance();
+    build_service_with_host(plugin_host)
 }

@@ -6,23 +6,28 @@ use crate::Logging::register_logger as initialize_logging;
 use ApplicationConfig::home_dir;
 use ApplicationConfig::MainConfig;
 use std::{ io, io::ErrorKind, path::PathBuf };
+use PluginHost::PluginHostInstance::PluginHostInstance;
 
-pub fn prepare_startup() -> Result<MainConfig, io::Error> {
-    PluginHost::Factory::register_database_executor(
-        crate::Datasource::DatabaseExecutor::execute_database_callback,
-        crate::Datasource::DatabaseExecutor::free_database_callback_buffer
-    ).map_err(|error| io::Error::new(ErrorKind::Other, error))?;
+pub fn prepare_startup(plugin_host: &PluginHostInstance) -> Result<MainConfig, io::Error> {
+    plugin_host
+        .register_database_executor(
+            crate::Datasource::DatabaseExecutor::execute_database_callback,
+            crate::Datasource::DatabaseExecutor::free_database_callback_buffer
+        )
+        .map_err(|error| io::Error::new(ErrorKind::Other, error))?;
 
     let config_path = PathBuf::from(home_dir())
         .join("deployment")
         .join(crate::Datasource::PLUGIN_CONFIGFILE);
 
-    let json = std::fs::read_to_string(&config_path).map_err(|error| {
-        io::Error::new(
-            ErrorKind::NotFound,
-            format!("main configuration load failed ({}): {}", config_path.display(), error)
-        )
-    })?;
+    let json = std::fs
+        ::read_to_string(&config_path)
+        .map_err(|error| {
+            io::Error::new(
+                ErrorKind::NotFound,
+                format!("main configuration load failed ({}): {}", config_path.display(), error)
+            )
+        })?;
 
     let config = serde_json
         ::from_str::<MainConfig>(&json)
@@ -50,12 +55,7 @@ fn register_logging(loglevel: &str) -> bool {
     let log_config = format!("{root}/{LOGGER_CONFIG}");
     let log_output_path = format!("{root}/{OUTPUT_PATH}");
 
-    let registered = initialize_logging(
-        "backend",
-        &log_config,
-        &log_output_path,
-        loglevel
-    );
+    let registered = initialize_logging("backend", &log_config, &log_output_path, loglevel);
 
     log::debug!(target: crate::LOGGER_TARGET, "{} invoked ... [{}]", "register_logger", registered);
 

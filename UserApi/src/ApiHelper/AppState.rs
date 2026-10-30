@@ -9,6 +9,7 @@ use UseCases::{ UserIdentity::Application::service::UserService };
 use crate::ApiHelper::RequestGuards::AuthenticateManager::AuthService;
 use crate::ApiHelper::RequestGuards::CookiePolicy::CookiePolicy;
 use rocket::tokio::sync::{ OwnedSemaphorePermit, Semaphore };
+use PluginHost::PluginHostInstance::PluginHostInstance;
 
 const DEFAULT_PLUGIN_DISPATCH_CAPACITY: usize = 32;
 const MAX_PLUGIN_DISPATCH_CAPACITY: usize = 4096;
@@ -237,16 +238,40 @@ pub struct AppState {
     cookie_policy: CookiePolicy,
     shutting_down: Arc<AtomicBool>,
     plugin_dispatch: PluginDispatchGate,
+    plugin_host: Arc<PluginHostInstance>,
 }
 
 impl AppState {
+    /// Compatibility constructor for existing tests/integrations that still use Factory.
+    #[deprecated(note = "construct AppState with from_shared_config_with_plugin_host")]
     pub fn new(config: MainConfig, user_service: UserService) -> Self {
-        Self::from_shared_config(Arc::new(config), user_service)
+        #[allow(deprecated)]
+        let plugin_host = PluginHost::Factory::shared_instance();
+        Self::from_shared_config_with_plugin_host(Arc::new(config), user_service, plugin_host)
     }
 
+    /// Compatibility constructor for existing tests/integrations that still use Factory.
+    #[deprecated(note = "use from_shared_config_with_plugin_host")]
     pub fn from_shared_config(config: Arc<MainConfig>, user_service: UserService) -> Self {
+        #[allow(deprecated)]
+        let plugin_host = PluginHost::Factory::shared_instance();
+        Self::from_shared_config_with_plugin_host(config, user_service, plugin_host)
+    }
+
+    /// Preferred constructor: the composition root owns and injects one explicit host instance.
+    pub fn from_shared_config_with_plugin_host(
+        config: Arc<MainConfig>,
+        user_service: UserService,
+        plugin_host: Arc<PluginHostInstance>
+    ) -> Self {
         let cookie_policy = CookiePolicy::from_config(config.as_ref());
-        let auth = Arc::new(AuthService::new(Arc::clone(&config), cookie_policy.clone()));
+        let auth = Arc::new(
+            AuthService::new_with_plugin_host(
+                Arc::clone(&config),
+                cookie_policy.clone(),
+                Arc::clone(&plugin_host)
+            )
+        );
 
         Self {
             config,
@@ -255,7 +280,12 @@ impl AppState {
             cookie_policy,
             shutting_down: Arc::new(AtomicBool::new(false)),
             plugin_dispatch: PluginDispatchGate::from_environment(),
+            plugin_host,
         }
+    }
+
+    pub(crate) fn plugin_host(&self) -> &Arc<PluginHostInstance> {
+        &self.plugin_host
     }
 
     pub(crate) fn config(&self) -> &MainConfig {

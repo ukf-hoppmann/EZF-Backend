@@ -5,7 +5,7 @@
 //! This keeps cookie and identity-provider material inside the static API layer.
 
 use PluginContracts::ApiContract::PluginSessionContext;
-use PluginHost::Factory;
+use PluginHost::{ Factory, PluginHostInstance::PluginHostInstance };
 use base64::{ Engine, engine::general_purpose::URL_SAFE_NO_PAD };
 use sha2::{ Digest, Sha256 };
 
@@ -26,12 +26,28 @@ pub(crate) fn notify_plugins_session_closed(session_token: &str) {
     if session_token.trim().is_empty() {
         return;
     }
-
     let context = PluginSessionContext::new(opaque_session_id(session_token));
     let report = Factory::notify_session_closed(&context);
+    log_session_notification_failures(report.failures);
+}
 
-    for failure in report.failures {
-        log::warn!(target: crate::LOGGER_TARGET, "Plugin '{}' failed to release state for a closed session ({}): {}", failure.plugin_name, failure.error.code, failure.error.message, );
+pub(crate) fn notify_plugins_session_closed_with_host(
+    plugin_host: &PluginHostInstance,
+    session_token: &str
+) {
+    if session_token.trim().is_empty() {
+        return;
+    }
+    let context = PluginSessionContext::new(opaque_session_id(session_token));
+    let report = plugin_host.notify_session_closed(&context);
+    log_session_notification_failures(report.failures);
+}
+
+fn log_session_notification_failures(
+    failures: Vec<PluginHost::PluginHostInstance::PluginSessionNotificationFailure>
+) {
+    for failure in failures {
+        log::warn!(target: crate::LOGGER_TARGET, "Plugin '{}' failed to release state for a closed session ({}): {}", failure.plugin_name, failure.error.code, failure.error.message);
     }
 }
 

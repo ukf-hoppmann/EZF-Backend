@@ -32,7 +32,7 @@ use super::ApiFairings::ApiCors;
 use crate::RestApi::query::mark_query_parameters_as_multiline;
 use crate::RestApi::{ StaticApi, DynamicApi::PluginRouteFactory };
 use PluginContracts::ApiContract::{ PluginCatalog, PluginHttpMethod };
-use PluginHost::Factory::{ self, PluginLoadPolicy, PluginManagerError, PluginRuntimeConfig };
+use PluginHost::PluginHostInstance::{ PluginHostInstance, PluginLoadPolicy, PluginManagerError };
 use rocket::{ routes, Build, Config, Orbit, Rocket, Route, fairing::{ Fairing, Info, Kind } };
 use rocket_okapi::okapi::openapi3::{ OpenApi, Server };
 use rocket_okapi::{ get_openapi_route, openapi_get_routes_spec };
@@ -40,7 +40,7 @@ use rocket_okapi::settings::OpenApiSettings;
 use rocket_okapi::swagger_ui::{ make_swagger_ui, SwaggerUIConfig };
 
 use crate::ApiHelper::AppState::AppState;
-use std::{ collections::HashMap, fmt, thread, time::Duration };
+use std::{ collections::HashMap, fmt, sync::Arc, thread, time::Duration };
 
 pub const REQUIRED_API_ENDPOINTS: &[(PluginHttpMethod, &str)] = &[
     (PluginHttpMethod::Get, "/getTableRowCount"),
@@ -87,8 +87,10 @@ pub fn required_api_plugin_names(catalog: &PluginCatalog) -> Vec<String> {
 
 /// Resolves the required endpoint set directly through the precomputed PluginHost route index.
 /// This is used by per-request readiness checks so they do not clone the full plugin catalog.
-pub fn required_api_endpoint_status() -> (Vec<String>, Vec<String>) {
-    let owners = Factory::plugin_names_for_endpoints(REQUIRED_API_ENDPOINTS);
+pub fn required_api_endpoint_status(
+    plugin_host: &PluginHostInstance
+) -> (Vec<String>, Vec<String>) {
+    let owners = plugin_host.plugin_names_for_endpoints(REQUIRED_API_ENDPOINTS);
     let mut missing = Vec::new();
     let mut names = Vec::new();
 
@@ -214,26 +216,29 @@ pub fn startApi(
     let config = prepareRocketConfig();
     let thread_name = "EZFService".to_owned();
     let main_config = app_state.config().clone();
+    let plugin_host = Arc::clone(app_state.plugin_host());
     log::info!(
         target: crate::LOGGER_TARGET,
         "Plugin API dispatch admission configured: capacity={} (EZF_API_PLUGIN_DISPATCH_CAPACITY)",
         app_state.plugin_dispatch_capacity()
     );
 
-    let plugin_path = ApplicationConfig::plugin_root_dir();
-    let plugin_runtime_config = PluginRuntimeConfig::from_environment();
-    let plugin_report = Factory::load_plugins_with_policy_and_config(
-        &plugin_path,
-        PluginLoadPolicy::optional_all(),
-        plugin_runtime_config
-    ).map_err(ApiStartupError::Plugin)?;
+    let plugin_path = plugin_host.config().plugin_root.to_string_lossy().into_owned();
+    let plugin_runtime_config = plugin_host.config().runtime;
+    let plugin_report = plugin_host
+        .load_plugins_with_policy_and_config(
+            &plugin_path,
+            PluginLoadPolicy::optional_all(),
+            plugin_runtime_config
+        )
+        .map_err(ApiStartupError::Plugin)?;
 
     // Load the database capability before mounting routes, but do not probe SQL Server here.
     // In Docker/container environments the SQL Server container can become ready after this
     // process starts. A missing/broken DataSource plugin is still a startup/configuration error;
     // a temporary TCP/database outage is handled by `/readyz` and can recover on later probes.
     let (database_plugins_loaded, database_load_error) = match
-        Factory::load_database_plugins_with_config(plugin_runtime_config)
+        plugin_host.load_database_plugins_with_config(plugin_runtime_config)
     {
         Ok(loaded) => (loaded, None),
         Err(error) => {
@@ -244,7 +249,7 @@ pub fn startApi(
 
     // Ensure exactly one DataSource plugin is registered. This is a static composition error,
     // unlike a temporary SQL Server outage, and cannot recover merely by waiting for /readyz.
-    if let Err(error) = Factory::with_database_plugin(|_| ()) {
+    if let Err(error) = plugin_host.with_database_plugin(|_| ()) {
         let detail = database_load_error
             .as_deref()
             .map(|load_error| format!("; plugin loader error: {load_error}"))
@@ -258,7 +263,9 @@ pub fn startApi(
 
     // Startup gates on API/plugin composition only. Database connectivity is intentionally
     // deferred to `/readyz`, which keeps returning 503 until the database is actually reachable.
-    let (readiness_status, readiness_json) = StaticApi::build_startup_readiness_report();
+    let (readiness_status, readiness_json) = StaticApi::build_startup_readiness_report(
+        plugin_host.as_ref()
+    );
     if readiness_status != rocket::http::Status::Ok {
         let readiness = readiness_json.into_inner();
         return Err(
@@ -277,7 +284,7 @@ pub fn startApi(
         log::warn!(target: crate::LOGGER_TARGET, "Database plugin loader reported a non-fatal error while a DataSource plugin remains available: {}", error);
     }
 
-    let catalog = Factory::plugin_catalog();
+    let catalog = plugin_host.plugin_catalog();
     log::info!(target: crate::LOGGER_TARGET, "{}", format!(
         "Plugin startup completed: api_loaded={}, database_loaded={}, skipped={}, optional_failures={}, api_readiness=ready, database_probe=deferred_to_readyz, call_timeout={:?}, unload_timeout={:?}, worker_threads={}, max_concurrent_calls={}, queue_capacity={}",
         plugin_report.loaded_count(),
@@ -451,7 +458,7 @@ impl Fairing for ApiLifecycle {
                         break;
                     }
                     state.log_plugin_dispatch_snapshot();
-                    for plugin in Factory::plugin_health() {
+                    for plugin in state.plugin_host().plugin_health() {
                         log::info!(
                             target: crate::LOGGER_TARGET,
                             "PLUGIN_HOST_SNAPSHOT component={} state={:?} executor={} worker_pid={} active_calls={} queued_jobs={} running_workers={} worker_threads={} max_concurrent_calls={} max_parallel_plugin_calls={} queue_capacity={} total_calls={} completed_calls={} failed_calls={} rejected_calls={} timed_out_calls={} timed_out_active_calls={}",
@@ -480,13 +487,16 @@ impl Fairing for ApiLifecycle {
     }
 
     async fn on_shutdown(&self, rocket: &Rocket<Orbit>) {
-        if let Some(state) = rocket.state::<AppState>() {
-            state.mark_shutting_down();
-        }
+        let Some(state) = rocket.state::<AppState>() else {
+            log::warn!(target: crate::LOGGER_TARGET, "AppState unavailable during API shutdown; explicit plugin host cannot be unloaded");
+            return;
+        };
+        state.mark_shutting_down();
+        let plugin_host = Arc::clone(state.plugin_host());
 
         // Record the process workers before unload removes their health entries. This makes a
         // graceful SIGTERM-driven shutdown observable without enabling API performance timing.
-        let health = PluginHost::Factory::plugin_health();
+        let health = plugin_host.plugin_health();
         let process_workers = health
             .iter()
             .filter(|plugin| plugin.worker_pid.is_some())
@@ -510,17 +520,15 @@ impl Fairing for ApiLifecycle {
             }
         }
 
-        // `PluginHost::Factory` does not expose a bulk plugin-shutdown operation in the
-        // current API. Use the existing public lifecycle primitives instead. We snapshot the
-        // plugin ids first so a failed unload does not prevent the remaining plugins from being
-        // attempted during process shutdown.
-        let result = rocket::tokio::task::spawn_blocking(|| {
-            let plugin_ids = PluginHost::Factory::loaded_plugin_ids();
+        // Snapshot plugin ids first so one failed unload does not prevent the remaining plugins
+        // from being attempted during process shutdown.
+        let result = rocket::tokio::task::spawn_blocking(move || {
+            let plugin_ids = plugin_host.loaded_plugin_ids();
             let mut failures = Vec::new();
 
             for id in plugin_ids {
                 log::info!(target: crate::LOGGER_TARGET, "PLUGIN_UNLOAD_BEGIN plugin_id={}", id);
-                match PluginHost::Factory::unload_plugin(id) {
+                match plugin_host.unload_plugin(id) {
                     Ok(()) =>
                         log::info!(
                         target: crate::LOGGER_TARGET,

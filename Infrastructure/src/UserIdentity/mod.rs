@@ -1,19 +1,25 @@
 //! Concrete UserIdentity composition for the Infrastructure layer.
 //!
-//! The `UseCases::UserIdentity` crate owns the user-persistence contract and source port. This
-//! module wires that port to the active database adapter without exposing adapter details to `UserApi`.
+//! The application-facing service is constructed with an explicit plugin-host instance. The
+//! zero-argument builder remains only as a deprecated compatibility adapter for older tests.
 mod Adapters;
 mod support;
 
 use std::sync::Arc;
+use PluginHost::PluginHostInstance::PluginHostInstance;
 use UseCases::UserIdentity::Application::service::UserService;
 
-/// Builds the application-facing UserIdentity service from the active infrastructure adapter.
-///
-/// This is a composition-root boundary: `UserApi` consumes only `UserService` and does not know
-/// which concrete database adapter implements the application port.
-pub fn build_service() -> UserService {
+/// Builds the application-facing UserIdentity service using the explicitly owned plugin host.
+pub fn build_service_with_host(plugin_host: Arc<PluginHostInstance>) -> UserService {
     UserService::new(
-        Arc::new(Adapters::Writing::MolgenUserPersistence::MolgenUserPersistence::default())
+        Arc::new(Adapters::Writing::MolgenUserPersistence::MolgenUserPersistence::new(plugin_host))
     )
+}
+
+/// Compatibility builder for older tests/integrations. BackendSrv uses `build_service_with_host`.
+#[deprecated(note = "inject Arc<PluginHostInstance> using build_service_with_host")]
+pub fn build_service() -> UserService {
+    #[allow(deprecated)]
+    let plugin_host = PluginHost::Factory::shared_instance();
+    build_service_with_host(plugin_host)
 }

@@ -9,6 +9,7 @@ use PluginAbi;
 use serde_json;
 use DatabaseContracts::{ DatabaseRequest, DatabaseResponse, ExecutionResult, ResultSet };
 use PluginContracts::ApiContract::PluginCancellation;
+use PluginHost::PluginHostInstance::PluginHostInstance;
 
 /// Discriminates a Result envelope without constructing a successful DatabaseResponse. IgnoredAny
 /// traverses the success JSON to validate its syntax but does not allocate rows/columns/values.
@@ -36,6 +37,7 @@ fn log_request(level: log::LevelFilter, operation: &str, message: &str) {
 }
 
 fn execute_raw(
+    plugin_host: &PluginHostInstance,
     request: DatabaseRequest,
     operation: &str,
     cancellation: PluginCancellation
@@ -56,7 +58,7 @@ fn execute_raw(
     // Resolve the cached DataSource selection only once. A separate availability check would
     // acquire the manager lock again immediately before this lookup without adding information.
     let result = match
-        PluginHost::Factory::with_database_plugin(|plugin| {
+        plugin_host.with_database_plugin(|plugin| {
             plugin.execute_database(request, &cancellation)
         })
     {
@@ -107,14 +109,14 @@ fn execute_raw(
 /// active `DataSource` plugin and executes a minimal read-only query through the same
 /// capability used by production database adapters. A successful connectivity test therefore
 /// exercises the real PluginHost -> DataSource path rather than a database-specific shortcut.
-pub fn test_connection() -> Result<(), String> {
+pub fn test_connection_with_host(plugin_host: &PluginHostInstance) -> Result<(), String> {
     let request = DatabaseRequest::Query(DatabaseContracts::QueryRequest {
         statement: "SELECT 1".to_owned(),
         parameters: Vec::new(),
         columns: Vec::new(),
     });
 
-    let result = execute_query(request, "database-connectivity-test")?;
+    let result = execute_query_with_host(plugin_host, request, "database-connectivity-test")?;
     if result.rows.len() == 1 {
         Ok(())
     } else {
@@ -122,29 +124,69 @@ pub fn test_connection() -> Result<(), String> {
     }
 }
 
-pub fn execute_query(request: DatabaseRequest, operation: &str) -> Result<ResultSet, String> {
-    match execute_raw(request, operation, PluginCancellation::uncancelled())? {
+pub fn execute_query_with_host(
+    plugin_host: &PluginHostInstance,
+    request: DatabaseRequest,
+    operation: &str
+) -> Result<ResultSet, String> {
+    match execute_raw(plugin_host, request, operation, PluginCancellation::uncancelled())? {
         DatabaseResponse::Query(result_set) => Ok(result_set),
-        DatabaseResponse::Execute(_) => {
-            Err(format!("database plugin returned an execution result for {operation}"))
-        }
+        DatabaseResponse::Execute(_) =>
+            Err(format!("database plugin returned an execution result for {operation}")),
     }
 }
 
-pub fn execute_statement(request: DatabaseRequest, operation: &str) -> Result<(), String> {
-    execute_statement_result(request, operation).map(|_| ())
+pub fn execute_statement_with_host(
+    plugin_host: &PluginHostInstance,
+    request: DatabaseRequest,
+    operation: &str
+) -> Result<(), String> {
+    execute_statement_result_with_host(plugin_host, request, operation).map(|_| ())
 }
 
+pub fn execute_statement_result_with_host(
+    plugin_host: &PluginHostInstance,
+    request: DatabaseRequest,
+    operation: &str
+) -> Result<ExecutionResult, String> {
+    match execute_raw(plugin_host, request, operation, PluginCancellation::uncancelled())? {
+        DatabaseResponse::Execute(result) => Ok(result),
+        DatabaseResponse::Query(_) =>
+            Err(format!("database plugin returned a query result for {operation}")),
+    }
+}
+
+/// Compatibility helpers for tests and older adapters. Production BackendSrv paths use the
+/// explicit `*_with_host` variants and never resolve a process-global Factory instance.
+#[deprecated(note = "pass PluginHostInstance explicitly to test_connection_with_host")]
+pub fn test_connection() -> Result<(), String> {
+    #[allow(deprecated)]
+    let host = PluginHost::Factory::shared_instance();
+    test_connection_with_host(&host)
+}
+
+#[deprecated(note = "pass PluginHostInstance explicitly to execute_query_with_host")]
+pub fn execute_query(request: DatabaseRequest, operation: &str) -> Result<ResultSet, String> {
+    #[allow(deprecated)]
+    let host = PluginHost::Factory::shared_instance();
+    execute_query_with_host(&host, request, operation)
+}
+
+#[deprecated(note = "pass PluginHostInstance explicitly to execute_statement_with_host")]
+pub fn execute_statement(request: DatabaseRequest, operation: &str) -> Result<(), String> {
+    #[allow(deprecated)]
+    let host = PluginHost::Factory::shared_instance();
+    execute_statement_with_host(&host, request, operation)
+}
+
+#[deprecated(note = "pass PluginHostInstance explicitly to execute_statement_result_with_host")]
 pub fn execute_statement_result(
     request: DatabaseRequest,
     operation: &str
 ) -> Result<ExecutionResult, String> {
-    match execute_raw(request, operation, PluginCancellation::uncancelled())? {
-        DatabaseResponse::Execute(result) => Ok(result),
-        DatabaseResponse::Query(_) => {
-            Err(format!("database plugin returned a query result for {operation}"))
-        }
-    }
+    #[allow(deprecated)]
+    let host = PluginHost::Factory::shared_instance();
+    execute_statement_result_with_host(&host, request, operation)
 }
 
 /// ABI callback registered with the plugin host. Domain plugins call this capability instead of
@@ -196,7 +238,10 @@ pub unsafe extern "C" fn execute_database_callback(
             );
 
             let payload_result: Result<Vec<u8>, String> = match
-                PluginHost::Factory::execute_database_raw(request_bytes, cancellation.as_abi())
+                PluginHost::PluginHostInstance::execute_database_raw_current(
+                    request_bytes,
+                    cancellation.as_abi()
+                )
             {
                 Ok(response_bytes) =>
                     match serde_json::from_slice::<DatabaseResponseEnvelope>(&response_bytes) {

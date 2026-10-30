@@ -144,9 +144,10 @@ async fn get_process_id(
         .map_err(|rejection|
             ProcessLookupFailure::DispatcherOverloaded(rejection.detailed_message())
         )?;
+    let plugin_host = std::sync::Arc::clone(state.plugin_host());
     let response = rocket::tokio::task::spawn_blocking(move || {
         dispatch_permit.mark_task_started();
-        PluginHost::Factory::handle_endpoint(request)
+        plugin_host.handle_endpoint(request)
     }).await;
 
     // Keep the previous authorization behavior for plugin/transport/parse failures: they produce

@@ -87,6 +87,8 @@ use clap::Parser;
 use ApplicationConfig::MainConfig;
 use Infrastructure::{ MainSetup::prepare_startup, UserIdentity };
 use UserApi::ApiHelper::{ ApiStartUp, AppState::AppState };
+use PluginHost::PluginHostInstance::PluginHostInstance;
+use std::sync::Arc;
 
 #[cfg(target_os = "linux")]
 const LOGGER_TARGET: &str = "unix";
@@ -98,6 +100,7 @@ const LOGGER_TARGET: &str = "windows";
 mod args;
 mod cli_auth;
 mod functions;
+mod plugin_host_config;
 
 const EXIT_SUCCESS: i32 = 0;
 const EXIT_SYSTEM_USER_FAILED: i32 = 1;
@@ -130,7 +133,18 @@ async fn run(args: args::Args) -> i32 {
         }
     }
 
-    let main_config = match prepare_startup() {
+    // One explicit plugin-host instance is created at the application composition root and
+    // shared by startup, CLI operations, and (when requested) the Rocket API.
+    let plugin_host_config = match plugin_host_config::from_environment() {
+        Ok(config) => config,
+        Err(error) => {
+            eprintln!("Plugin host configuration failed: {error}");
+            return EXIT_PREPARE_FAILED;
+        }
+    };
+    let plugin_host = Arc::new(PluginHostInstance::new(plugin_host_config));
+
+    let main_config = match prepare_startup(plugin_host.as_ref()) {
         Ok(config) => config,
         Err(error) => {
             eprintln!("Preparing failed: {error:?}");
@@ -138,11 +152,10 @@ async fn run(args: args::Args) -> i32 {
         }
     };
 
-    // CLI operations load plugins into the same process-global Factory used by the API.
-    // Unlike the API lifecycle fairing, the CLI has no shutdown callback; unload explicitly
-    // before main() calls process::exit(), which skips Rust destructors.
-    let operation_exit_code = run_after_startup(args, main_config).await;
-    match shutdown_cli_plugin_workers() {
+    // CLI operations use the same explicitly owned host that API mode would receive. Unlike the
+    // API lifecycle fairing, the CLI has no shutdown callback; unload explicitly before exit.
+    let operation_exit_code = run_after_startup(args, main_config, Arc::clone(&plugin_host)).await;
+    match shutdown_cli_plugin_workers(plugin_host.as_ref()) {
         Ok(()) => operation_exit_code,
         Err(error) => {
             eprintln!("Plugin worker shutdown failed: {error}");
@@ -156,8 +169,12 @@ async fn run(args: args::Args) -> i32 {
     }
 }
 
-async fn run_after_startup(args: args::Args, main_config: MainConfig) -> i32 {
-    let username = match resolve_user_name(&args, &main_config) {
+async fn run_after_startup(
+    args: args::Args,
+    main_config: MainConfig,
+    plugin_host: Arc<PluginHostInstance>
+) -> i32 {
+    let username = match resolve_user_name(&args, &main_config, Arc::clone(&plugin_host)) {
         Ok(username) => username,
         Err(message) => {
             eprintln!("{message}");
@@ -168,7 +185,7 @@ async fn run_after_startup(args: args::Args, main_config: MainConfig) -> i32 {
     let mut exit_code = EXIT_SUCCESS;
 
     if args.import_path.is_some() {
-        match functions::import_files(&args, &username) {
+        match functions::import_files(&args, &username, Arc::clone(&plugin_host)) {
             Ok(()) => println!("Successfully imported file(s) for user: {username}"),
             Err(error) => {
                 print_error("Import error", &error);
@@ -178,7 +195,7 @@ async fn run_after_startup(args: args::Args, main_config: MainConfig) -> i32 {
     }
 
     if args.export_path.is_some() {
-        match functions::export_files(&args, &username) {
+        match functions::export_files(&args, &username, Arc::clone(&plugin_host)) {
             None => println!("Successfully exported file(s) from user: {username}"),
             Some(error) => {
                 print_error("Export error", &error);
@@ -188,7 +205,7 @@ async fn run_after_startup(args: args::Args, main_config: MainConfig) -> i32 {
     }
 
     if args.dbtest {
-        if functions::test_database_connection() {
+        if functions::test_database_connection(plugin_host.as_ref()) {
             println!("DB connection test successfully done.");
         } else {
             eprintln!("DB connection test has failed.");
@@ -197,7 +214,7 @@ async fn run_after_startup(args: args::Args, main_config: MainConfig) -> i32 {
     }
 
     if args.plugins_catalog {
-        match functions::get_plugins_catalog() {
+        match functions::get_plugins_catalog(plugin_host.as_ref()) {
             Ok(c) => println!("<{:?}> plugin manifests successfully read", c),
             Err(error) => {
                 print_error("Catalog error", &error);
@@ -207,7 +224,7 @@ async fn run_after_startup(args: args::Args, main_config: MainConfig) -> i32 {
     }
 
     if args.should_start_api() {
-        return start_api(args.swagger, main_config);
+        return start_api(args.swagger, main_config, plugin_host);
     }
 
     exit_code
@@ -218,8 +235,8 @@ async fn run_after_startup(args: args::Args, main_config: MainConfig) -> i32 {
 /// IDs are unloaded in reverse registration order: CLI flows typically register the database
 /// provider first and domain plugins afterward, so reverse order stops dependants before their
 /// provider. Every worker is attempted even when one unload fails.
-fn shutdown_cli_plugin_workers() -> Result<(), String> {
-    let plugin_ids = PluginHost::Factory::loaded_plugin_ids();
+fn shutdown_cli_plugin_workers(plugin_host: &PluginHostInstance) -> Result<(), String> {
+    let plugin_ids = plugin_host.loaded_plugin_ids();
     if plugin_ids.is_empty() {
         log::debug!(target: LOGGER_TARGET, "CLI_PLUGIN_SHUTDOWN_SKIP reason=no_registered_plugins");
         return Ok(());
@@ -232,7 +249,7 @@ fn shutdown_cli_plugin_workers() -> Result<(), String> {
     );
     let result = unload_plugins_in_reverse_registration_order(plugin_ids, |id| {
         log::info!(target: LOGGER_TARGET, "CLI_PLUGIN_UNLOAD_BEGIN plugin_id={}", id);
-        match PluginHost::Factory::unload_plugin(id) {
+        match plugin_host.unload_plugin(id) {
             Ok(()) => {
                 log::info!(target: LOGGER_TARGET, "CLI_PLUGIN_UNLOAD_COMPLETE plugin_id={}", id);
                 Ok(())
@@ -275,9 +292,13 @@ fn unload_plugins_in_reverse_registration_order<E: std::fmt::Display>(
     }
 }
 
-fn resolve_user_name(args: &args::Args, config: &MainConfig) -> Result<String, String> {
+fn resolve_user_name(
+    args: &args::Args,
+    config: &MainConfig,
+    plugin_host: Arc<PluginHostInstance>
+) -> Result<String, String> {
     if args.sysuser {
-        let username = functions::create_system_user(config)?;
+        let username = functions::create_system_user(config, plugin_host)?;
         println!("System user successfully created/updated: {username}");
         return Ok(username);
     }
@@ -285,10 +306,14 @@ fn resolve_user_name(args: &args::Args, config: &MainConfig) -> Result<String, S
     Ok(config.systemuser.clone())
 }
 
-fn start_api(swagger: bool, config: MainConfig) -> i32 {
-    let user_service = UserIdentity::build_service();
+fn start_api(swagger: bool, config: MainConfig, plugin_host: Arc<PluginHostInstance>) -> i32 {
+    let user_service = UserIdentity::build_service_with_host(Arc::clone(&plugin_host));
     let config = std::sync::Arc::new(config);
-    let app_state = AppState::from_shared_config(config, user_service);
+    let app_state = AppState::from_shared_config_with_plugin_host(
+        config,
+        user_service,
+        plugin_host
+    );
 
     match ApiStartUp::startApi(swagger, app_state) {
         Ok(api_thread) =>
