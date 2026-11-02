@@ -242,23 +242,7 @@ pub struct AppState {
 }
 
 impl AppState {
-    /// Compatibility constructor for existing tests/integrations that still use Factory.
-    #[deprecated(note = "construct AppState with from_shared_config_with_plugin_host")]
-    pub fn new(config: MainConfig, user_service: UserService) -> Self {
-        #[allow(deprecated)]
-        let plugin_host = PluginHost::Factory::shared_instance();
-        Self::from_shared_config_with_plugin_host(Arc::new(config), user_service, plugin_host)
-    }
-
-    /// Compatibility constructor for existing tests/integrations that still use Factory.
-    #[deprecated(note = "use from_shared_config_with_plugin_host")]
-    pub fn from_shared_config(config: Arc<MainConfig>, user_service: UserService) -> Self {
-        #[allow(deprecated)]
-        let plugin_host = PluginHost::Factory::shared_instance();
-        Self::from_shared_config_with_plugin_host(config, user_service, plugin_host)
-    }
-
-    /// Preferred constructor: the composition root owns and injects one explicit host instance.
+    /// The composition root owns and injects one explicit host instance.
     pub fn from_shared_config_with_plugin_host(
         config: Arc<MainConfig>,
         user_service: UserService,

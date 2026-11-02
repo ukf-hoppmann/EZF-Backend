@@ -33,8 +33,15 @@
 mod tests {
     use crate::{ ApiHelper::{ ApiStartUp, AppState::AppState } };
     use ApplicationConfig::MainConfig;
-    use PluginHost::Factory;
-    use std::{ ops::Deref, sync::{ Mutex, MutexGuard } };
+    use PluginHost::PluginHostInstance::{
+        PluginExecutorSelection,
+        PluginHostConfig,
+        PluginHostInstance,
+        PluginLoadPolicy,
+        PluginRuntimeConfig,
+        ProcessExecutorConfig,
+    };
+    use std::{ ops::Deref, path::PathBuf, sync::{ Arc, Mutex, MutexGuard } };
     use rocket::{
         http::{ ContentType, Header, Status },
         local::blocking::{ Client, LocalResponse },
@@ -94,26 +101,36 @@ mod tests {
 
     struct PluginTestGuard {
         _lock: MutexGuard<'static, ()>,
-        initial_plugin_ids: Vec<i64>,
+        host: Arc<PluginHostInstance>,
     }
 
     impl PluginTestGuard {
         fn new() -> Self {
-            Self {
-                // A failed API assertion must not cascade into unrelated test failures.
-                // Recover the guard if an earlier test panicked while holding the lock.
-                _lock: TEST_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner()),
-                initial_plugin_ids: Factory::loaded_plugin_ids(),
-            }
+            // A failed API assertion must not cascade into unrelated test failures. Each test
+            // nevertheless receives a fresh runtime and catalog rather than sharing global state.
+            let lock = TEST_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut config = PluginHostConfig::default();
+            config.plugin_root = PathBuf::from(ApplicationConfig::plugin_root_dir());
+            config.executor = PluginExecutorSelection::InProcess;
+            config.runtime = PluginRuntimeConfig::default();
+            config.process_executor = ProcessExecutorConfig::default();
+            let host = Arc::new(PluginHostInstance::new(config));
+            host.register_database_executor(
+                Infrastructure::Datasource::DatabaseExecutor::execute_database_callback,
+                Infrastructure::Datasource::DatabaseExecutor::free_database_callback_buffer
+            ).expect("API test host database capability must register");
+            Self { _lock: lock, host }
+        }
+
+        fn host(&self) -> Arc<PluginHostInstance> {
+            Arc::clone(&self.host)
         }
     }
 
     impl Drop for PluginTestGuard {
         fn drop(&mut self) {
-            for id in Factory::loaded_plugin_ids()
-                .into_iter()
-                .filter(|id| !self.initial_plugin_ids.contains(id)) {
-                Factory::unload_plugin(id).expect("API test plugin must unload cleanly");
+            for id in self.host.loaded_plugin_ids() {
+                let _ = self.host.unload_plugin(id);
             }
         }
     }
@@ -133,24 +150,29 @@ mod tests {
 
     fn client() -> TestClient {
         let plugin_guard = PluginTestGuard::new();
+        let plugin_host = plugin_guard.host();
         let main_config = test_config();
 
         let rocket_config = ApiStartUp::prepareRocketConfig();
         let plugin_path = ApplicationConfig::plugin_root_dir();
 
-        Factory::load_plugins_with_policy(
+        plugin_host.load_plugins_with_policy(
             &plugin_path,
-            Factory::PluginLoadPolicy::optional_all()
+            PluginLoadPolicy::optional_all()
         ).expect("Plugin catalog should be loaded for tests");
 
-        let catalog = Factory::plugin_catalog();
+        let catalog = plugin_host.plugin_catalog();
         let base_url_extension = main_config.baseUrlExtension
             .clone()
             .unwrap_or_else(|| "/".to_owned());
 
         let routes = ApiStartUp::prepareRocketRoutes(&catalog, &base_url_extension);
-        let user_service = Infrastructure::UserIdentity::build_service();
-        let app_state = AppState::new(main_config, user_service);
+        let user_service = Infrastructure::UserIdentity::build_service_with_host(Arc::clone(&plugin_host));
+        let app_state = AppState::from_shared_config_with_plugin_host(
+            Arc::new(main_config),
+            user_service,
+            plugin_host
+        );
         let rocket = ApiStartUp::preapreRocketRestApi(
             false,
             rocket_config,

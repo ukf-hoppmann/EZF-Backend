@@ -119,7 +119,7 @@ These routes remain in the static `UserApi` module:
 | `GET`     | `/docs`            | `baseUrlExtension` | Swagger UI                                                                   |
 
 Login, Keycloak/LDAP brokering, JWKS validation, token refresh, session cookies, and UMA authorization remain entirely inside `UserApi`.
-The plugin catalog endpoint reads the registered runtime catalog and returns only Domain-plugin manifests that declare at least one endpoint, as a JSON array ordered by plugin name. Data-source plugins and endpoint-less Domain plugins are omitted. Filtering is local to this HTTP endpoint; the factory catalog remains unchanged. The route is reserved to the static API so a plugin cannot shadow it.
+The plugin catalog endpoint reads the registered runtime catalog and returns only Domain-plugin manifests that declare at least one endpoint, as a JSON array ordered by plugin name. Data-source plugins and endpoint-less Domain plugins are omitted. Filtering is local to this HTTP endpoint; the host instance catalog remains unchanged. The route is reserved to the static API so a plugin cannot shadow it.
 
 ### 3.2 PatientMaster domain endpoints
 
@@ -232,7 +232,7 @@ sequenceDiagram
     participant Rocket
     participant Guard as AuthorizeToken
     participant Dynamic as PluginEndpointHandler
-    participant Factory as PluginHost
+    participant Host as PluginHostInstance
     participant PM as PatientMaster
     participant DB as MolgenDB capability
 
@@ -240,13 +240,13 @@ sequenceDiagram
     Rocket->>Dynamic: Dispatch dynamic endpoint
     Dynamic->>Guard: Validate session and permission
     Guard-->>Dynamic: Authenticated principal
-    Dynamic->>Factory: handle_endpoint(request)
-    Factory->>PM: Invoke plugin ABI
+    Dynamic->>Host: handle_endpoint(request)
+    Host->>PM: Invoke plugin ABI
     PM->>PM: Validate query/body and apply patient-domain rules
     PM->>DB: DatabaseContracts query/execute
     DB-->>PM: Neutral database result
-    PM-->>Factory: PatientMaster response
-    Factory-->>Dynamic: Endpoint response
+    PM-->>Host: PatientMaster response
+    Host-->>Dynamic: Endpoint response
     Dynamic-->>Client: HTTP response
 ```
 
@@ -260,7 +260,7 @@ sequenceDiagram
     participant Rocket
     participant Dynamic as PluginEndpointHandler
     participant Guard as AuthorizeToken
-    participant Factory as Plugin Factory
+    participant Host as PluginHostInstance
     participant Plugin
 
     Client->>Rocket: Request to plugin path
@@ -269,10 +269,10 @@ sequenceDiagram
     Guard-->>Dynamic: AuthenticateToken
     Dynamic->>Dynamic: Validate Content-Type and body limit
     Dynamic->>Dynamic: Build PluginPrincipal and PluginEndpointRequest
-    Dynamic->>Factory: handle_endpoint(request)
-    Factory->>Plugin: IPlugin::handle_endpoint(request)
-    Plugin-->>Factory: PluginEndpointResponse / PluginEndpointError
-    Factory-->>Dynamic: Result
+    Dynamic->>Host: handle_endpoint(request)
+    Host->>Plugin: IPlugin::handle_endpoint(request)
+    Plugin-->>Host: PluginEndpointResponse / PluginEndpointError
+    Host-->>Dynamic: Result
     Dynamic->>Dynamic: Validate status, Content-Type, and headers
     Dynamic-->>Client: Rocket response
 ```
@@ -432,21 +432,21 @@ fn on_session_closed(
 ) -> Result<(), PluginLifecycleError>;
 ```
 
-The static API remains the only component that can read the raw `sid_token`. `UserApi::ApiHelper::SessionContext` hashes that token into the same opaque identifier exposed through `PluginPrincipal.session_id`, then calls `Factory::notify_session_closed()`. The factory notifies every loaded plugin while collecting errors independently. Plugins without session-scoped state use the default no-op implementation. `VariantFilter` overrides the callback and removes its own SNV dataset, active load ticket, and generation counter from `shared_snv_cache()`.
+The static API remains the only component that can read the raw `sid_token`. `UserApi::ApiHelper::SessionContext` hashes that token into the same opaque identifier exposed through `PluginPrincipal.session_id`, then calls `plugin_host.notify_session_closed(&context)`. The explicitly owned `PluginHostInstance` notifies every plugin loaded in that host while collecting errors independently. Plugins without session-scoped state use the default no-op implementation. `VariantFilter` overrides the callback and removes its own SNV dataset, active load ticket, and generation counter from `shared_snv_cache()`.
 
 ```mermaid
 sequenceDiagram
     participant AM as AuthenticateManager
     participant SC as SessionContext
-    participant PF as Plugin Factory
+    participant Host as PluginHostInstance
     participant VF as VariantFilter
     participant Cache as SNV cache
 
     AM->>AM: Remove or expire sid_token session
     AM->>SC: notify_plugins_session_closed(raw token)
     SC->>SC: SHA-256 + URL-safe Base64
-    SC->>PF: notify_session_closed(opaque session ID)
-    PF->>VF: IPlugin::on_session_closed(context)
+    SC->>Host: notify_session_closed(opaque session ID)
+    Host->>VF: IPlugin::on_session_closed(context)
     VF->>Cache: clear(context.session_id)
 ```
 
@@ -1001,8 +1001,8 @@ PY
 | [`UserApi/swagger_assets/swagger-initializer.js`](../UserApi/swagger_assets/swagger-initializer.js) | Swagger textarea component                                     |
 | [`PluginContracts/src/ApiContract.rs`](../PluginContracts/src/ApiContract.rs)                       | Manifest, endpoint, request, response, and catalog types       |
 | [`PluginContracts/src/IPlugin.rs`](../PluginContracts/src/IPlugin.rs)                               | Plugin trait and exported constructor                          |
-| [`PluginHost/src/PluginManager.rs`](../PluginHost/src/PluginManager.rs)                             | Library and plugin lifecycle                                   |
-| [`PluginHost/src/lib.rs`](../PluginHost/src/lib.rs)                                                 | Global factory and dispatch                                    |
+| [`PluginHost/src/PluginManager/mod.rs`](../PluginHost/src/PluginManager/mod.rs)                     | Library and plugin lifecycle                                   |
+| [`PluginHost/src/PluginHostInstance/mod.rs`](../PluginHost/src/PluginHostInstance/mod.rs)            | Explicit runtime instance and dispatch                                    |
 | [`Plugins/ProcessTracker/src/Api/mod.rs`](../Plugins/ProcessTracker/src/Api/mod.rs)                 | ProcessTracker manifest and handlers                           |
 | [`Plugins/VariantFilter/src/Api/mod.rs`](../Plugins/VariantFilter/src/Api/mod.rs)                   | VariantFilter manifest and handlers                            |
 

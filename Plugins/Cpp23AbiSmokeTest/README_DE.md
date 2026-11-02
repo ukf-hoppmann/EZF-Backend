@@ -38,7 +38,7 @@ Die erzeugte Bibliothek heißt plattformabhängig:
 
 ## 2. Gegen den echten Rust-PluginHost testen
 
-Am einfachsten ist der dedizierte Rust-Integrationstest. Er kompiliert das C++-Plugin mit CMake, lädt die Shared Library mit `PluginHost::Factory::load_plugin_file`, ruft den Endpoint über die echte Rust-ABI auf, kontrolliert die JSON-Antwort und entlädt das Plugin wieder.
+Am einfachsten ist der dedizierte Rust-Integrationstest. Er kompiliert das C++-Plugin mit CMake, erzeugt eine explizite `PluginHostInstance`, lädt die Shared Library mit `host.load_plugin_file(...)`, ruft den Endpoint über die echte Rust-ABI auf, kontrolliert die JSON-Antwort und entlädt das Plugin wieder.
 
 ```bash
 EZF_RUN_CPP23_PLUGIN_ABI_TEST=1 cargo test -p PluginHost --test cpp23_plugin_abi -- --nocapture

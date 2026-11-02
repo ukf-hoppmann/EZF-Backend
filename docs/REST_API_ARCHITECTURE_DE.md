@@ -226,7 +226,7 @@ sequenceDiagram
     participant Rocket
     participant Guard as AuthorizeToken
     participant Dynamic as PluginEndpointHandler
-    participant Factory as PluginHost
+    participant Host as PluginHostInstance
     participant PM as PatientMaster
     participant DB as MolgenDB-Capability
 
@@ -234,13 +234,13 @@ sequenceDiagram
     Rocket->>Dynamic: Dynamischen Endpunkt dispatchen
     Dynamic->>Guard: Session und Berechtigung prüfen
     Guard-->>Dynamic: Authentifizierter Principal
-    Dynamic->>Factory: handle_endpoint(request)
-    Factory->>PM: Plugin-ABI aufrufen
+    Dynamic->>Host: handle_endpoint(request)
+    Host->>PM: Plugin-ABI aufrufen
     PM->>PM: Query/Body validieren und Fachregeln anwenden
     PM->>DB: DatabaseContracts Query/Execute
     DB-->>PM: Neutrales Datenbankergebnis
-    PM-->>Factory: PatientMaster-Antwort
-    Factory-->>Dynamic: Endpunktantwort
+    PM-->>Host: PatientMaster-Antwort
+    Host-->>Dynamic: Endpunktantwort
     Dynamic-->>Client: HTTP-Antwort
 ```
 
@@ -254,7 +254,7 @@ sequenceDiagram
     participant Rocket
     participant Dynamic as PluginEndpointHandler
     participant Guard as AuthorizeToken
-    participant Factory as Plugin Factory
+    participant Host as PluginHostInstance
     participant Plugin
 
     Client->>Rocket: Request auf Pluginpfad
@@ -263,10 +263,10 @@ sequenceDiagram
     Guard-->>Dynamic: AuthenticateToken
     Dynamic->>Dynamic: Content-Type und Body-Limit prüfen
     Dynamic->>Dynamic: PluginPrincipal und PluginEndpointRequest erzeugen
-    Dynamic->>Factory: handle_endpoint(request)
-    Factory->>Plugin: IPlugin::handle_endpoint(request)
-    Plugin-->>Factory: PluginEndpointResponse / PluginEndpointError
-    Factory-->>Dynamic: Ergebnis
+    Dynamic->>Host: handle_endpoint(request)
+    Host->>Plugin: IPlugin::handle_endpoint(request)
+    Plugin-->>Host: PluginEndpointResponse / PluginEndpointError
+    Host-->>Dynamic: Ergebnis
     Dynamic->>Dynamic: Status, Content-Type und Header validieren
     Dynamic-->>Client: Rocket Response
 ```
@@ -426,21 +426,21 @@ fn on_session_closed(
 ) -> Result<(), PluginLifecycleError>;
 ```
 
-Nur die statische API darf den rohen `sid_token` lesen. `UserApi::ApiHelper::SessionContext` hasht dieses Token in denselben undurchsichtigen Identifier, der über `PluginPrincipal.session_id` bereitgestellt wird, und ruft anschließend `Factory::notify_session_closed()` auf. Die Factory benachrichtigt alle geladenen Plugins und sammelt deren Fehler unabhängig voneinander. Plugins ohne sessionbezogenen Zustand verwenden die standardmäßige No-op-Implementierung. `VariantFilter` überschreibt den Callback und entfernt seinen eigenen SNV-Datensatz, das aktive Ladeticket und den Generationszähler aus `shared_snv_cache()`.
+Nur die statische API darf den rohen `sid_token` lesen. `UserApi::ApiHelper::SessionContext` hasht dieses Token in denselben undurchsichtigen Identifier, der über `PluginPrincipal.session_id` bereitgestellt wird, und ruft anschließend `plugin_host.notify_session_closed(&context)` auf. Die explizit verwaltete `PluginHostInstance` benachrichtigt alle in dieser Instanz geladenen Plugins und sammelt deren Fehler unabhängig voneinander. Plugins ohne sessionbezogenen Zustand verwenden die standardmäßige No-op-Implementierung. `VariantFilter` überschreibt den Callback und entfernt seinen eigenen SNV-Datensatz, das aktive Ladeticket und den Generationszähler aus `shared_snv_cache()`.
 
 ```mermaid
 sequenceDiagram
     participant AM as AuthenticateManager
     participant SC as SessionContext
-    participant PF as Plugin-Factory
+    participant Host as PluginHostInstance
     participant VF as VariantFilter
     participant Cache as SNV-Cache
 
     AM->>AM: sid_token-Session entfernen oder verfallen lassen
     AM->>SC: notify_plugins_session_closed(rohes Token)
     SC->>SC: SHA-256 + URL-sicheres Base64
-    SC->>PF: notify_session_closed(opake Session-ID)
-    PF->>VF: IPlugin::on_session_closed(context)
+    SC->>Host: notify_session_closed(opake Session-ID)
+    Host->>VF: IPlugin::on_session_closed(context)
     VF->>Cache: clear(context.session_id)
 ```
 
@@ -995,8 +995,8 @@ PY
 | [`UserApi/swagger_assets/swagger-initializer.js`](../UserApi/swagger_assets/swagger-initializer.js) | Swagger-Textarea-Komponente                                         |
 | [`PluginContracts/src/ApiContract.rs`](../PluginContracts/src/ApiContract.rs)                       | Manifest-, Endpunkt-, Request-, Response- und Katalogtypen          |
 | [`PluginContracts/src/IPlugin.rs`](../PluginContracts/src/IPlugin.rs)                               | Plugintrait und exportierter Constructor                            |
-| [`PluginHost/src/PluginManager.rs`](../PluginHost/src/PluginManager.rs)                             | Bibliotheks- und Plugin-Lifecycle                                   |
-| [`PluginHost/src/lib.rs`](../PluginHost/src/lib.rs)                                                 | globale Factory und Dispatch                                        |
+| [`PluginHost/src/PluginManager/mod.rs`](../PluginHost/src/PluginManager/mod.rs)                     | Bibliotheks- und Plugin-Lifecycle                                   |
+| [`PluginHost/src/PluginHostInstance/mod.rs`](../PluginHost/src/PluginHostInstance/mod.rs)          | explizite Runtime-Instanz und Dispatch                                        |
 | [`Plugins/ProcessTracker/src/Api/mod.rs`](../Plugins/ProcessTracker/src/Api/mod.rs)                 | ProcessTracker-Manifest und Handler                                 |
 | [`Plugins/VariantFilter/src/Api/mod.rs`](../Plugins/VariantFilter/src/Api/mod.rs)                   | VariantFilter-Manifest und Handler                                  |
 

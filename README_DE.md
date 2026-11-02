@@ -175,7 +175,7 @@ Der Host **beendet niemals einen Plugin-Thread gewaltsam und invalidiert keinen 
 
 Der Plugin-Health-Status kennt `Loading`, `Ready`, `Degraded`, `Stopping`, `Failed` und `Unloaded` sowie aktive Calls und Fehlerzähler.
 
-`PluginHost::Factory::check_readiness()` schlägt fehl, sobald ein geladenes Plugin nicht `Ready` ist.
+`plugin_host.check_readiness()` schlägt fehl, sobald ein geladenes Plugin nicht `Ready` ist; das Backend ruft die Methode auf seiner explizit verwalteten Host-Instanz auf.
 
 Der HTTP-Endpunkt `/readyz` prüft zusätzlich, ob die API-required Plugins vorhanden und gesund sind, und führt einen read-only Datenbank-Connectivity-Test aus. `/healthz` ist ein leichter, unauthentifizierter Liveness-Endpunkt und liefert `ok`.
 
@@ -1191,7 +1191,7 @@ Die Adapter besitzen die jeweiligen SQL-Assets, erzeugen typisierte `DatabaseCon
 
 Die Legacy Function-/Protocol-Kompatibilität wurde entfernt; Endpoint-Verträge sind der einzige REST-Dispatch-Vertrag.
 
-Die verbliebenen Factory-Kompatibilitätsmethoden sind als `deprecated` markiert; neue Aufrufer sollen ausschließlich die Policy-, Catalog- und Capability-APIs verwenden.
+Die Plugin-Runtime besitzt keine globale Factory und keine impliziten globalen Host-Zustände. Backend-Komponenten erhalten die `Arc<PluginHostInstance>` explizit; Laden, Dispatch, Readiness, Datenbank-Capabilities und Session-Lifecycle laufen über genau diese Instanz.
 
 ## REST-API
 

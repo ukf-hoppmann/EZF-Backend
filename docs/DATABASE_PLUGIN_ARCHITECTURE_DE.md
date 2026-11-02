@@ -198,7 +198,7 @@ bereinigt wird.
 2. Fachliches SQL und Ergebnisinterpretation in einem Domain-eigenen Adapter halten.
 3. Eingaben in typisierte `DatabaseParameter` übersetzen.
 4. Jede erwartete Ergebnisspalte explizit deklarieren.
-5. `execute_database` über die Plugin-Factory aufrufen.
+5. `execute_database` über die vom `PluginHostInstance` bereitgestellte Database-Capability aufrufen.
 6. Response-Variante, Zeilenanzahl, Spaltenname, Typ und `NULL`-Behandlung prüfen.
 7. Neutrale Antwort an der Adaptergrenze in einen Application-Typ übersetzen.
 8. API-, Cache- und Domain-Orchestrierung im Application Service belassen.

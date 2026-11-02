@@ -29,7 +29,7 @@ use crate::ApiHelper::{
         OidcVerifier::OidcVerifier,
         get_oi_endpoint,
     },
-    SessionContext::{ notify_plugins_session_closed, notify_plugins_session_closed_with_host },
+    SessionContext::notify_plugins_session_closed_with_host,
 };
 use crate::ApiHelper::Http::AUTHORIZATION_BEARER_HEADER;
 
@@ -140,8 +140,6 @@ impl SessionStore {
     fn notify_session_closed(&self, session_token: &str) {
         if let Some(plugin_host) = self.plugin_host.as_deref() {
             notify_plugins_session_closed_with_host(plugin_host, session_token);
-        } else {
-            notify_plugins_session_closed(session_token);
         }
     }
 

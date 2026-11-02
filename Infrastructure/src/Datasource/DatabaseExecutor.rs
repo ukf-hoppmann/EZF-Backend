@@ -156,39 +156,6 @@ pub fn execute_statement_result_with_host(
     }
 }
 
-/// Compatibility helpers for tests and older adapters. Production BackendSrv paths use the
-/// explicit `*_with_host` variants and never resolve a process-global Factory instance.
-#[deprecated(note = "pass PluginHostInstance explicitly to test_connection_with_host")]
-pub fn test_connection() -> Result<(), String> {
-    #[allow(deprecated)]
-    let host = PluginHost::Factory::shared_instance();
-    test_connection_with_host(&host)
-}
-
-#[deprecated(note = "pass PluginHostInstance explicitly to execute_query_with_host")]
-pub fn execute_query(request: DatabaseRequest, operation: &str) -> Result<ResultSet, String> {
-    #[allow(deprecated)]
-    let host = PluginHost::Factory::shared_instance();
-    execute_query_with_host(&host, request, operation)
-}
-
-#[deprecated(note = "pass PluginHostInstance explicitly to execute_statement_with_host")]
-pub fn execute_statement(request: DatabaseRequest, operation: &str) -> Result<(), String> {
-    #[allow(deprecated)]
-    let host = PluginHost::Factory::shared_instance();
-    execute_statement_with_host(&host, request, operation)
-}
-
-#[deprecated(note = "pass PluginHostInstance explicitly to execute_statement_result_with_host")]
-pub fn execute_statement_result(
-    request: DatabaseRequest,
-    operation: &str
-) -> Result<ExecutionResult, String> {
-    #[allow(deprecated)]
-    let host = PluginHost::Factory::shared_instance();
-    execute_statement_result_with_host(&host, request, operation)
-}
-
 /// ABI callback registered with the plugin host. Domain plugins call this capability instead of
 /// importing `Infrastructure` directly. The ABI exchanges JSON bytes only; Rust data structures
 /// never cross the dynamic-library boundary.

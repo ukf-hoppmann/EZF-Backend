@@ -11,7 +11,14 @@
 pub(crate) mod e2e_tests {
     use crate::ApiHelper::{ ApiStartUp, AppState::AppState };
     use ApplicationConfig::MainConfig;
-    use PluginHost::Factory;
+    use PluginHost::PluginHostInstance::{
+        PluginExecutorSelection,
+        PluginHostConfig,
+        PluginHostInstance,
+        PluginLoadPolicy,
+        PluginRuntimeConfig,
+        ProcessExecutorConfig,
+    };
     use jsonwebtoken::{ encode, EncodingKey, Header };
     use openssl::rsa::Rsa;
     use rocket::{ http::{ Cookie, Status }, local::asynchronous::Client };
@@ -265,29 +272,47 @@ pub(crate) mod e2e_tests {
         target.join("debug").join(fixture_library_name())
     }
 
-    fn test_app(config: MainConfig) -> AppState {
-        let user_service = Infrastructure::UserIdentity::build_service();
-        AppState::new(config, user_service)
+    fn test_app(config: MainConfig, plugin_host: Arc<PluginHostInstance>) -> AppState {
+        let user_service = Infrastructure::UserIdentity::build_service_with_host(
+            Arc::clone(&plugin_host)
+        );
+        AppState::from_shared_config_with_plugin_host(
+            Arc::new(config),
+            user_service,
+            plugin_host
+        )
     }
 
     struct PluginGuard {
         _lock: std::sync::MutexGuard<'static, ()>,
-        initial: Vec<i64>,
+        host: Arc<PluginHostInstance>,
     }
 
     impl PluginGuard {
         fn new() -> Self {
             let lock = TEST_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            Self { _lock: lock, initial: Factory::loaded_plugin_ids() }
+            let mut host_config = PluginHostConfig::default();
+            host_config.plugin_root = PathBuf::from(ApplicationConfig::plugin_root_dir());
+            host_config.executor = PluginExecutorSelection::InProcess;
+            host_config.runtime = PluginRuntimeConfig::default();
+            host_config.process_executor = ProcessExecutorConfig::default();
+            let host = Arc::new(PluginHostInstance::new(host_config));
+            host.register_database_executor(
+                Infrastructure::Datasource::DatabaseExecutor::execute_database_callback,
+                Infrastructure::Datasource::DatabaseExecutor::free_database_callback_buffer
+            ).expect("E2E host database capability must register");
+            Self { _lock: lock, host }
+        }
+
+        fn host(&self) -> Arc<PluginHostInstance> {
+            Arc::clone(&self.host)
         }
     }
 
     impl Drop for PluginGuard {
         fn drop(&mut self) {
-            for id in Factory::loaded_plugin_ids()
-                .into_iter()
-                .filter(|id| !self.initial.contains(id)) {
-                let _ = Factory::unload_plugin(id);
+            for id in self.host.loaded_plugin_ids() {
+                let _ = self.host.unload_plugin(id);
             }
         }
     }
@@ -296,10 +321,14 @@ pub(crate) mod e2e_tests {
         Cookie::build((crate::ApiHelper::RequestGuards::SID_TOKEN, TEST_SESSION)).path("/").build()
     }
 
-    fn build_authenticated_app(config: MainConfig, material: &JwtMaterial) -> AppState {
+    fn build_authenticated_app(
+        config: MainConfig,
+        material: &JwtMaterial,
+        plugin_host: Arc<PluginHostInstance>
+    ) -> AppState {
         let identity = jwt(material, TEST_AUDIENCE);
         let access = jwt(material, TEST_AUDIENCE);
-        let app_state = test_app(config);
+        let app_state = test_app(config, plugin_host);
         app_state.auth().install_test_verifier(TEST_ISSUER, TEST_KID, material.public_key.clone());
         app_state.auth().install_test_session(TEST_SESSION, TEST_AUDIENCE, &identity, &access);
         app_state
@@ -308,23 +337,20 @@ pub(crate) mod e2e_tests {
     #[rocket::async_test]
     #[ignore = "requires a reachable MSSQL database and deployed/buildable database plugin"]
     async fn e2e_get_patient_list_is_http_auth_usecase_db() {
-        let _plugin_guard = PluginGuard::new();
+        let plugin_guard = PluginGuard::new();
+        let plugin_host = plugin_guard.host();
         let root = PathBuf::from(ApplicationConfig::home_dir());
         assert!(!root.as_os_str().is_empty(), "EZFBACKEND_HOME must be set for DB E2E tests");
 
-        Factory::register_database_executor(
-            Infrastructure::Datasource::DatabaseExecutor::execute_database_callback,
-            Infrastructure::Datasource::DatabaseExecutor::free_database_callback_buffer
-        ).expect("database capability must register before UseCase execution");
-        Factory::load_database_plugins().expect("MolgenDB database plugin discovery must complete");
-        assert!(Factory::has_database_plugin(), "a database data-source plugin must be loaded");
+        plugin_host.load_database_plugins().expect("MolgenDB database plugin discovery must complete");
+        assert!(plugin_host.has_database_plugin(), "a database data-source plugin must be loaded");
 
         let oidc = OidcStub::start();
         let config = config(oidc.userinfo_url(), &["/getPatientList"]);
         let material = jwt_material();
-        let app_state = build_authenticated_app(config, &material);
+        let app_state = build_authenticated_app(config, &material, Arc::clone(&plugin_host));
 
-        let routes = ApiStartUp::prepareRocketRoutes(&Factory::plugin_catalog(), "/").expect(
+        let routes = ApiStartUp::prepareRocketRoutes(&plugin_host.plugin_catalog(), "/").expect(
             "E2E routes must prepare"
         );
         let rocket = ApiStartUp::preapreRocketRestApi(
@@ -350,17 +376,18 @@ pub(crate) mod e2e_tests {
         let oidc = OidcStub::start();
         let config = config(oidc.userinfo_url(), &["/pluginhost-integration/ping"]);
         let fixture = build_fixture();
-        let _plugin_guard = PluginGuard::new();
-        Factory::load_plugin_file(&fixture).expect("plugin fixture must load");
+        let plugin_guard = PluginGuard::new();
+        let plugin_host = plugin_guard.host();
+        plugin_host.load_plugin_file(&fixture).expect("plugin fixture must load");
 
-        let routes = ApiStartUp::prepareRocketRoutes(&Factory::plugin_catalog(), "/").expect(
+        let routes = ApiStartUp::prepareRocketRoutes(&plugin_host.plugin_catalog(), "/").expect(
             "routes must prepare with plugin catalog"
         );
         let rocket = ApiStartUp::preapreRocketRestApi(
             false,
             ApiStartUp::prepareRocketConfig(),
             routes,
-            test_app(config)
+            test_app(config, Arc::clone(&plugin_host))
         );
         let client = Client::tracked(rocket).await.expect("Rocket client must start");
 
@@ -375,12 +402,13 @@ pub(crate) mod e2e_tests {
         let config = config(oidc.userinfo_url(), &["/pluginhost-integration/ping"]);
         let material = jwt_material();
         let fixture = build_fixture();
-        let _plugin_guard = PluginGuard::new();
+        let plugin_guard = PluginGuard::new();
+        let plugin_host = plugin_guard.host();
 
-        Factory::load_plugin_file(&fixture).expect("plugin fixture must load");
-        let app_state = build_authenticated_app(config, &material);
+        plugin_host.load_plugin_file(&fixture).expect("plugin fixture must load");
+        let app_state = build_authenticated_app(config, &material, Arc::clone(&plugin_host));
 
-        let routes = ApiStartUp::prepareRocketRoutes(&Factory::plugin_catalog(), "/").expect(
+        let routes = ApiStartUp::prepareRocketRoutes(&plugin_host.plugin_catalog(), "/").expect(
             "routes must prepare with plugin catalog"
         );
         let rocket = ApiStartUp::preapreRocketRestApi(
@@ -407,36 +435,32 @@ pub(crate) mod e2e_tests {
     #[rocket::async_test]
     #[ignore = "requires a reachable MSSQL database and production plugins"]
     async fn e2e_process_tracker_request_is_http_auth_plugin_db() {
-        let _guard = TEST_LOCK.lock().unwrap();
+        let plugin_guard = PluginGuard::new();
+        let plugin_host = plugin_guard.host();
         let root = PathBuf::from(ApplicationConfig::home_dir());
         assert!(!root.as_os_str().is_empty(), "EZFBACKEND_HOME must be set for DB E2E tests");
 
-        Factory::register_database_executor(
-            Infrastructure::Datasource::DatabaseExecutor::execute_database_callback,
-            Infrastructure::Datasource::DatabaseExecutor::free_database_callback_buffer
-        ).expect("database capability must register before loading domain plugins");
-
         let plugin_root = ApplicationConfig::plugin_root_dir();
-        let report = Factory::load_plugins_with_policy(
+        let report = plugin_host.load_plugins_with_policy(
             &plugin_root,
-            Factory::PluginLoadPolicy::optional_all()
+            PluginLoadPolicy::optional_all()
         ).expect("production plugin discovery must complete");
         assert!(
             report.loaded.iter().any(|name| name.eq_ignore_ascii_case("ProcessTracker")) ||
-                Factory::is_plugin_loaded("ProcessTracker", &plugin_root).expect(
+                plugin_host.is_plugin_loaded("ProcessTracker", &plugin_root).expect(
                     "ProcessTracker load state must be readable"
                 ),
             "ProcessTracker must be available for the plugin E2E test"
         );
-        Factory::load_database_plugins().expect("MolgenDB database plugin discovery must complete");
-        assert!(Factory::has_database_plugin(), "a database data-source plugin must be loaded");
+        plugin_host.load_database_plugins().expect("MolgenDB database plugin discovery must complete");
+        assert!(plugin_host.has_database_plugin(), "a database data-source plugin must be loaded");
 
         let oidc = OidcStub::start();
         let config = config(oidc.userinfo_url(), &["/getProcessListById"]);
         let material = jwt_material();
-        let app_state = build_authenticated_app(config, &material);
+        let app_state = build_authenticated_app(config, &material, Arc::clone(&plugin_host));
 
-        let routes = ApiStartUp::prepareRocketRoutes(&Factory::plugin_catalog(), "/").expect(
+        let routes = ApiStartUp::prepareRocketRoutes(&plugin_host.plugin_catalog(), "/").expect(
             "routes must prepare"
         );
         let rocket = ApiStartUp::preapreRocketRestApi(

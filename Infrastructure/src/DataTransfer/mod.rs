@@ -1,4 +1,4 @@
-//! Concrete infrastructure adapter for dataset import/export through PluginHost.
+//! Concrete infrastructure adapter for dataset import/export through an explicit PluginHostInstance.
 
 use PluginContracts::ApiContract::{
     PluginEndpointRequest,
@@ -116,12 +116,4 @@ fn format_plugin_failure(response: &PluginEndpointResponse, fallback_message: &s
 /// Builds the application-facing dataset transfer service.
 pub fn build_service_with_host(plugin_host: Arc<PluginHostInstance>) -> DatasetTransferService {
     DatasetTransferService::new(Arc::new(PluginDatasetTransfer { plugin_host }))
-}
-
-/// Compatibility builder for older callers. BackendSrv uses `build_service_with_host`.
-#[deprecated(note = "inject Arc<PluginHostInstance> using build_service_with_host")]
-pub fn build_service() -> DatasetTransferService {
-    #[allow(deprecated)]
-    let plugin_host = PluginHost::Factory::shared_instance();
-    build_service_with_host(plugin_host)
 }

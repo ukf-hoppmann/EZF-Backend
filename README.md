@@ -176,7 +176,7 @@ The host **never kills a plugin thread and never invalidates plugin memory while
 
 Plugin health exposes the states `Loading`, `Ready`, `Degraded`, `Stopping`, `Failed`, and `Unloaded` together with active-call and failure counters.
 
-`PluginHost::Factory::check_readiness()` fails whenever a loaded plugin is not `Ready`.
+`plugin_host.check_readiness()` fails whenever a loaded plugin is not `Ready`; the backend calls it on its explicitly owned host instance.
 
 API startup validates the required API endpoint contracts and plugin health, and confirms that exactly one DataSource plugin is registered. It deliberately does not probe SQL Server: in container environments the API process can start before the database container is ready. The HTTP `/readyz` endpoint verifies the required API endpoint providers and performs a read-only database connectivity probe; it returns `503` while the database is unavailable and can turn healthy on a later probe. `/healthz` is a lightweight liveness endpoint and returns `ok` without authentication, so a temporary database startup delay does not cause the API process to be restarted as unhealthy.
 

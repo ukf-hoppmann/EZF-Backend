@@ -30,7 +30,7 @@ Falls CMake eine andere Python-Installation wählen soll, kann `Python3_ROOT_DIR
 EZF_RUN_PYTHON_PLUGIN_ABI_TEST=1 cargo test -p PluginHost --test python_plugin_abi -- --nocapture
 ```
 
-Der Test baut die Shared Library, lädt sie mit `Factory::load_plugin_file`, ruft `GET /python-abi-smoke/ping` durch den echten ABI-V2-Aufrufpfad auf, validiert die JSON-Antwort und entlädt das Plugin.
+Der Test baut die Shared Library, erzeugt eine explizite `PluginHostInstance` und lädt sie mit `host.load_plugin_file(...)`. Anschließend ruft er `GET /python-abi-smoke/ping` durch den echten ABI-V2-Aufrufpfad auf, validiert die JSON-Antwort und entlädt das Plugin.
 
 ## Erwartete Antwort
 

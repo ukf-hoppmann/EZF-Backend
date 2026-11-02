@@ -28,6 +28,15 @@ mod infrastructure_integration_tests {
     use ApplicationConfig::home_dir;
     use std::{ env, fs, path::{ Path, PathBuf }, sync::Once };
     use PluginContracts::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
+    use PluginHost::PluginHostInstance::{
+        PluginExecutorSelection,
+        PluginHostConfig,
+        PluginHostInstance,
+        PluginLoadPolicy,
+        PluginRuntimeConfig,
+        PluginHealthState,
+        ProcessExecutorConfig,
+    };
 
     type TestResult<T = ()> = anyhow::Result<T>;
 
@@ -95,6 +104,22 @@ mod infrastructure_integration_tests {
         Ok(())
     }
 
+
+    fn test_plugin_host() -> TestResult<PluginHostInstance> {
+        let mut config = PluginHostConfig::default();
+        config.plugin_root = runtime_plugin_root();
+        config.runtime = PluginRuntimeConfig::default();
+        config.executor = PluginExecutorSelection::InProcess;
+        config.process_executor = ProcessExecutorConfig::default();
+
+        let host = PluginHostInstance::new(config);
+        host.register_database_executor(
+            crate::Datasource::DatabaseExecutor::execute_database_callback,
+            crate::Datasource::DatabaseExecutor::free_database_callback_buffer
+        ).map_err(anyhow::Error::msg)?;
+        Ok(host)
+    }
+
     fn assert_repository_json_not_empty(json: &str) -> TestResult {
         anyhow::ensure!(!json.trim().is_empty(), "repository JSON must not be empty");
         let value = serde_json::from_str::<serde_json::Value>(json)?;
@@ -108,9 +133,10 @@ mod infrastructure_integration_tests {
         query: &str
     ) -> TestResult<String> {
         setup_runtime_environment()?;
-        PluginHost::Factory::load_database_plugins().map_err(|error| anyhow::anyhow!(error))?;
+        let host = test_plugin_host()?;
+        host.load_database_plugins().map_err(anyhow::Error::msg)?;
         anyhow::ensure!(
-            PluginHost::Factory::has_database_plugin(),
+            host.has_database_plugin(),
             "database data-source plugin must be loaded before integration endpoint execution"
         );
 
@@ -133,7 +159,7 @@ mod infrastructure_integration_tests {
             },
         };
 
-        let response = PluginHost::Factory::handle_endpoint(request)?;
+        let response = host.handle_endpoint(request)?;
         anyhow::ensure!(
             (200..300).contains(&response.status),
             "ProcessTracker endpoint returned HTTP {}: {}",
@@ -150,14 +176,15 @@ mod infrastructure_integration_tests {
     #[ignore = "requires deployed database plugins and a reachable database"]
     fn database_connection_can_be_verified_through_database_capability() -> TestResult {
         setup_runtime_environment()?;
-        PluginHost::Factory::load_database_plugins().map_err(|error| anyhow::anyhow!(error))?;
+        let host = test_plugin_host()?;
+        host.load_database_plugins().map_err(anyhow::Error::msg)?;
         anyhow::ensure!(
-            PluginHost::Factory::has_database_plugin(),
+            host.has_database_plugin(),
             "database data-source plugin must be loaded before the connectivity probe"
         );
 
         crate::Datasource::DatabaseExecutor
-            ::test_connection()
+            ::test_connection_with_host(&host)
             .map_err(|error| anyhow::anyhow!(error))
     }
 
@@ -167,19 +194,20 @@ mod infrastructure_integration_tests {
         setup_runtime_environment()?;
 
         let load_path = runtime_molgendb_dir();
-        let report = PluginHost::Factory::load_plugins_with_policy(
+        let host = test_plugin_host()?;
+        let report = host.load_plugins_with_policy(
             &load_path.to_string_lossy(),
-            PluginHost::Factory::PluginLoadPolicy::optional_all()
+            PluginLoadPolicy::optional_all()
         )?;
 
         anyhow::ensure!(
             report.loaded_count() > 0 ||
-                PluginHost::Factory::is_plugin_loaded(MOLGEN_DB, &load_path.to_string_lossy())?,
+                host.is_plugin_loaded(MOLGEN_DB, &load_path.to_string_lossy())?,
             "MolgenDB plugin was not loaded"
         );
 
-        let is_loaded = PluginHost::Factory::plugin_health_by_name(MOLGEN_DB)
-            .map(|health| health.state == PluginHost::Factory::PluginHealthState::Ready)
+        let is_loaded = host.plugin_health_by_name(MOLGEN_DB)
+            .map(|health| health.state == PluginHealthState::Ready)
             .unwrap_or(false);
 
         anyhow::ensure!(is_loaded, "MolgenDB plugin is not marked as loaded");
