@@ -15,11 +15,11 @@ backend-capacity-test = []
 component-test-auth = []
 
 [dependencies]
-Infrastructure = {path = "../Infrastructure"}
+PluginHost = {path = "../Plugin-Platform/PluginHost"}
+FilterContracts = {path = "../Plugin-Platform/FilterContracts"}
+PluginContracts = {path = "../Plugin-Platform/Plugin-SDK/PluginContracts"}
 ApplicationConfig = { path = "../ApplicationConfig" }
-FilterContracts = {path = "../FilterContracts"}
-PluginHost = {path = "../PluginHost"}
-PluginContracts = {path = "../Plugin-SDK/PluginContracts"}
+Infrastructure = {path = "../Infrastructure"}
 UseCases = {path = "../UseCases"}
 function_name = "0.3.0"
 serde = "*"

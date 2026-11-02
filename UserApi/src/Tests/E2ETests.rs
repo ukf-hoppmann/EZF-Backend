@@ -231,7 +231,7 @@ pub(crate) mod e2e_tests {
     fn fixture_manifest() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("..")
-            .join("PluginHost/tests/pluginhost_integration_fixture/Cargo.toml")
+            .join("Plugin-Platform/PluginHost/tests/pluginhost_integration_fixture/Cargo.toml")
     }
 
     fn fixture_library_name() -> &'static str {
@@ -276,11 +276,7 @@ pub(crate) mod e2e_tests {
         let user_service = Infrastructure::UserIdentity::build_service_with_host(
             Arc::clone(&plugin_host)
         );
-        AppState::from_shared_config_with_plugin_host(
-            Arc::new(config),
-            user_service,
-            plugin_host
-        )
+        AppState::from_shared_config_with_plugin_host(Arc::new(config), user_service, plugin_host)
     }
 
     struct PluginGuard {
@@ -342,7 +338,9 @@ pub(crate) mod e2e_tests {
         let root = PathBuf::from(ApplicationConfig::home_dir());
         assert!(!root.as_os_str().is_empty(), "EZFBACKEND_HOME must be set for DB E2E tests");
 
-        plugin_host.load_database_plugins().expect("MolgenDB database plugin discovery must complete");
+        plugin_host
+            .load_database_plugins()
+            .expect("MolgenDB database plugin discovery must complete");
         assert!(plugin_host.has_database_plugin(), "a database data-source plugin must be loaded");
 
         let oidc = OidcStub::start();
@@ -441,18 +439,19 @@ pub(crate) mod e2e_tests {
         assert!(!root.as_os_str().is_empty(), "EZFBACKEND_HOME must be set for DB E2E tests");
 
         let plugin_root = ApplicationConfig::plugin_root_dir();
-        let report = plugin_host.load_plugins_with_policy(
-            &plugin_root,
-            PluginLoadPolicy::optional_all()
-        ).expect("production plugin discovery must complete");
+        let report = plugin_host
+            .load_plugins_with_policy(&plugin_root, PluginLoadPolicy::optional_all())
+            .expect("production plugin discovery must complete");
         assert!(
             report.loaded.iter().any(|name| name.eq_ignore_ascii_case("ProcessTracker")) ||
-                plugin_host.is_plugin_loaded("ProcessTracker", &plugin_root).expect(
-                    "ProcessTracker load state must be readable"
-                ),
+                plugin_host
+                    .is_plugin_loaded("ProcessTracker", &plugin_root)
+                    .expect("ProcessTracker load state must be readable"),
             "ProcessTracker must be available for the plugin E2E test"
         );
-        plugin_host.load_database_plugins().expect("MolgenDB database plugin discovery must complete");
+        plugin_host
+            .load_database_plugins()
+            .expect("MolgenDB database plugin discovery must complete");
         assert!(plugin_host.has_database_plugin(), "a database data-source plugin must be loaded");
 
         let oidc = OidcStub::start();

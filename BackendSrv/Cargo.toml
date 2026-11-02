@@ -21,7 +21,7 @@ component-test-auth = ["UserApi/component-test-auth"]
 
 [dependencies]
 ApplicationConfig = { path = "../ApplicationConfig" }
-PluginHost = {path = "../PluginHost"}
+PluginHost = {path = "../Plugin-Platform/PluginHost"}
 UserApi = {path = "../UserApi"}
 UseCases = {path = "../UseCases"}
 Infrastructure = {path = "../Infrastructure"}

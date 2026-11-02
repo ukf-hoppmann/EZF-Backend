@@ -8,9 +8,9 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
-DatabaseContracts = {path = "../../Plugin-SDK/DatabaseContracts"}
-FilterContracts = {path = "../../FilterContracts"}
-PluginContracts = {path = "../../Plugin-SDK/PluginContracts"}
+DatabaseContracts = {path = "../../Plugin-Platform/Plugin-SDK/DatabaseContracts"}
+FilterContracts = {path = "../../Plugin-Platform/FilterContracts"}
+PluginContracts = {path = "../../Plugin-Platform/Plugin-SDK/PluginContracts"}
 base64 = "0.22.0"
 form_urlencoded = "1.2.2"
 serde = "*"

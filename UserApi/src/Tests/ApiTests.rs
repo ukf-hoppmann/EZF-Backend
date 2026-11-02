@@ -156,10 +156,9 @@ mod tests {
         let rocket_config = ApiStartUp::prepareRocketConfig();
         let plugin_path = ApplicationConfig::plugin_root_dir();
 
-        plugin_host.load_plugins_with_policy(
-            &plugin_path,
-            PluginLoadPolicy::optional_all()
-        ).expect("Plugin catalog should be loaded for tests");
+        plugin_host
+            .load_plugins_with_policy(&plugin_path, PluginLoadPolicy::optional_all())
+            .expect("Plugin catalog should be loaded for tests");
 
         let catalog = plugin_host.plugin_catalog();
         let base_url_extension = main_config.baseUrlExtension
@@ -167,7 +166,9 @@ mod tests {
             .unwrap_or_else(|| "/".to_owned());
 
         let routes = ApiStartUp::prepareRocketRoutes(&catalog, &base_url_extension);
-        let user_service = Infrastructure::UserIdentity::build_service_with_host(Arc::clone(&plugin_host));
+        let user_service = Infrastructure::UserIdentity::build_service_with_host(
+            Arc::clone(&plugin_host)
+        );
         let app_state = AppState::from_shared_config_with_plugin_host(
             Arc::new(main_config),
             user_service,

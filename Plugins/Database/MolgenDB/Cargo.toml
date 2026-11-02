@@ -9,8 +9,8 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
-DatabaseContracts = {path = "../../../Plugin-SDK/DatabaseContracts"}
-PluginContracts = {path = "../../../Plugin-SDK/PluginContracts"}
+DatabaseContracts = {path = "../../../Plugin-Platform/Plugin-SDK/DatabaseContracts"}
+PluginContracts = {path = "../../../Plugin-Platform/Plugin-SDK/PluginContracts"}
 welds = { path = "../../../welds", features = ["mssql"] }
 welds-connections = { path = "../../../welds-connections", features = ["mssql", "mssql-chrono"] }
 anyhow = "1.0.80"
