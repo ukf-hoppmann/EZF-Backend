@@ -33,7 +33,7 @@ is_plugin_manifest() {
   local toml_file="$1"
 
   case "$toml_file" in
-    ./Plugins/*|Plugins/*|./Plugin-SDK|Plugin-SDK|./Plugin-SDK/*|Plugin-SDK/*)
+    ./Plugins/*|Plugins/*|./Plugin-Platform/*|Plugin-Platform/*|./Plugin-SDK/*|Plugin-SDK/*)
       return 0
       ;;
     *)
