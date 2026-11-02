@@ -1,255 +1,148 @@
-# Domain-neutral database plugin architecture
+# Database plugin architecture
 
-[Deutsche Fassung](DATABASE_PLUGIN_ARCHITECTURE_DE.md) · [Main documentation](../README.md)
+> Source snapshot: 2 November 2026. This document describes the checked-in implementation. It does not imply that a proposed `EZF-Plugin-Platform` repository already exists.
 
-This document describes the database-plugin boundary introduced for `VariantFilter` and the
-current migration state of `MolgenDB` and `ProcessTracker`. The former shared `Entities` crate has been removed completely; domain models now live at their respective business boundaries. `PatientMaster` is the domain owner of patient master-data behavior; `UseCases::UserIdentity` remains a separate application boundary for user persistence.
+## 1. Purpose and ownership
 
-## Goal
+The database plugin boundary separates domain behavior from database-driver behavior. Domain plugins express database work through `DatabaseContracts`; a `DataSource` plugin executes those requests against a concrete database. The host brokers the capability between the two.
 
-A database plugin provides technical database capabilities. It connects to a database, binds
-parameters, executes statements, manages transactions, and decodes explicitly requested columns.
-It must not need to understand the business use case that consumes those columns.
+The current implementation has two distinct plugin kinds:
 
-The migrated SNV path follows this rule:
+- **Domain** — owns business use cases, domain models, validation and endpoint behavior. It may request database operations through the host capability.
+- **DataSource** — owns the concrete database connection/driver and implements the database request contract. It is not an HTTP/API plugin and is not exposed by `/pluginCatalog`.
 
-- `DatabaseContracts` defines domain-neutral requests, values, results, and errors.
-- `IPlugin::execute_database` exposes an optional database capability.
-- `MolgenDB::GenericDatabase` implements that capability for Microsoft SQL Server.
-- the `VariantFilter` Molgen adapter owns the SNV query and payload extraction; database-plugin loading and execution are delegated to the shared Infrastructure executor.
-- the `VariantFilter` application service owns validation, normalization, and cache publication.
+The backend does not inject a SQL Server client, ORM model or `MolgenDB` type into a Domain plugin.
 
-Both ProcessTracker process-list reads, the process/form-list read, the direct and recursive
-form-field reads, the field-extension read, and both process-view reads use the neutral capability.
-`PatientMaster` owns the patient list, row-count, and patient-persistence use cases, their query/filter
-semantics, SQL assets, and result mapping inside the domain plugin. It invokes the neutral database
-capability via `PluginContracts` and `DatabaseContracts`; patient behavior is not an Infrastructure-owned service. User persistence is deliberately separate: `UseCases::UserIdentity`
-owns that application contract and `Infrastructure::UserIdentity` provides its active adapter.
-Legacy compatibility paths remain available for the slices not yet migrated.
+## 2. Runtime composition
 
-## Current topology
-
-```mermaid
-flowchart TB
-    API["VariantFilter endpoint"] --> Load["SNV load service"]
-    Load --> Port["SnvLoadSource"]
-    Port --> Adapter["VariantFilter Molgen adapter"]
-    Adapter --> Exec["Infrastructure database-plugin executor"]
-    Exec --> Contracts["DatabaseContracts"]
-    Contracts --> Generic["MolgenDB GenericDatabase"]
-    Generic --> MSSQL[(Microsoft SQL Server)]
-    PT["ProcessTracker migrated reads/writes"] --> PTAdapter["ProcessTracker Molgen adapters"]
-    PTAdapter --> Exec
-    PM["PatientMaster domain plugin"] --> HostCap["PluginHost host-service DB capability"]
-    HostCap --> Exec
-    UserIdentity["UseCases::UserIdentity"] --> UserAdapter["Infrastructure::UserIdentity adapter"]
-    UserAdapter --> Exec
-    Remaining["Remaining ProcessTracker reads/writes"] --> Legacy["Protocol and repositories"]
-    Legacy --> Molgen["MolgenDB legacy dispatch"]
-    Molgen --> MSSQL
+```text
+UserApi / Domain plugin
+        │  DatabaseRequest
+        ▼
+PluginContracts database capability
+        │  host callback / ABI V2
+        ▼
+PluginHostInstance (one host's dispatcher)
+        │
+        ▼
+selected DataSource plugin
+        │
+        ▼
+Database driver / SQL Server
 ```
 
-## Shared database execution boundary
+The database capability belongs to a `PluginHostInstance`. `PluginHostInstance::with_database_plugin` succeeds only when exactly one DataSource plugin is registered. It returns an error when none or more than one are available. The host does not silently choose between multiple database providers.
 
-`Infrastructure::Datasource::DatabaseExecutor` remains the runtime boundary for the migrated
-`UserIdentity`, `ProcessTracker`, and `VariantFilter` adapters. `PatientMaster` accesses the same
-neutral database capability through the plugin host's registered host-service capability. It does not identify a concrete database
-implementation such as MolgenDB. During API startup, the composition root explicitly discovers and loads
-database plugins below the runtime `plugins/database` directory and verifies that exactly one DataSource
-plugin is registered. Startup does not probe SQL Server, so the API process can start before the database
-container is ready. `/readyz` remains the runtime readiness gate and includes a live database probe; it
-returns `503` while the database is unreachable and can recover when a later probe succeeds. Request-time
-database execution only resolves the already-loaded, unique plugin whose manifest declares
-`PluginKind::DataSource`; it never mutates the plugin registry through lazy loading. The unique
-DataSource selection is prepared when plugins are registered or removed, so requests do not rescan all
-loaded plugins. At the host-service ABI, request JSON bytes are forwarded directly. Successful response bytes are
-copied into host-owned memory and the original ABI buffer is released using the DataSource plugin
-allocator. The host-owned copy is then returned without materializing and re-serializing the full
-`DatabaseResponse` object graph. Error envelopes are
-still normalized to the established `DatabaseError` format, cancellation remains bound to the plugin
-call, and every ABI buffer is freed by the allocator that owns it. Standalone CLI entry points
-explicitly initialize the database capability before running database operations. The adapters remain
-responsible for SQL construction, parameter mapping, and domain/result mapping.
+A host instance owns its plugin registry/catalog, database capability, and per-library lifecycle-operation guards. Independent host instances can have different plugin roots and callbacks. The ABI V2 callback has no user-data pointer, so the host uses a thread-local invocation scope containing a weak reference to the correct host dispatcher. That is a scoped routing mechanism, not a process-global database registry.
 
-## Responsibilities
+The backend composition root registers the database executor callback before plugin loading. `Infrastructure::MainSetup::prepare_startup` wires the backend `DatabaseExecutor` to the explicit host instance. The runtime itself does not read `ApplicationConfig` or environment variables.
 
-| Component                          | Owns                                                                                                         | Must not own                                                        |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
-| `DatabaseContracts`                | scalar types, parameters, query/execute requests, result sets, execution results, database errors            | SNV, process, API, or cache concepts                                |
-| `PluginContracts::IPlugin`         | optional `execute_database` capability and its unsupported default                                           | SQL or result mapping                                               |
-| `MolgenDB::GenericDatabase`        | connection, transaction, binding, execution, typed decoding                                                  | SNV SQL or domain DTOs                                              |
-| `VariantFilter::Adapters::Molgen`  | SNV SQL, patient-ID encoding, requested columns, payload extraction                                          | plugin loading, cache transactions, and domain validation           |
-| `VariantFilter::Application::load` | request checks, load ticket, normalization, model validation, cache publication                              | connector details                                                   |
-| `PatientMaster`                    | patient master-data use cases, filter/query semantics, SQL assets, result mapping, patient endpoint contract | HTTP/Rocket, connection management, generic database implementation |
-| `UseCases::UserIdentity`           | user-persistence application contract and user model                                                         | patient master-data behavior and SQL adapter details                |
-| `Infrastructure::UserIdentity`     | concrete user-persistence adapter and wiring                                                                 | patient endpoints and domain rules                                  |
-| `ProcessTracker`                   | process use cases, SQL, and result mapping in its adapters                                                   | plugin loading and generic database execution                       |
-| Domain models                      | live in their respective use-case or plugin boundaries                                                       | centralized legacy DTO collection                                   |
+## 3. DatabaseContracts
 
-## Database contracts
+The contracts are in `Plugin-SDK/DatabaseContracts` and define data, not a driver:
 
-The `DatabaseContracts` workspace crate contains:
+- `DatabaseRequest::Query(QueryRequest)` — SQL statement, typed parameters and declared result columns.
+- `DatabaseRequest::Execute(ExecuteRequest)` — SQL statement and typed parameters.
+- `DatabaseResponse::Query(ResultSet)` — rows made up of named, typed `DatabaseValue`s.
+- `DatabaseResponse::Execute(ExecutionResult)` — affected-row count.
+- `DatabaseError` — categorized as `Unsupported`, `InvalidRequest`, `Connection`, `Query` or `Decode`.
 
-- `DatabaseType` and `DatabaseValue`, including typed `NULL` values;
-- `DatabaseParameter` for positional parameters;
-- `QueryRequest` with statement, parameters, and expected result columns;
-- `ExecuteRequest` with statement and parameters;
-- `ResultSet`, `DatabaseRow`, and `DatabaseColumn`;
-- `ExecutionResult { rows_affected }`;
-- `DatabaseError` with `Unsupported`, `InvalidRequest`, `Connection`, `Query`, and `Decode` kinds.
+Supported database values/types are `Bool`, `I16`, `I32`, `I64`, `F32`, `F64`, `Text`, `Bytes`, `Uuid`, `Date`, `Time` and `DateTime`, including typed null values. The request/response types are serializable and are used across the ABI/IPC boundary; Rust-specific driver types do not cross that boundary.
 
-The caller declares each expected result column with a name and `DatabaseType`. This allows the
-database plugin to decode rows without importing a business-specific row model.
-
-## Plugin capability
-
-`PluginContracts/src/IPlugin.rs` defines:
+Example query construction:
 
 ```rust
-fn execute_database(
-    &self,
-    request: DatabaseRequest,
-    cancellation: &PluginCancellation,
-) -> Result<DatabaseResponse, DatabaseError>;
+use PluginContracts::DatabaseContracts::{
+    DatabaseParameter, DatabaseRequest, DatabaseValue, QueryRequest, ResultColumn, DatabaseType,
+};
+
+let request = DatabaseRequest::Query(QueryRequest {
+    statement: "SELECT patient_id FROM patient WHERE patient_id = @id".to_owned(),
+    parameters: vec![DatabaseParameter::new(DatabaseValue::Uuid(patient_id))],
+    columns: vec![ResultColumn::new("patient_id", DatabaseType::Uuid)],
+});
 ```
 
-The default returns `Unsupported`, so non-database plugins do not need a dummy implementation.
-`MolgenDb` overrides the method and delegates to `GenericDatabase::execute`.
+The SQL parameter syntax and mapping must be supported by the selected DataSource implementation. A Domain plugin should not assume that every database driver uses the same SQL dialect.
 
-This method is part of the dynamic Rust trait-object boundary. Host and plugins must therefore be
-rebuilt and deployed together after changes to `IPlugin` or `DatabaseContracts`.
+## 4. Current DataSource: MolgenDB
 
-## Generic MolgenDB execution
+`Plugins/Database/MolgenDB` is the current DataSource implementation. Its manifest has `PluginKind::DataSource` and no HTTP endpoints. It owns the MSSQL connector and translates `DatabaseContracts` requests into driver calls and typed results.
 
-`Plugins/Database/MolgenDB/src/GenericDatabase.rs`:
+The deployed plugin directory is expected to contain the dynamic library together with `config.json` and `database.ini`. The plugin obtains its directory from host services and resolves the configured connection settings there. The configuration can reference the database ini placeholders `USERNAME`, `PASSWORD`, `DBSERVER` and `DATABASENAME`; connection details are not part of the Domain plugin contract.
 
-1. creates the configured connector;
-2. converts every `DatabaseValue` into a typed SQL parameter;
-3. begins a transaction;
-4. executes a query or statement;
-5. decodes only the columns requested by the caller;
-6. commits on success and attempts rollback on query or decode failure;
-7. returns a neutral `DatabaseResponse`.
+The MSSQL connection pool is initialized lazily on the first database operation and reused by the plugin. On unload, the plugin closes the connector and drops its local Tokio runtime after the host has quiesced active calls. The pool is owned by MolgenDB, not shared as an application-global connection pool with Domain plugins.
 
-MolgenDB does not inspect the business meaning of a statement or result column in this path.
+## 5. Loading and readiness
 
-## VariantFilter adapter and load service
+The database plugin root is `<plugin_root>/database`. The host enumerates its child directories (sorted) and attempts to load shared libraries from each child directory using the normal platform-specific plugin loader. The expected packaged layout is therefore similar to:
 
-`Plugins/VariantFilter/src/Adapters/Molgen.rs` implements the `SnvLoadSource` application port. It
-loads `Plugins/VariantFilter/sql/snv_loaded.sql`, serializes patient IDs into one bound text
-parameter, requests one `payload: Text` column, invokes `MolgenDB::execute_database`, and validates
-the response shape.
-
-The SQL payload is a private contract between this adapter and
-`Application::snvloader::normalize_snv_payload`. It is not part of MolgenDB or
-`DatabaseContracts`.
-
-`Application::load::load_snvs_with` performs the use case:
-
-1. validate owner and patient IDs;
-2. begin a cache load and obtain a ticket;
-3. call `SnvLoadSource`;
-4. normalize and validate the payload;
-5. preserve the existing cache when an analysis is missing;
-6. publish only a complete, valid `SnvDataset`;
-7. abort the in-progress load when an error occurs.
-
-The active endpoint path no longer decodes a `ResultDataRepository`, performs an `Any` downcast, or
-routes SNV loading through `KindOfUserFunction`.
-
-## Migration state
-
-| Change                                                                | State                               |
-| --------------------------------------------------------------------- | ----------------------------------- |
-| Neutral database contracts                                            | active                              |
-| Generic Query/Execute capability in MolgenDB                          | active                              |
-| VariantFilter Molgen adapter                                          | active                              |
-| SNV load application service                                          | active                              |
-| `SNVLOAD` and `SNVCACHE` removed from the global `KindOfUserFunction` | complete                            |
-| SNV route removed from the active MolgenDB module graph               | complete                            |
-| ProcessTracker template-list read                                     | active neutral adapter              |
-| ProcessTracker patient-process-list read                              | active neutral adapter              |
-| ProcessTracker process/form-list read                                 | active neutral adapter              |
-| ProcessTracker form-field read                                        | active neutral adapter              |
-| ProcessTracker recursive form-field read                              | active neutral adapter              |
-| ProcessTracker field-extension read                                   | active neutral adapter              |
-| ProcessTracker process-view row-count read                            | active neutral adapter              |
-| ProcessTracker process-view read                                      | active neutral adapter              |
-| ProcessTracker dataset export                                         | active neutral adapter              |
-| Remaining ProcessTracker conversion                                   | pending; legacy path remains active |
-| Physical deletion of every dormant SNV legacy source file             | complete                            |
-
-The migrated REST endpoints no longer use `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`,
-`FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`, or
-`VIEWBYPROCESSIDROWCOUNT`, `VIEWBYPROCESSID`, or `DATASETEXPORTER`; all nine legacy dispatches remain temporarily compiled for
-function-based compatibility calls. The previous VariantFilter Protocol implementation has been physically removed. Its endpoint-local
-application service and Molgen adapter are the only SNV implementation in the VariantFilter module.
-The old MolgenDB genetic transformation remains a separate legacy artifact until the corresponding
-database-side cleanup is scheduled.
-
-## PatientMaster ownership boundary
-
-The `PatientMaster` dynamic domain plugin owns `/getTableRowCount`, `/getPatientList`, and
-`/persistPatient`. Its `Api` module validates endpoint input; `Application` defines the patient use
-cases; `Entities` owns `PatientCore` and related domain data; `Adapters` owns patient SQL and the
-mapping to neutral database contracts. `MolgenDB` remains unaware of patient-specific semantics.
-
-The user-persistence path used during authentication and CLI system-user creation remains under
-`UseCases::UserIdentity` and `Infrastructure::UserIdentity`. This is a separate concern and should not
-be folded into the patient plugin merely because the tables are related.
-
-## Rules for new database-backed use cases
-
-1. Define an application port in the consuming domain plugin.
-2. Keep business SQL and result interpretation in a domain-owned adapter.
-3. Translate inputs into typed `DatabaseParameter` values.
-4. Declare every expected result column explicitly.
-5. Invoke `execute_database` through the plugin factory.
-6. Validate response variant, row count, column name, type, and `NULL` handling.
-7. Translate the neutral response into an application type at the adapter boundary.
-8. Keep API, cache, and domain orchestration in an application service.
-9. Do not add a global `KindOfUserFunction` solely for a plugin-local endpoint.
-
-Business SQL must be selected by trusted application code; `execute_database` is an internal
-capability, not a general-purpose SQL-over-HTTP endpoint.
-
-## ProcessTracker migration direction
-
-ProcessTracker can migrate incrementally:
-
-1. select one ProcessTracker use case;
-2. define a plugin-local application port;
-3. move its SQL and mapping into a ProcessTracker-side Molgen adapter;
-4. call the neutral database capability;
-5. remove the corresponding Protocol/Repository dependency;
-6. delete the old MolgenDB transformation only after regression tests pass.
-
-The current Protocol path must remain documented and operational until its final consumer has been
-migrated.
-
-## Verification
-
-```bash
-cargo test -p DatabaseContracts
-cargo test -p VariantFilter
-cargo check -p MolgenDB --all-targets
-cargo check -p ProcessTracker --all-targets
+```text
+plugins/
+├── PatientMaster.<shared-library-extension>
+├── ProcessTracker.<shared-library-extension>
+├── VariantFilter.<shared-library-extension>
+└── database/
+    └── MolgenDB/
+        ├── MolgenDB.<shared-library-extension>
+        ├── config.json
+        └── database.ini
 ```
 
-Integration tests should also verify parameter binding and the private VariantFilter payload
-contract against a dedicated non-production MSSQL database.
+The exact library filename is platform/build-specific. Domain plugins are loaded from the configured plugin root; database plugins are loaded from the `database` child directories.
 
-## Relevant files
+Startup distinguishes plugin composition from live database connectivity:
 
-| Purpose                                         | Path                                               |
-| ----------------------------------------------- | -------------------------------------------------- |
-| Neutral contracts                               | `DatabaseContracts/src/lib.rs`                     |
-| Plugin capability                               | `PluginContracts/src/IPlugin.rs`                   |
-| Generic MSSQL execution                         | `Plugins/Database/MolgenDB/src/GenericDatabase.rs` |
-| MolgenDB capability implementation              | `Plugins/Database/MolgenDB/src/lib.rs`             |
-| VariantFilter application port and load service | `Plugins/VariantFilter/src/Application/load.rs`    |
-| VariantFilter Molgen adapter                    | `Plugins/VariantFilter/src/Adapters/Molgen.rs`     |
-| VariantFilter-owned SQL                         | `Plugins/VariantFilter/sql/snv_loaded.sql`         |
-| ProcessTracker read ports and services          | `Plugins/ProcessTracker/src/Application/`          |
-| ProcessTracker Molgen adapters                  | `Plugins/ProcessTracker/src/Adapters/`             |
-| ProcessTracker-owned SQL                        | `Plugins/ProcessTracker/sql/`                      |
+1. API/domain plugins are loaded with the current optional-load policy.
+2. DataSource plugins are loaded from `<plugin_root>/database`.
+3. Startup requires exactly one DataSource plugin to be selectable. Missing or multiple DataSources are composition errors.
+4. Startup validates that the required API endpoint set exists and its owning plugins are healthy.
+5. Startup deliberately does **not** run the SQL connectivity probe. This allows the backend process to start while SQL Server is still initializing.
+6. `/readyz` calls `PluginHostInstance::check_database_readiness`, which executes `SELECT 1` and expects exactly one result row. Until the query succeeds, `/readyz` returns `503`.
+
+A DataSource library that cannot be loaded is not equivalent to a temporarily unavailable SQL Server: the former is a startup/composition problem; the latter is represented by readiness and may recover without restarting the backend.
+
+## 6. Domain plugin usage
+
+A Domain plugin obtains the optional database capability in `IPlugin::on_load_with_host` and stores the supplied `PluginDatabaseCapability` in its instance. Its endpoint/application code calls the capability using `with_database_executor` and receives only the neutral database contract types.
+
+Current examples:
+
+- `PatientMaster` stores the capability and uses it for patient-list, row-count and persistence use cases.
+- `ProcessTracker` stores the capability and uses it for process/form queries and persistence.
+- `VariantFilter` stores the capability for SNV loading and filtering, and separately owns a session-aware cache.
+
+The host must provide the capability before plugin load. Plugin implementations should treat a missing capability as an explicit error, not reach into backend internals or construct their own connection pool.
+
+## 7. Operational and design invariants
+
+- There is one selected DataSource per `PluginHostInstance` in the current composition model.
+- `DatabaseContracts` is database-neutral; `MolgenDB` is an implementation, not a contract dependency of Domain plugins.
+- The DataSource is not mounted as a REST route and is omitted from `/pluginCatalog`.
+- Domain plugins do not receive raw browser cookies or identity-provider tokens through the database capability.
+- Query parameters should be bound values, not concatenated user input.
+- The host's `/readyz` database check verifies a real query, not merely that a DataSource manifest is loaded.
+- Process execution uses a brokered database capability. It does not give Domain plugins a direct SQL connection.
+
+## 8. Current SDK source alignment
+
+The checked-in dependency graph currently contains a concrete synchronization discrepancy:
+
+- The parent repository's `Plugin-SDK` submodule is at commit `2e6567790da42378b5a104d9fa2c334282249f2e`.
+- `Plugins/VariantFilter/Cargo.toml` pins `PluginContracts` to SDK commit `adb73f66a562ff29152e393a9fa4f4823fd0b740`.
+- The root `Cargo.lock` consequently contains both path-sourced and Git-sourced package identities for `PluginContracts`, `DatabaseContracts` and `PluginAbi`.
+
+This does not by itself prove an ABI incompatibility: the dynamic-library boundary uses the versioned ABI and serialized contract payloads. It does mean that Rust crate identities and source revisions are not unified in the current workspace. Treat this as an outstanding dependency synchronization issue; align the VariantFilter pin and the parent SDK submodule together in a separate source change, then regenerate the lockfile and run the complete workspace/plugin tests. This documentation update intentionally does not modify those dependencies.
+
+## 9. Source references
+
+
+- `Plugin-SDK/DatabaseContracts/src/lib.rs` — typed database contract.
+- `Plugin-SDK/PluginContracts/src/ApiContract.rs` — host-provided database capability.
+- `PluginHost/src/PluginHostInstance/database.rs` — DataSource selection, loading and `SELECT 1` readiness check.
+- `PluginHost/src/PluginHostInstance/mod.rs` — per-host database dispatcher.
+- `Infrastructure/src/Datasource/DatabaseExecutor.rs` — backend database executor integration.
+- `Infrastructure/src/MainSetup.rs` — startup callback registration.
+- `Plugins/Database/MolgenDB/src/` — MSSQL DataSource implementation.
+- `Plugins/PatientMaster/src/`, `Plugins/ProcessTracker/src/`, `Plugins/VariantFilter/src/` — Domain plugin consumers.
+- `UserApi/src/ApiHelper/ApiStartUp.rs` and `UserApi/src/RestApi/StaticApi/mod.rs` — startup and readiness behavior.
