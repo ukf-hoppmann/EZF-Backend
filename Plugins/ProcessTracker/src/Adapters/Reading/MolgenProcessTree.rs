@@ -165,9 +165,9 @@ mod tests {
     #[test]
     fn query_uses_one_typed_process_id_parameter() {
         let process_id = Uuid::from_u128(1);
-        let query = build_query(&(GetTreeByProcessIdRequest { process_id })).expect(
-            "process tree SQL must be embedded"
-        );
+        let query = build_query(
+            &(GetTreeByProcessIdRequest { process_id, template: false })
+        ).expect("process tree SQL must be embedded");
 
         assert_eq!(query.parameters.len(), 1);
         assert_eq!(query.columns.len(), 2);

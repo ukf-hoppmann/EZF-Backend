@@ -44,7 +44,7 @@ impl DatasetTransferPort for PluginDatasetTransfer {
         );
         let request = PluginEndpointRequest {
             endpoint_id: "export-dataset".to_owned(),
-            method: PluginHttpMethod::Post,
+            method: PluginHttpMethod::Get,
             raw_path: "/exportDataset".to_owned(),
             base_path: "/".to_owned(),
             raw_query: Some(format!("query={}", urlencoding::encode(&inner_query))),

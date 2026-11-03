@@ -47,7 +47,7 @@ The manifest is built in `src/Api/mod.rs` by `manifest()` and consumed by `Plugi
 
 | Method | Path | Contract summary |
 |---|---|---|
-| GET | `/getTreeByProcessId` | Reads a process instance tree by process definition ID. It accepts exactly `pid=<process UUID>` as its raw query. |
+| GET | `/getTreeByProcessId` | Reads a recursive process tree by process definition ID. `pid=<process UUID>` is required; optional `template=true/false` defaults to `false`. When `template=true`, every `process_value_id` property is removed recursively from the response. |
 | GET | `/getProcessListById` | Lists process templates or patient processes. `template` is required; `pid` is required when `template=false`, while `includeInactives` is used for template lists. |
 | GET | `/getProcessById` | Reads one process template or process instance. `template` and `pid` are required; `includeInactives` applies to template reads. |
 | GET | `/getFormById` | Reads one template or process form. `template`, `pid` and `fid` are required; `includeInactives` applies to template reads. |
@@ -61,7 +61,7 @@ The manifest is built in `src/Api/mod.rs` by `manifest()` and consumed by `Plugi
 | POST | `/exportDataset` | Exports a process dataset; handler query fields are `path` and optional `template`. |
 | POST | `/importDataset` | Imports Base64-encoded JSON dataset data; handler query fields are `data` and optional `template`. |
 
-For the manifest helper `get(...)`, the business query is exposed as the required multiline query parameter named `query` (except `getTreeByProcessId`, which declares `pid` directly). The handler unwraps/decodes the query value and parses the fields shown above. Handlers that call `business_query_lower` lowercase the entire decoded business-query string (including values) before parsing; view/filter and dataset handlers use the case-preserving `business_query` path. For `getProcessListById`, `pid` is conditional: it is required for patient-process lists (`template=false`), not for process-template lists (`template=true`).
+For the manifest helper `get(...)`, the business query is exposed as the required multiline query parameter named `query` (except `getTreeByProcessId`, which declares `pid` and the optional `template` flag directly). The handler unwraps/decodes the query value and parses the fields shown above. Handlers that call `business_query_lower` lowercase the entire decoded business-query string (including values) before parsing; view/filter and dataset handlers use the case-preserving `business_query` path. For `getProcessListById`, `pid` is conditional: it is required for patient-process lists (`template=false`), not for process-template lists (`template=true`).
 
 ### Startup-required versus additional route
 

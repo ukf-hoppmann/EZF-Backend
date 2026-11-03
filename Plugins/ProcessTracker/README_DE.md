@@ -47,7 +47,7 @@ Das Manifest wird in `src/Api/mod.rs` durch `manifest()` erzeugt. `PluginHost` u
 
 | Methode | Pfad | Vertragsbeschreibung |
 |---|---|---|
-| GET | `/getTreeByProcessId` | Liest einen Prozessinstanzbaum anhand der Prozessdefinitions-ID. Als Raw-Query wird exakt `pid=<process UUID>` akzeptiert. |
+| GET | `/getTreeByProcessId` | Liest einen rekursiven Prozessbaum anhand der Prozessdefinitions-ID. `pid=<process UUID>` ist erforderlich; `template=true/false` ist optional und standardmäßig `false`. Bei `template=true` wird jede `process_value_id`-Eigenschaft rekursiv aus der Antwort entfernt. |
 | GET | `/getProcessListById` | Listet Prozessvorlagen oder Patientenprozesse. `template` ist erforderlich; `pid` ist bei `template=false` erforderlich, während `includeInactives` für Vorlagenlisten verwendet wird. |
 | GET | `/getProcessById` | Liest eine Prozessvorlage oder Prozessinstanz. `template` und `pid` sind erforderlich; `includeInactives` gilt für Vorlagenabfragen. |
 | GET | `/getFormById` | Liest eine Vorlagen- oder Prozessform. `template`, `pid` und `fid` sind erforderlich; `includeInactives` gilt für Vorlagenabfragen. |
@@ -61,7 +61,7 @@ Das Manifest wird in `src/Api/mod.rs` durch `manifest()` erzeugt. `PluginHost` u
 | POST | `/exportDataset` | Exportiert ein Prozess-Dataset; Query-Felder des Handlers: `path` und optional `template`. |
 | POST | `/importDataset` | Importiert Base64-kodierte JSON-Dataset-Daten; Query-Felder des Handlers: `data` und optional `template`. |
 
-Beim Manifest-Helper `get(...)` wird die Business-Query als verpflichtender mehrzeiliger Query-Parameter `query` exponiert (Ausnahme: `getTreeByProcessId`, das direkt `pid` deklariert). Der Handler entpackt/dekodiert den Query-Wert und parst anschließend die oben gezeigten Felder. Handler, die `business_query_lower` aufrufen, wandeln den gesamten dekodierten Business-Query-String (einschließlich der Werte) vor dem Parsing in Kleinschreibung um; View-/Filter- sowie Dataset-Handler verwenden den schreibungsbewahrenden Pfad `business_query`. Bei `getProcessListById` ist `pid` bedingt: Für Patientenprozesslisten (`template=false`) ist es erforderlich, für Prozessvorlagenlisten (`template=true`) nicht.
+Beim Manifest-Helper `get(...)` wird die Business-Query als verpflichtender mehrzeiliger Query-Parameter `query` exponiert (Ausnahme: `getTreeByProcessId`, das `pid` und den optionalen Parameter `template` direkt deklariert). Der Handler entpackt/dekodiert den Query-Wert und parst anschließend die oben gezeigten Felder. Handler, die `business_query_lower` aufrufen, wandeln den gesamten dekodierten Business-Query-String (einschließlich der Werte) vor dem Parsing in Kleinschreibung um; View-/Filter- sowie Dataset-Handler verwenden den schreibungsbewahrenden Pfad `business_query`. Bei `getProcessListById` ist `pid` bedingt: Für Patientenprozesslisten (`template=false`) ist es erforderlich, für Prozessvorlagenlisten (`template=true`) nicht.
 
 ### Beim Startup erforderliche Route versus zusätzlicher Endpunkt
 

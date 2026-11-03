@@ -14,6 +14,7 @@ members = [
 	"Plugins/VariantFilter",
     "Plugins/ProcessTracker",
 	"Plugins/Database/MolgenDB",
+	"Plugin-Platform/PluginWorker",
 	"odbc-rs",
 	"welds-macros",
 	"welds",

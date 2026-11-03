@@ -7,7 +7,6 @@ use PluginContracts::ApiContract::{
     PluginEndpointResponse,
     PluginKind,
     PluginManifest,
-    get,
     post,
 };
 use serde::Deserialize;
@@ -230,77 +229,219 @@ pub(crate) fn manifest() -> PluginManifest {
             ::get("get-tree-by-process-id", "/getTreeByProcessId")
             .documented(
                 TITLE,
-                "Returns process instances and their recursive form trees by process definition ID",
-                Some("Query parameter: pid={processId}")
+                "Returns process instances and their recursive form trees by process definition ID; template=true removes all process_value_id fields",
+                Some("Query: pid={processId}[&template=true/false]; template defaults to false")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::optional("template")
+                    .documented(
+                        "When true, removes all process_value_id fields from the returned tree; defaults to false"
+                    )
+                    .example("false")
             )
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
                     ::required("pid")
                     .documented("Process-definition UUID")
-                    .example("92817f75-5d2a-4664-8f66-ad150476e37b")
             ),
-        get(
-            TITLE,
-            "get-process-list-by-id",
-            "/getProcessListById",
-            "Returns process templates or patient processes",
-            Some("Query: template=(true/false)[&pid={None/patientId}]"),
-            true
-        ),
-        get(
-            TITLE,
-            "get-process-by-id",
-            "/getProcessById",
-            "Returns one process template or process instance",
-            Some(
-                "Query: template=(true/false)&pid={processId/processValueId}[&includeInactives=true/false]"
+        PluginContracts::ApiContract::PluginEndpointDescriptor
+            ::get("get-process-list-by-id", "/getProcessListById")
+            .documented(
+                TITLE,
+                "Returns process templates or patient processes",
+                Some("Query: template=(true/false)[&pid={None/patientId}]")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("template")
+                    .documented(
+                        "When true, removes all process_value_id fields from the returned tree; defaults to false"
+                    )
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::optional("pid")
+                    .documented("Patient UUID")
+                    .example("None")
             ),
-            true
-        ),
-        get(
-            TITLE,
-            "get-form-by-id",
-            "/getFormById",
-            "Returns one template or process form",
-            Some("Query: template=(true/false)&pid={processId/processValueId}&fid={formId}"),
-            true
-        ),
-        get(
-            TITLE,
-            "get-recursive-form-by-id",
-            "/getRecursiveFormById",
-            "Returns recursive child forms",
-            Some(
-                "Query: pid={processId/processValueId}&fid={formId}&pfvid={parentFormValueId}&cfvid={childFormValueId}"
+        PluginContracts::ApiContract::PluginEndpointDescriptor
+            ::get("get-process-by-id", "/getProcessById")
+            .documented(
+                TITLE,
+                "Returns one process template or process instance",
+                Some(
+                    "Query: template=(true/false)&pid={processId/processValueId}[&includeInactives=true/false]"
+                )
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("template")
+                    .documented(
+                        "When true, indicates that the request is for a template; defaults to false"
+                    )
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("pid")
+                    .documented("Process id or process value id UUID")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::optional("includeInactives")
+                    .documented("Include inactives")
+                    .example("false")
             ),
-            true
-        ),
-        get(
-            TITLE,
-            "get-field-extension",
-            "/getFieldExtension",
-            "Returns dynamic field extension values",
-            Some(
-                "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&formvalueid={formValueId}]"
+        PluginContracts::ApiContract::PluginEndpointDescriptor
+            ::get("get-form-by-id", "/getFormById")
+            .documented(
+                TITLE,
+                "Returns one template or process form",
+                Some("Query: template=(true/false)&pid={processId/processValueId}&fid={formId}")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("template")
+                    .documented(
+                        "When true, indicates that the request is for a template; defaults to false"
+                    )
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("pid")
+                    .documented("Process id or process value id UUID")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("fid")
+                    .documented("Form UUID")
             ),
-            true
-        ),
-        get(
-            TITLE,
-            "get-view-row-count",
-            "/getViewByProcessIdRowCount",
-            "Returns the process view row count",
-            Some("Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"),
-            true
-        ),
-        get(
-            TITLE,
-            "get-view",
-            "/getViewByProcessId",
-            "Returns the process-oriented patient view",
-            Some("Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"),
-            true
-        ),
+        PluginContracts::ApiContract::PluginEndpointDescriptor
+            ::get("get-recursive-form-by-id", "/getRecursiveFormById")
+            .documented(
+                TITLE,
+                "Returns recursive child forms",
+                Some(
+                    "Query: pid={processId/processValueId}&fid={formId}&pfvid={parentFormValueId}&cfvid={childFormValueId}"
+                )
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("pid")
+                    .documented("Process or process value UUID")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("fid")
+                    .documented("Form UUID")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("pfvid")
+                    .documented("Parent form value UUID")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("cfvid")
+                    .documented("Child form value UUID")
+            ),
+        PluginContracts::ApiContract::PluginEndpointDescriptor
+            ::get("get-field-extension", "/getFieldExtension")
+            .documented(
+                TITLE,
+                "Returns dynamic field extension values",
+                Some(
+                    "Query: formid={formId}&fieldid={fieldId}&optionnames={optionNames}[&formvalueid={formValueId}]"
+                )
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("formid")
+                    .documented("Form UUID")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("fieldid")
+                    .documented("Field UUID")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("optionnames")
+                    .documented("Option name(s)")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("formvalueid")
+                    .documented("Form value UUID")
+            ),
+        PluginContracts::ApiContract::PluginEndpointDescriptor
+            ::get("get-view-row-count", "/getViewByProcessIdRowCount")
+            .documented(
+                TITLE,
+                "Returns the process view row count",
+                Some(
+                    "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
+                )
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("table")
+                    .documented("Table name")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("pid")
+                    .documented("Process UUID")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::optional("filter")
+                    .documented("Base64 encoded filter JSON")
+            ),
+        PluginContracts::ApiContract::PluginEndpointDescriptor
+            ::get("get-view", "/getViewByProcessId")
+            .documented(
+                TITLE,
+                "Returns the process-oriented patient view",
+                Some(
+                    "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
+                )
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("table")
+                    .documented("Table name")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("pid")
+                    .documented("Process UUID")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::optional("filter")
+                    .documented("Base64 encoded filter JSON")
+            ),
+        PluginContracts::ApiContract::PluginEndpointDescriptor
+            ::get("export-dataset", "/exportDataset")
+            .documented(
+                TITLE,
+                "Exports process datasets to files",
+                Some("Query: path={directory}[&template={true/false}]")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("path")
+                    .documented("Directory from where the data will be exported")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("template")
+                    .documented(
+                        "When true, indicates that the request is for a template; defaults to false"
+                    )
+                    .example("false")
+            ),
         post(
             TITLE,
             "persist-process-template",
@@ -328,18 +469,18 @@ pub(crate) fn manifest() -> PluginManifest {
                 "Process and patient identifiers together with the recursive child form values to persist"
             )
             .request_body_example(persist_recursive_process_form_request_example()),
-        post(
-            TITLE,
-            "export-dataset",
-            "/exportDataset",
-            "Exports process datasets to files",
-            Some("Query: path={directory}[&template={true/false}]")
-        ).query_parameter(
-            PluginContracts::ApiContract::PluginQueryParameterDescriptor
-                ::required("query")
-                .documented("Export directory and optional template flag")
-                .multiline()
-        ),
+        // post(
+        //     TITLE,
+        //     "export-dataset",
+        //     "/exportDataset",
+        //     "Exports process datasets to files",
+        //     Some("Query: path={directory}[&template={true/false}]")
+        // ).query_parameter(
+        //     PluginContracts::ApiContract::PluginQueryParameterDescriptor
+        //         ::required("query")
+        //         .documented("Export directory and optional template flag")
+        //         .multiline()
+        // ),
         post(
             TITLE,
             "import-dataset",
@@ -498,11 +639,11 @@ fn get_tree_by_process_id(
         );
     };
 
-    let process_id = parse_tree_process_id_query(query)?;
+    let (process_id, template) = parse_tree_process_id_query(query)?;
 
     let result = get_tree_by_process_id_with(
         &MolgenProcessSource,
-        &(GetTreeByProcessIdRequest { process_id })
+        &(GetTreeByProcessIdRequest { process_id, template })
     ).map_err(|error| {
         match error {
             GetTreeByProcessIdError::Source(details) => {
@@ -513,27 +654,73 @@ fn get_tree_by_process_id(
     json_result(result)
 }
 
-fn parse_tree_process_id_query(query: &str) -> Result<Uuid, PluginEndpointError> {
-    let parameters = parse_form_urlencoded(query.as_bytes()).collect::<Vec<_>>();
-    if parameters.len() != 1 || !parameters[0].0.eq_ignore_ascii_case("pid") {
-        return Err(
-            PluginEndpointError::bad_request(
-                "invalid_query_parameter",
-                "Only the pid query parameter is supported",
-                "Expected exactly one query parameter: pid=<process UUID>"
-            )
-        );
+fn parse_tree_process_id_query(query: &str) -> Result<(Uuid, bool), PluginEndpointError> {
+    let mut process_id = None;
+    let mut template = false;
+    let mut template_seen = false;
+
+    for (key, value) in parse_form_urlencoded(query.as_bytes()) {
+        if key.eq_ignore_ascii_case("pid") {
+            if process_id.is_some() {
+                return Err(
+                    PluginEndpointError::bad_request(
+                        "invalid_query_parameter",
+                        "The pid query parameter must occur only once",
+                        "Expected exactly one pid=<process UUID> parameter"
+                    )
+                );
+            }
+            process_id = Some(
+                value
+                    .parse::<Uuid>()
+                    .map_err(|error| {
+                        PluginEndpointError::bad_request(
+                            "invalid_process_id",
+                            "Process ID must be a UUID",
+                            error.to_string()
+                        )
+                    })?
+            );
+        } else if key.eq_ignore_ascii_case("template") {
+            if template_seen {
+                return Err(
+                    PluginEndpointError::bad_request(
+                        "invalid_query_parameter",
+                        "The template query parameter must occur only once",
+                        "Expected at most one template=true/false parameter"
+                    )
+                );
+            }
+            template_seen = true;
+            template = value
+                .parse::<bool>()
+                .map_err(|error| {
+                    PluginEndpointError::bad_request(
+                        "invalid_query_parameter",
+                        "Template must be either true or false",
+                        error.to_string()
+                    )
+                })?;
+        } else {
+            return Err(
+                PluginEndpointError::bad_request(
+                    "invalid_query_parameter",
+                    "Unsupported query parameter",
+                    "Supported query parameters are pid and template"
+                )
+            );
+        }
     }
 
-    parameters[0].1
-        .parse::<Uuid>()
-        .map_err(|error| {
-            PluginEndpointError::bad_request(
-                "invalid_process_id",
-                "Process ID must be a UUID",
-                error.to_string()
-            )
-        })
+    let process_id = process_id.ok_or_else(|| {
+        PluginEndpointError::bad_request(
+            "missing_query_parameter",
+            "Process ID is missing",
+            "Expected pid=<process UUID>"
+        )
+    })?;
+
+    Ok((process_id, template))
 }
 
 fn get_process_list_by_id(
@@ -1256,25 +1443,29 @@ mod tests {
             .find(|endpoint| endpoint.path == "/getTreeByProcessId")
             .expect("process-tree endpoint is missing");
         assert_eq!(process_tree.id, "get-tree-by-process-id");
-        assert_eq!(process_tree.query_parameters.len(), 1);
-        assert_eq!(process_tree.query_parameters[0].name, "pid");
-        assert!(process_tree.query_parameters[0].required);
+        assert_eq!(process_tree.query_parameters.len(), 2);
+        assert_eq!(process_tree.query_parameters[0].name, "template");
+        assert_eq!(process_tree.query_parameters[1].name, "pid");
+        assert!(process_tree.query_parameters[1].required);
 
         let process_list = manifest.endpoints
             .iter()
             .find(|endpoint| endpoint.path == "/getProcessListById")
             .expect("process list endpoint is missing");
-        assert_eq!(process_list.query_parameters.len(), 1);
-        assert_eq!(process_list.query_parameters[0].name, "query");
+        assert_eq!(process_list.query_parameters.len(), 2);
+        assert_eq!(process_list.query_parameters[0].name, "template");
+        assert_eq!(process_list.query_parameters[1].name, "pid");
         assert!(process_list.query_parameters[0].required);
-        assert!(process_list.query_parameters[0].multiline);
+        assert!(!process_list.query_parameters[1].required);
 
         let process_view = manifest.endpoints
             .iter()
             .find(|endpoint| endpoint.path == "/getViewByProcessId")
             .expect("process view endpoint is missing");
-        assert_eq!(process_view.query_parameters.len(), 1);
+        assert_eq!(process_view.query_parameters.len(), 3);
         assert!(process_view.query_parameters[0].required);
+        assert!(process_view.query_parameters[1].required);
+        assert!(!process_view.query_parameters[2].required);
 
         let template_endpoint = manifest.endpoints
             .iter()
@@ -1322,17 +1513,47 @@ mod process_tree_query_tests {
     const ID: &str = "92817f75-5d2a-4664-8f66-ad150476e37b";
 
     #[test]
-    fn process_tree_query_accepts_only_one_uuid_pid() {
-        let parsed = parse_tree_process_id_query(&format!("pid={ID}")).expect(
+    fn process_tree_query_defaults_template_to_false() {
+        let (parsed, template) = parse_tree_process_id_query(&format!("pid={ID}")).expect(
             "the process UUID should parse"
         );
         assert_eq!(parsed.to_string(), ID);
+        assert!(!template);
     }
 
     #[test]
-    fn process_tree_query_rejects_additional_parameters() {
-        let error = parse_tree_process_id_query(&format!("pid={ID}&template=false")).expect_err(
-            "unexpected query parameters must be rejected"
+    fn process_tree_query_accepts_template_true_and_false() {
+        let (parsed, template) = parse_tree_process_id_query(
+            &format!("pid={ID}&template=true")
+        ).expect("template=true should parse");
+        assert_eq!(parsed.to_string(), ID);
+        assert!(template);
+
+        let (_, template) = parse_tree_process_id_query(&format!("template=false&pid={ID}")).expect(
+            "template=false should parse regardless of parameter order"
+        );
+        assert!(!template);
+    }
+
+    #[test]
+    fn process_tree_query_rejects_unknown_or_duplicate_parameters() {
+        for query in [
+            format!("pid={ID}&unknown=true"),
+            format!("pid={ID}&template=true&template=false"),
+            format!("pid={ID}&pid={ID}"),
+        ] {
+            let error = parse_tree_process_id_query(&query).expect_err(
+                "unknown and duplicate query parameters must be rejected"
+            );
+            assert_eq!(error.status, 400);
+            assert_eq!(error.code, "invalid_query_parameter");
+        }
+    }
+
+    #[test]
+    fn process_tree_query_rejects_invalid_template_values() {
+        let error = parse_tree_process_id_query(&format!("pid={ID}&template=yes")).expect_err(
+            "template must be a boolean"
         );
         assert_eq!(error.status, 400);
         assert_eq!(error.code, "invalid_query_parameter");

@@ -26,7 +26,6 @@ use PluginContracts::ApiContract::{
     PluginEndpointResponse,
     PluginKind,
     PluginManifest,
-    get,
     post,
 };
 use serde::{ Deserialize, Serialize };
@@ -154,22 +153,40 @@ pub(crate) fn manifest() -> PluginManifest {
     );
 
     manifest.endpoints = vec![
-        get(
-            TITLE,
-            "get-table-row-count",
-            "/getTableRowCount",
-            "Returns the number of rows in the patient table",
-            Some("Query: table={tablename}&filter={expression}"),
-            true
-        ),
-        get(
-            TITLE,
-            "get-patient-list",
-            "/getPatientList",
-            "Returns a list of all patients in the system",
-            Some("Query: table={tablename}&filter={expression}"),
-            true
-        ),
+        PluginContracts::ApiContract::PluginEndpointDescriptor
+            ::get("get-table-row-count", "/getTableRowCount")
+            .documented(
+                TITLE,
+                "Returns the number of rows in the patient table",
+                Some("Query: table={tablename}&filter={expression}")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("table")
+                    .documented("Table name")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("filter")
+                    .documented("Base64 encoded filter JSON")
+            ),
+        PluginContracts::ApiContract::PluginEndpointDescriptor
+            ::get("get-patient-list", "/getPatientList")
+            .documented(
+                TITLE,
+                "Returns a list of all patients in the system",
+                Some("Query: table={tablename}&filter={expression}")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("table")
+                    .documented("Table name")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("filter")
+                    .documented("Base64 encoded filter JSON")
+            ),
         post(
             TITLE,
             "persist-patient",

@@ -11,6 +11,7 @@ mv ${TRASH_DIR}/DTERMINAL DTERMINAL
 mv ${TRASH_DIR}/DBACKEND_LAUNCHER DBACKEND_LAUNCHER
 mv ${TRASH_DIR}/deployment deployment
 mv ${TRASH_DIR}/${RELEASE_DIR}/BackendSrv BackendSrv
+mv ${TRASH_DIR}/${RELEASE_DIR}/ezf-plugin-worker ezf-plugin-worker
 mv ${TRASH_DIR}/Rocket.toml Rocket.toml
 mv ${TRASH_DIR}/Cargo.toml Cargo.toml
 
