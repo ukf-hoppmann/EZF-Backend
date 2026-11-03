@@ -221,14 +221,14 @@ Die Database Capability wird von `PluginHostInstance` anhand der geladenen Plugi
 | `VariantFilter` | `0.9.9` | `Domain` | 3 | Sessionbezogenes Laden, Caching und Filtern von SNV-Daten. |
 | `MolgenDB` | `2.1.0` | `DataSource` | 0 | MSSQL-Implementierung des neutralen Datenbankvertrags. |
 
-Alle Manifest-Endpunkte werden dynamisch registriert. Die API-Startup-Readiness-Liste in `UserApi/src/ApiHelper/ApiStartUp.rs` enthält 18 Methoden-/Pfadverträge: 3 PatientMaster-Routen, 12 ProcessTracker-Routen und 3 VariantFilter-Routen. `ProcessTracker` veröffentlicht zusätzlich `GET /getTreeByProcessId`; diese Route steht im Manifest, gehört aber derzeit nicht zur Liste der 18 beim Startup geforderten Routen.
+Alle Manifest-Endpunkte werden dynamisch registriert. Die API-Startup-Readiness-Liste in `UserApi/src/ApiHelper/ApiStartUp.rs` enthält 19 Methoden-/Pfadverträge: 3 PatientMaster-Routen, 13 ProcessTracker-Routen und 3 VariantFilter-Routen. `GET /getTreeById` gehört zu den beim Startup erforderlichen ProcessTracker-Routen.
 
 ### Beim API-Startup erforderliche Methoden-/Pfadverträge
 
 | Plugin | Erforderliche Routen |
 |---|---|
 | PatientMaster | `GET /getTableRowCount`, `GET /getPatientList`, `POST /persistPatient` |
-| ProcessTracker | `GET /getProcessListById`, `GET /getProcessById`, `GET /getFormById`, `GET /getRecursiveFormById`, `GET /getFieldExtension`, `GET /getViewByProcessIdRowCount`, `GET /getViewByProcessId`, `POST /exportDataset`, `POST /importDataset`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistRecursiveProcessForm` |
+| ProcessTracker | `GET /getTreeById`, `GET /getProcessListById`, `GET /getProcessById`, `GET /getFormById`, `GET /getRecursiveFormById`, `GET /getFieldExtension`, `GET /getViewByProcessIdRowCount`, `GET /getViewByProcessId`, `GET /exportDataset`, `POST /importDataset`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistRecursiveProcessForm` |
 | VariantFilter | `GET /getSnvCache`, `POST /filterSnvData`, `POST /loadSnvData` |
 
 Die erforderliche Menge wird über HTTP-Methode und Pfad im Katalog geprüft, nicht über einen fest codierten Plugin-Namen. Zusätzlich wird der Health-Zustand jedes Plugins geprüft, das eine dieser Routen bereitstellt.
@@ -296,7 +296,7 @@ Für den eigenständigen Plugin-Testhost siehe [`PluginTestHost/README.md`](Plug
 Die folgenden Punkte beschreiben den Ist-Zustand im Quellcode und sind nicht als gewünschtes API-Design zu verstehen:
 
 1. **Abweichender PatientMaster-Request-Body-Vertrag:** `Plugins/PatientMaster/src/Api/mod.rs` beschreibt und zeigt für `POST /persistPatient` derzeit ein Payload vom Typ `LoadRequest { patient_ids }`; der Handler deserialisiert dagegen `WrapupPatient` mit `is_new` und `patient_core`. Das Deserialisierungsverhalten des Handlers ist die tatsächlich ausgeführte Implementierung; sowohl Body-Beschreibung als auch Beispiel im Manifest müssen im Quellcode korrigiert werden.
-2. **Abweichende ProcessTracker-Export-/Import-Deskriptoren:** Der gemeinsame `post()`-Helper deklariert JSON-Content-Type und JSON-Body-Limit für `POST /exportDataset` und `POST /importDataset`. Die Handler beziehen `path` bzw. `data` jedoch aus dem `query`-Vertrag und deserialisieren `request.body` nicht. Maßgeblich für das aktuelle Verhalten ist die Query-Verarbeitung der Handler.
+2. **ProcessTracker-Export-/Import-Query-Verarbeitung:** `GET /exportDataset` ist mit dem GET-Deskriptor und `POST /importDataset` mit dem POST-Helper registriert. Beide Handler beziehen `path` bzw. `data` aktuell aus dem `query`-Vertrag und deserialisieren `request.body` nicht; Aufrufer müssen daher den Query-basierten Handler-Vertrag verwenden.
 3. **SDK-Quellabgleich:** Die Plugins des Root-Workspaces verwenden überwiegend lokale Path-Dependencies auf `Plugin-SDK`; `VariantFilter` pinnt `PluginContracts` über eine Git-Revision. Diese Revision und die Quellidentitäten in `Cargo.lock` müssen bei SDK-/Plugin-Upgrades geprüft werden.
 4. **Datenbank-Konfigurationsfelder:** `MolgenDB` deserialisiert mehrere Kompatibilitäts-/Konfigurationsfelder, die im aktuellen Connector-Pfad nicht verwendet werden. Eine feldgenaue Beschreibung steht in [`Plugins/Database/MolgenDB/README.md`](Plugins/Database/MolgenDB/README.md).
 

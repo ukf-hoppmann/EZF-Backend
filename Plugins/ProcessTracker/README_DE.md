@@ -47,7 +47,7 @@ Das Manifest wird in `src/Api/mod.rs` durch `manifest()` erzeugt. `PluginHost` u
 
 | Methode | Pfad | Vertragsbeschreibung |
 |---|---|---|
-| GET | `/getTreeByProcessId` | Liest einen rekursiven Prozessbaum anhand der Prozessdefinitions-ID. `pid=<process UUID>` ist erforderlich; `template=true/false` ist optional und standardmäßig `false`. Bei `template=true` wird jede `process_value_id`-Eigenschaft rekursiv aus der Antwort entfernt. |
+| GET | `/getTreeById` | Liest genau einen rekursiven Prozessbaum. Bei `template=true` ist `pid` die Prozessdefinitions-ID und es wird die wiederverwendbare rekursive Vorlage geliefert. Bei `template=false` (Standard) ist `pid` die Prozesswert-ID (`process_value_id`) und es wird genau diese Prozessinstanz geliefert. |
 | GET | `/getProcessListById` | Listet Prozessvorlagen oder Patientenprozesse. `template` ist erforderlich; `pid` ist bei `template=false` erforderlich, während `includeInactives` für Vorlagenlisten verwendet wird. |
 | GET | `/getProcessById` | Liest eine Prozessvorlage oder Prozessinstanz. `template` und `pid` sind erforderlich; `includeInactives` gilt für Vorlagenabfragen. |
 | GET | `/getFormById` | Liest eine Vorlagen- oder Prozessform. `template`, `pid` und `fid` sind erforderlich; `includeInactives` gilt für Vorlagenabfragen. |
@@ -58,15 +58,16 @@ Das Manifest wird in `src/Api/mod.rs` durch `manifest()` erzeugt. `PluginHost` u
 | POST | `/persistProcessTemplate` | Deserialisiert ein JSON-Array von Prozessvorlagen und persistiert es. Erfolg: `204 No Content`. |
 | POST | `/persistProcessForm` | Deserialisiert Prozess-/Patienten-IDs und ein Formular-Payload und persistiert es. Erfolg: `204 No Content`. |
 | POST | `/persistRecursiveProcessForm` | Deserialisiert Prozess-/Patienten-IDs und ein rekursives Unterformular und persistiert es. Erfolg: `204 No Content`. |
-| POST | `/exportDataset` | Exportiert ein Prozess-Dataset; Query-Felder des Handlers: `path` und optional `template`. |
+| GET | `/exportDataset` | Exportiert ein Prozess-Dataset; Query-Felder des Handlers: `path` und optional `template`. |
 | POST | `/importDataset` | Importiert Base64-kodierte JSON-Dataset-Daten; Query-Felder des Handlers: `data` und optional `template`. |
 
-Beim Manifest-Helper `get(...)` wird die Business-Query als verpflichtender mehrzeiliger Query-Parameter `query` exponiert (Ausnahme: `getTreeByProcessId`, das `pid` und den optionalen Parameter `template` direkt deklariert). Der Handler entpackt/dekodiert den Query-Wert und parst anschließend die oben gezeigten Felder. Handler, die `business_query_lower` aufrufen, wandeln den gesamten dekodierten Business-Query-String (einschließlich der Werte) vor dem Parsing in Kleinschreibung um; View-/Filter- sowie Dataset-Handler verwenden den schreibungsbewahrenden Pfad `business_query`. Bei `getProcessListById` ist `pid` bedingt: Für Patientenprozesslisten (`template=false`) ist es erforderlich, für Prozessvorlagenlisten (`template=true`) nicht.
+Beim Manifest-Helper `get(...)` wird die Business-Query als verpflichtender mehrzeiliger Query-Parameter `query` exponiert (Ausnahme: `getTreeById`, das `pid` und den optionalen Parameter `template` direkt deklariert). Der Handler entpackt/dekodiert den Query-Wert und parst anschließend die oben gezeigten Felder. Handler, die `business_query_lower` aufrufen, wandeln den gesamten dekodierten Business-Query-String (einschließlich der Werte) vor dem Parsing in Kleinschreibung um; View-/Filter- sowie Dataset-Handler verwenden den schreibungsbewahrenden Pfad `business_query`. Bei `getProcessListById` ist `pid` bedingt: Für Patientenprozesslisten (`template=false`) ist es erforderlich, für Prozessvorlagenlisten (`template=true`) nicht.
 
-### Beim Startup erforderliche Route versus zusätzlicher Endpunkt
+### Beim Startup erforderliche Routen
 
-`UserApi/src/ApiHelper/ApiStartUp.rs` verlangt aktuell die folgenden zwölf ProcessTracker-Routen für die Application-Readiness:
+`UserApi/src/ApiHelper/ApiStartUp.rs` verlangt aktuell die folgenden dreizehn ProcessTracker-Routen für die Application-Readiness:
 
+- `GET /getTreeById`
 - `GET /getProcessListById`
 - `GET /getProcessById`
 - `GET /getFormById`
@@ -74,13 +75,13 @@ Beim Manifest-Helper `get(...)` wird die Business-Query als verpflichtender mehr
 - `GET /getFieldExtension`
 - `GET /getViewByProcessIdRowCount`
 - `GET /getViewByProcessId`
-- `POST /exportDataset`
+- `GET /exportDataset`
 - `POST /importDataset`
 - `POST /persistProcessTemplate`
 - `POST /persistProcessForm`
 - `POST /persistRecursiveProcessForm`
 
-`GET /getTreeByProcessId` ist ein gültiger Manifest-Endpunkt, befindet sich aber derzeit nicht in dieser Required-Liste. Das Startup-Gate löst den Route-Owner über Methode/Pfad im Plugin-Katalog auf und prüft nicht den Plugin-Namen.
+`GET /getTreeById` ist Bestandteil dieser Startup-Required-Liste. Das Startup-Gate löst den Route-Owner über Methode/Pfad im Plugin-Katalog auf und prüft nicht den Plugin-Namen.
 
 ## Schichten und Quellstruktur
 
@@ -133,6 +134,6 @@ Die Bibliothekserweiterung ist plattformabhängig (`.so`, `.dylib` oder `.dll`).
 ## Vertragsdetails, die synchron bleiben müssen
 
 - Die aktuelle Paketversion ist `2.0.1`; der logische Manifest-Vertrag hat SDK-Version `8`; die binäre ABI bleibt Version `2`.
-- `POST /exportDataset` und `POST /importDataset` werden über den gemeinsamen SDK-Helper `post()` erzeugt. Dieser deklariert `application/json` und das gemeinsame JSON-Body-Limit. Die Handler parsen `path`/`data` jedoch aus dem `query`-Parameter und deserialisieren `request.body` nicht. Diese Deskriptor-/Handler-Abweichung sollte sichtbar bleiben, bis sie bewusst im Quellcode bereinigt wird.
-- `GET /getTreeByProcessId` steht im Plugin-Manifest, aber nicht in der aktuellen Startup-Required-Liste.
+- `GET /exportDataset` ist über den GET-Deskriptor und `POST /importDataset` über den POST-Helper registriert. Beide Handler lesen `path` bzw. `data` aktuell aus dem `query`-Parameter und deserialisieren `request.body` nicht; Aufrufer müssen diesen Query-basierten Handler-Vertrag verwenden.
+- `GET /getTreeById` ist im Plugin-Manifest registriert und wird vom Startup-Readiness-Gate verlangt.
 - ProcessTracker ist der fachliche Eigentümer des Prozess-/Formular-Trackings. Er verwendet Patientenidentität über IDs/Principal-Daten, übernimmt aber nicht die fachliche Ownership der Patientenstammdaten.

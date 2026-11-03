@@ -93,3 +93,126 @@ pub(crate) fn nest_child_forms_with(
 
     process.insert("forms".to_owned(), Value::Array(roots));
 }
+
+/// Assemble a process-template tree using definition IDs instead of instance form-value IDs.
+/// The SQL adapter supplies a unique path for each node so the same child form definition can
+/// safely appear below different parent fields.
+pub(crate) fn nest_template_child_forms(dataset: &mut Value) {
+    let Some(process) = dataset.get_mut("process").and_then(Value::as_object_mut) else {
+        return;
+    };
+    let Some(flat_forms) = process
+        .remove("forms")
+        .and_then(|value| value.as_array().cloned()) else {
+        return;
+    };
+
+    let mut roots = Vec::new();
+    let mut children = Vec::new();
+    for form in flat_forms {
+        if form.get("__parent_tree_node_id").and_then(Value::as_str).is_some() {
+            children.push(form);
+        } else {
+            roots.push(form);
+        }
+    }
+
+    fn attach(form: &mut Value, children: &[Value]) {
+        let Some(node_id) = form
+            .get("__tree_node_id")
+            .and_then(Value::as_str)
+            .map(str::to_owned) else {
+            return;
+        };
+        let Some(fields) = form.get_mut("form_fields").and_then(Value::as_array_mut) else {
+            return;
+        };
+
+        for field in fields {
+            let Some(field_id) = field
+                .get("field_id")
+                .and_then(Value::as_str)
+                .map(str::to_owned) else {
+                continue;
+            };
+            let mut nested = Vec::new();
+            for child in children {
+                if child.get("__parent_tree_node_id").and_then(Value::as_str) == Some(node_id.as_str())
+                    && child.get("__parent_field_id").and_then(Value::as_str) == Some(field_id.as_str())
+                {
+                    let mut child = child.clone();
+                    attach(&mut child, children);
+                    if let Some(object) = child.as_object_mut() {
+                        object.remove("__tree_node_id");
+                        object.remove("__parent_tree_node_id");
+                        object.remove("__parent_field_id");
+                        object.remove("form_value_id");
+                        object.remove("parent_form_value_id");
+                    }
+                    nested.push(child);
+                }
+            }
+            if !nested.is_empty() {
+                field["child_forms"] = Value::Array(nested);
+            }
+        }
+    }
+
+    for form in &mut roots {
+        attach(form, &children);
+        if let Some(object) = form.as_object_mut() {
+            object.remove("__tree_node_id");
+            object.remove("__parent_tree_node_id");
+            object.remove("__parent_field_id");
+            object.remove("form_value_id");
+            object.remove("parent_form_value_id");
+        }
+    }
+
+    process.insert("forms".to_owned(), Value::Array(roots));
+}
+
+
+#[cfg(test)]
+mod template_tree_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn template_tree_nests_definition_children_without_instance_ids() {
+        let mut dataset = json!({
+            "process": {
+                "process_id": "11111111-1111-1111-1111-111111111111",
+                "forms": [
+                    {
+                        "form_id": "22222222-2222-2222-2222-222222222222",
+                        "__tree_node_id": "root",
+                        "__parent_tree_node_id": null,
+                        "form_value_id": null,
+                        "form_fields": [{
+                            "field_id": "33333333-3333-3333-3333-333333333333"
+                        }]
+                    },
+                    {
+                        "form_id": "44444444-4444-4444-4444-444444444444",
+                        "__tree_node_id": "root/333/444",
+                        "__parent_tree_node_id": "root",
+                        "__parent_field_id": "33333333-3333-3333-3333-333333333333",
+                        "form_value_id": "55555555-5555-5555-5555-555555555555",
+                        "form_fields": []
+                    }
+                ]
+            }
+        });
+
+        nest_template_child_forms(&mut dataset);
+        let root = &dataset["process"]["forms"][0];
+        let child = &root["form_fields"][0]["child_forms"][0];
+        assert_eq!(child["form_id"], "44444444-4444-4444-4444-444444444444");
+        assert!(child.get("form_value_id").is_none());
+        assert!(child.get("__tree_node_id").is_none());
+        assert!(child.get("__parent_tree_node_id").is_none());
+        assert!(root.get("__tree_node_id").is_none());
+        assert_eq!(root["form_id"], "22222222-2222-2222-2222-222222222222");
+    }
+}

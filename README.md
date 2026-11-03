@@ -221,14 +221,14 @@ The database capability is selected by `PluginHostInstance` from loaded plugins 
 | `VariantFilter` | `0.9.9` | `Domain` | 3 | Session-scoped SNV load/cache/filter operations. |
 | `MolgenDB` | `2.1.0` | `DataSource` | 0 | MSSQL implementation of the neutral database contract. |
 
-All manifest endpoints are registered dynamically. The API startup readiness list in `UserApi/src/ApiHelper/ApiStartUp.rs` contains 18 method/path contracts: 3 PatientMaster routes, 12 ProcessTracker routes and 3 VariantFilter routes. `ProcessTracker` additionally publishes `GET /getTreeByProcessId`; that route is present in its manifest but is not currently part of the 18-route startup-required list.
+All manifest endpoints are registered dynamically. The API startup readiness list in `UserApi/src/ApiHelper/ApiStartUp.rs` contains 19 method/path contracts: 3 PatientMaster routes, 13 ProcessTracker routes and 3 VariantFilter routes. `GET /getTreeById` is included in the startup-required ProcessTracker routes.
 
 ### Required API method/path contracts
 
 | Plugin | Required routes |
 |---|---|
 | PatientMaster | `GET /getTableRowCount`, `GET /getPatientList`, `POST /persistPatient` |
-| ProcessTracker | `GET /getProcessListById`, `GET /getProcessById`, `GET /getFormById`, `GET /getRecursiveFormById`, `GET /getFieldExtension`, `GET /getViewByProcessIdRowCount`, `GET /getViewByProcessId`, `POST /exportDataset`, `POST /importDataset`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistRecursiveProcessForm` |
+| ProcessTracker | `GET /getTreeById`, `GET /getProcessListById`, `GET /getProcessById`, `GET /getFormById`, `GET /getRecursiveFormById`, `GET /getFieldExtension`, `GET /getViewByProcessIdRowCount`, `GET /getViewByProcessId`, `GET /exportDataset`, `POST /importDataset`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistRecursiveProcessForm` |
 | VariantFilter | `GET /getSnvCache`, `POST /filterSnvData`, `POST /loadSnvData` |
 
 The required list is based on method and path lookup in the catalog, not a hard-coded plugin-name check. The health of every plugin that owns one of those routes is also checked.
@@ -296,7 +296,7 @@ For the standalone plugin test host, see [`PluginTestHost/README.md`](PluginTest
 These are documented as they exist in the source and should not be mistaken for desired API design:
 
 1. **PatientMaster request-body drift:** `Plugins/PatientMaster/src/Api/mod.rs` currently documents and shows a `LoadRequest { patient_ids }` payload for `POST /persistPatient`, while the handler deserializes `WrapupPatient` with `is_new` and `patient_core`. The handler's deserialization is the executed behavior; both manifest body description and example need a source correction.
-2. **ProcessTracker export/import descriptor drift:** the shared `post()` helper declares JSON content type and the JSON body limit for `POST /exportDataset` and `POST /importDataset`, but these handlers obtain `path`/`data` from the `query` contract and do not deserialize `request.body`. The query behavior is what the handlers execute.
+2. **ProcessTracker export/import query handling:** `GET /exportDataset` is registered with the GET descriptor and `POST /importDataset` with the POST helper. Both handlers currently obtain `path`/`data` from the `query` contract and do not deserialize `request.body`; callers must follow the query-based handler behavior.
 3. **SDK source alignment:** root-workspace plugins generally use local path dependencies into `Plugin-SDK`; `VariantFilter` pins `PluginContracts` by Git revision. Confirm the pin and lockfile source identities during SDK/plugin upgrades.
 4. **Database config fields:** `MolgenDB` deserializes several compatibility/configuration fields that are not consumed by the current connector path. See [`Plugins/Database/MolgenDB/README.md`](Plugins/Database/MolgenDB/README.md) for the field-by-field behavior.
 

@@ -80,7 +80,7 @@ GET  /getRecursiveFormById
 GET  /getFieldExtension
 GET  /getViewByProcessIdRowCount
 GET  /getViewByProcessId
-POST /exportDataset
+GET /exportDataset
 POST /importDataset
 POST /persistProcessTemplate
 POST /persistProcessForm
@@ -180,11 +180,14 @@ Swagger UI is optional; the route and OpenAPI generation are implemented in `Use
 | Plugin | Kind | Current routes |
 |---|---|---|
 | `PatientMaster` | Domain | `GET /getTableRowCount`, `GET /getPatientList`, `POST /persistPatient` |
-| `ProcessTracker` | Domain | `GET /getTreeByProcessId`, `GET /getProcessListById`, `GET /getProcessById`, `GET /getFormById`, `GET /getRecursiveFormById`, `GET /getFieldExtension`, `GET /getViewByProcessIdRowCount`, `GET /getViewByProcessId`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistRecursiveProcessForm`, `POST /exportDataset`, `POST /importDataset` |
+| `ProcessTracker` | Domain | `GET /getTreeById`, `GET /getProcessListById`, `GET /getProcessById`, `GET /getFormById`, `GET /getRecursiveFormById`, `GET /getFieldExtension`, `GET /getViewByProcessIdRowCount`, `GET /getViewByProcessId`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistRecursiveProcessForm`, `GET /exportDataset`, `POST /importDataset` |
 | `VariantFilter` | Domain | `GET /getSnvCache`, `POST /filterSnvData`, `POST /loadSnvData` |
 | `MolgenDB` | DataSource | No REST endpoints |
 
 This table describes the checked-in plugin manifests; endpoint ownership is not inferred from a legacy static route map.
+
+
+`GET /getTreeById` uses the required `pid` together with optional `template` (default `false`). With `template=true`, `pid` is a process-definition ID and the API builds the recursive template from `process_forms` and `form_form_fields`; with `template=false`, `pid` is a process-value ID and the API returns exactly that process instance with its instantiated child forms.
 
 ## 11. Tests and source of truth
 

@@ -47,7 +47,7 @@ The manifest is built in `src/Api/mod.rs` by `manifest()` and consumed by `Plugi
 
 | Method | Path | Contract summary |
 |---|---|---|
-| GET | `/getTreeByProcessId` | Reads a recursive process tree by process definition ID. `pid=<process UUID>` is required; optional `template=true/false` defaults to `false`. When `template=true`, every `process_value_id` property is removed recursively from the response. |
+| GET | `/getTreeById` | Reads one recursive process tree. `template=true` treats `pid` as a process-definition UUID and returns the reusable recursive template; `template=false` (default) treats `pid` as a process-value UUID and returns exactly that process instance. |
 | GET | `/getProcessListById` | Lists process templates or patient processes. `template` is required; `pid` is required when `template=false`, while `includeInactives` is used for template lists. |
 | GET | `/getProcessById` | Reads one process template or process instance. `template` and `pid` are required; `includeInactives` applies to template reads. |
 | GET | `/getFormById` | Reads one template or process form. `template`, `pid` and `fid` are required; `includeInactives` applies to template reads. |
@@ -58,15 +58,16 @@ The manifest is built in `src/Api/mod.rs` by `manifest()` and consumed by `Plugi
 | POST | `/persistProcessTemplate` | Deserializes a JSON array of process templates and persists it. Success is `204 No Content`. |
 | POST | `/persistProcessForm` | Deserializes process/patient identifiers and a form payload, then persists it. Success is `204 No Content`. |
 | POST | `/persistRecursiveProcessForm` | Deserializes process/patient identifiers and a recursive child form, then persists it. Success is `204 No Content`. |
-| POST | `/exportDataset` | Exports a process dataset; handler query fields are `path` and optional `template`. |
+| GET | `/exportDataset` | Exports a process dataset; handler query fields are `path` and optional `template`. |
 | POST | `/importDataset` | Imports Base64-encoded JSON dataset data; handler query fields are `data` and optional `template`. |
 
-For the manifest helper `get(...)`, the business query is exposed as the required multiline query parameter named `query` (except `getTreeByProcessId`, which declares `pid` and the optional `template` flag directly). The handler unwraps/decodes the query value and parses the fields shown above. Handlers that call `business_query_lower` lowercase the entire decoded business-query string (including values) before parsing; view/filter and dataset handlers use the case-preserving `business_query` path. For `getProcessListById`, `pid` is conditional: it is required for patient-process lists (`template=false`), not for process-template lists (`template=true`).
+For the manifest helper `get(...)`, the business query is exposed as the required multiline query parameter named `query` (except `getTreeById`, which declares `pid` and the optional `template` flag directly). The handler unwraps/decodes the query value and parses the fields shown above. Handlers that call `business_query_lower` lowercase the entire decoded business-query string (including values) before parsing; view/filter and dataset handlers use the case-preserving `business_query` path. For `getProcessListById`, `pid` is conditional: it is required for patient-process lists (`template=false`), not for process-template lists (`template=true`).
 
-### Startup-required versus additional route
+### Startup-required routes
 
-`UserApi/src/ApiHelper/ApiStartUp.rs` currently requires these 12 ProcessTracker routes for application readiness:
+`UserApi/src/ApiHelper/ApiStartUp.rs` currently requires these 13 ProcessTracker routes for application readiness:
 
+- `GET /getTreeById`
 - `GET /getProcessListById`
 - `GET /getProcessById`
 - `GET /getFormById`
@@ -74,13 +75,13 @@ For the manifest helper `get(...)`, the business query is exposed as the require
 - `GET /getFieldExtension`
 - `GET /getViewByProcessIdRowCount`
 - `GET /getViewByProcessId`
-- `POST /exportDataset`
+- `GET /exportDataset`
 - `POST /importDataset`
 - `POST /persistProcessTemplate`
 - `POST /persistProcessForm`
 - `POST /persistRecursiveProcessForm`
 
-`GET /getTreeByProcessId` is a valid manifest endpoint but is not currently in that required list. The startup gate resolves route ownership by method/path in the plugin catalog rather than by checking the plugin name.
+`GET /getTreeById` is included in the startup-required list. The startup gate resolves route ownership by method/path in the plugin catalog rather than by checking the plugin name.
 
 ## Layer and source layout
 
@@ -133,6 +134,6 @@ Use the platform-specific library suffix (`.so`, `.dylib` or `.dll`). Scenario a
 ## Contract details to keep aligned
 
 - The current plugin package version is `2.0.1`; the logical manifest contract is SDK contract version `8`; the binary ABI remains version `2`.
-- `POST /exportDataset` and `POST /importDataset` are created with the shared SDK `post()` helper, which declares `application/json` and the shared JSON body limit. Their current handlers, however, parse `path`/`data` from the `query` parameter and do not deserialize `request.body`. Keep this descriptor/handler mismatch visible until it is deliberately resolved in source.
-- The `GET /getTreeByProcessId` route is in the plugin manifest but not in the current startup-required endpoint list.
+- `GET /exportDataset` is registered through the GET descriptor and `POST /importDataset` through the POST helper. Both handlers currently read `path`/`data` from the `query` parameter and do not deserialize `request.body`; clients must follow this query-based handler contract.
+- The `GET /getTreeById` route is registered in the manifest and required by the startup-readiness gate.
 - ProcessTracker is the fachliche Eigentümer of process/form tracking behavior; it consumes patient identity through identifiers/principal data but does not become the owner of patient master data.

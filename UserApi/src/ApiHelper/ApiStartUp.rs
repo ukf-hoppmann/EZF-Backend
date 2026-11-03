@@ -46,7 +46,7 @@ pub const REQUIRED_API_ENDPOINTS: &[(PluginHttpMethod, &str)] = &[
     (PluginHttpMethod::Get, "/getTableRowCount"),
     (PluginHttpMethod::Get, "/getPatientList"),
     (PluginHttpMethod::Post, "/persistPatient"),
-    (PluginHttpMethod::Get, "/getTreeByProcessId"),
+    (PluginHttpMethod::Get, "/getTreeById"),
     (PluginHttpMethod::Get, "/getProcessListById"),
     (PluginHttpMethod::Get, "/getProcessById"),
     (PluginHttpMethod::Get, "/getFormById"),
