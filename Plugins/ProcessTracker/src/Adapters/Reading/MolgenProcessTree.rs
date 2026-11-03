@@ -142,7 +142,9 @@ fn read_rows(result_set: ResultSet, template: bool) -> Result<Vec<Value>, String
                     return Err("process-value ID is NULL for an instance tree".to_owned());
                 }
                 (_, Some(_)) => {
-                    return Err("process-tree column 'process_value_id' has an unexpected type".to_owned());
+                    return Err(
+                        "process-tree column 'process_value_id' has an unexpected type".to_owned()
+                    );
                 }
                 (_, None) => {
                     return Err("process-tree column 'process_value_id' is missing".to_owned());
@@ -159,10 +161,7 @@ fn read_rows(result_set: ResultSet, template: bool) -> Result<Vec<Value>, String
 }
 
 impl ProcessTreeSource for MolgenProcessSource {
-    fn get_tree_by_id(
-        &self,
-        request: &GetTreeByIdRequest
-    ) -> Result<Vec<Value>, String> {
+    fn get_tree_by_id(&self, request: &GetTreeByIdRequest) -> Result<Vec<Value>, String> {
         read_rows(execute_query(build_query(request)?)?, request.template)
     }
 }
@@ -176,9 +175,9 @@ mod tests {
     #[test]
     fn query_selects_the_template_or_instance_sql_by_mode() {
         let process_id = Uuid::from_u128(1);
-        let query = build_query(
-            &(GetTreeByIdRequest { id: process_id, template: false })
-        ).expect("process tree SQL must be embedded");
+        let query = build_query(&(GetTreeByIdRequest { id: process_id, template: false })).expect(
+            "process tree SQL must be embedded"
+        );
 
         assert_eq!(query.parameters.len(), 1);
         assert_eq!(query.columns.len(), 2);
@@ -190,13 +189,16 @@ mod tests {
         assert!(!query.statement.contains("text_values"));
         assert!(!query.statement.contains("field_value"));
 
-        let template_query = build_query(&GetTreeByIdRequest { id: process_id, template: true })
-            .expect("template SQL must be embedded");
+        let template_query = build_query(
+            &(GetTreeByIdRequest { id: process_id, template: true })
+        ).expect("template SQL must be embedded");
         assert!(template_query.statement.contains("TemplateFormTree"));
         assert!(template_query.statement.contains("cpf.process_id = @processId"));
         assert!(template_query.statement.contains("process_definition.id = @processId"));
         assert!(template_query.statement.contains("form_form_fields"));
-        assert!(template_query.statement.contains("CAST(NULL AS UNIQUEIDENTIFIER) AS process_value_id"));
+        assert!(
+            template_query.statement.contains("CAST(NULL AS UNIQUEIDENTIFIER) AS process_value_id")
+        );
     }
 
     #[test]
@@ -301,28 +303,31 @@ mod tests {
         assert_eq!(options[0]["value"]["active"][0], "88888888-8888-8888-8888-888888888888");
     }
 
-
     #[test]
     fn template_query_accepts_a_null_process_value_column_and_builds_one_tree() {
-        let process_json = serde_json::json!({
+        let process_json =
+            serde_json::json!({
             "process_id": "11111111-1111-1111-1111-111111111111",
             "process_name": "Template process",
             "forms": []
         }).to_string();
-        let trees = read_rows(ResultSet {
-            rows: vec![DatabaseRow {
-                columns: vec![
-                    DatabaseColumn {
-                        name: "process_value_id".to_owned(),
-                        value: DatabaseValue::Null(DatabaseType::Uuid),
-                    },
-                    DatabaseColumn {
-                        name: "process_json".to_owned(),
-                        value: DatabaseValue::Text(process_json),
-                    }
-                ],
-            }],
-        }, true).expect("template result must allow a NULL process-value ID");
+        let trees = read_rows(
+            ResultSet {
+                rows: vec![DatabaseRow {
+                    columns: vec![
+                        DatabaseColumn {
+                            name: "process_value_id".to_owned(),
+                            value: DatabaseValue::Null(DatabaseType::Uuid),
+                        },
+                        DatabaseColumn {
+                            name: "process_json".to_owned(),
+                            value: DatabaseValue::Text(process_json),
+                        }
+                    ],
+                }],
+            },
+            true
+        ).expect("template result must allow a NULL process-value ID");
 
         assert_eq!(trees.len(), 1);
         assert_eq!(trees[0]["process_id"], "11111111-1111-1111-1111-111111111111");
@@ -331,20 +336,23 @@ mod tests {
 
     #[test]
     fn invalid_process_json_is_reported() {
-        let result = read_rows(ResultSet {
-            rows: vec![DatabaseRow {
-                columns: vec![
-                    DatabaseColumn {
-                        name: "process_value_id".to_owned(),
-                        value: DatabaseValue::Uuid(Uuid::from_u128(1)),
-                    },
-                    DatabaseColumn {
-                        name: "process_json".to_owned(),
-                        value: DatabaseValue::Text("not-json".to_owned()),
-                    }
-                ],
-            }],
-        }, false);
+        let result = read_rows(
+            ResultSet {
+                rows: vec![DatabaseRow {
+                    columns: vec![
+                        DatabaseColumn {
+                            name: "process_value_id".to_owned(),
+                            value: DatabaseValue::Uuid(Uuid::from_u128(1)),
+                        },
+                        DatabaseColumn {
+                            name: "process_json".to_owned(),
+                            value: DatabaseValue::Text("not-json".to_owned()),
+                        }
+                    ],
+                }],
+            },
+            false
+        );
 
         assert!(result.unwrap_err().contains("invalid JSON"));
     }

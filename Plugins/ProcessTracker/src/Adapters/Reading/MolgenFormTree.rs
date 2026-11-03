@@ -137,8 +137,11 @@ pub(crate) fn nest_template_child_forms(dataset: &mut Value) {
             };
             let mut nested = Vec::new();
             for child in children {
-                if child.get("__parent_tree_node_id").and_then(Value::as_str) == Some(node_id.as_str())
-                    && child.get("__parent_field_id").and_then(Value::as_str) == Some(field_id.as_str())
+                if
+                    child.get("__parent_tree_node_id").and_then(Value::as_str) ==
+                        Some(node_id.as_str()) &&
+                    child.get("__parent_field_id").and_then(Value::as_str) ==
+                        Some(field_id.as_str())
                 {
                     let mut child = child.clone();
                     attach(&mut child, children);
@@ -172,7 +175,6 @@ pub(crate) fn nest_template_child_forms(dataset: &mut Value) {
     process.insert("forms".to_owned(), Value::Array(roots));
 }
 
-
 #[cfg(test)]
 mod template_tree_tests {
     use super::*;
@@ -180,7 +182,8 @@ mod template_tree_tests {
 
     #[test]
     fn template_tree_nests_definition_children_without_instance_ids() {
-        let mut dataset = json!({
+        let mut dataset =
+            json!({
             "process": {
                 "process_id": "11111111-1111-1111-1111-111111111111",
                 "forms": [

@@ -25,11 +25,7 @@ use crate::{
     Application::{
         dataset_export::{ ExportDatasetRequest, export_dataset_with },
         dataset_import::{ ImportDatasetRequest, import_dataset_with },
-        process_tree::{
-            GetTreeByIdError,
-            GetTreeByIdRequest,
-            get_tree_by_id_with,
-        },
+        process_tree::{ GetTreeByIdError, GetTreeByIdRequest, get_tree_by_id_with },
         field_extensions::{
             GetFieldExtensionError,
             GetFieldExtensionRequest,
@@ -230,7 +226,9 @@ pub(crate) fn manifest() -> PluginManifest {
             .documented(
                 TITLE,
                 "Returns a recursive process template or one process-instance tree by ID",
-                Some("Query: pid={processId when template=true / processValueId when template=false}[&template=true/false]; template defaults to false")
+                Some(
+                    "Query: pid={processId when template=true / processValueId when template=false}[&template=true/false]; template defaults to false"
+                )
             )
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
@@ -243,7 +241,9 @@ pub(crate) fn manifest() -> PluginManifest {
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
                     ::required("pid")
-                    .documented("Process-definition UUID when template=true; process-value UUID when template=false")
+                    .documented(
+                        "Process-definition UUID when template=true; process-value UUID when template=false"
+                    )
             ),
         PluginContracts::ApiContract::PluginEndpointDescriptor
             ::get("get-process-list-by-id", "/getProcessListById")
@@ -255,7 +255,9 @@ pub(crate) fn manifest() -> PluginManifest {
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
                     ::required("template")
-                    .documented("Whether process templates or patient process instances are requested")
+                    .documented(
+                        "Whether process templates or patient process instances are requested"
+                    )
             )
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
@@ -707,13 +709,23 @@ fn parse_tree_id_query(query: &str) -> Result<(Uuid, bool), PluginEndpointError>
             "Expected pid=<process definition UUID when template=true, process-value UUID when template=false>"
         )
     })?;
-    let id = raw_id.parse::<Uuid>().map_err(|error| {
-        PluginEndpointError::bad_request(
-            if template { "invalid_process_id" } else { "invalid_process_value_id" },
-            if template { "Process ID must be a UUID" } else { "Process value ID must be a UUID" },
-            error.to_string()
-        )
-    })?;
+    let id = raw_id
+        .parse::<Uuid>()
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                if template {
+                    "invalid_process_id"
+                } else {
+                    "invalid_process_value_id"
+                },
+                if template {
+                    "Process ID must be a UUID"
+                } else {
+                    "Process value ID must be a UUID"
+                },
+                error.to_string()
+            )
+        })?;
 
     Ok((id, template))
 }
@@ -1520,9 +1532,9 @@ mod process_tree_query_tests {
 
     #[test]
     fn tree_query_accepts_process_definition_and_process_value_modes() {
-        let (parsed, template) = parse_tree_id_query(
-            &format!("pid={ID}&template=true")
-        ).expect("template=true should parse");
+        let (parsed, template) = parse_tree_id_query(&format!("pid={ID}&template=true")).expect(
+            "template=true should parse"
+        );
         assert_eq!(parsed.to_string(), ID);
         assert!(template);
 

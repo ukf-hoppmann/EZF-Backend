@@ -13,10 +13,7 @@ pub(crate) struct GetTreeByIdRequest {
 }
 
 pub(crate) trait ProcessTreeSource: Send + Sync {
-    fn get_tree_by_id(
-        &self,
-        request: &GetTreeByIdRequest
-    ) -> Result<Vec<Value>, String>;
+    fn get_tree_by_id(&self, request: &GetTreeByIdRequest) -> Result<Vec<Value>, String>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,9 +53,7 @@ pub(crate) fn get_tree_by_id_with(
     source: &dyn ProcessTreeSource,
     request: &GetTreeByIdRequest
 ) -> Result<Vec<Value>, GetTreeByIdError> {
-    let mut trees = source
-        .get_tree_by_id(request)
-        .map_err(GetTreeByIdError::Source)?;
+    let mut trees = source.get_tree_by_id(request).map_err(GetTreeByIdError::Source)?;
 
     if request.template {
         for tree in &mut trees {
@@ -76,10 +71,7 @@ mod tests {
     struct FakeSource;
 
     impl ProcessTreeSource for FakeSource {
-        fn get_tree_by_id(
-            &self,
-            request: &GetTreeByIdRequest
-        ) -> Result<Vec<Value>, String> {
+        fn get_tree_by_id(&self, request: &GetTreeByIdRequest) -> Result<Vec<Value>, String> {
             if request.template {
                 assert_eq!(request.id.to_string(), "11111111-1111-1111-1111-111111111111");
             } else {
@@ -147,10 +139,7 @@ mod tests {
     struct EmptySource;
 
     impl ProcessTreeSource for EmptySource {
-        fn get_tree_by_id(
-            &self,
-            _request: &GetTreeByIdRequest
-        ) -> Result<Vec<Value>, String> {
+        fn get_tree_by_id(&self, _request: &GetTreeByIdRequest) -> Result<Vec<Value>, String> {
             Ok(Vec::new())
         }
     }
