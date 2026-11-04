@@ -35,6 +35,8 @@ use PluginContracts::{
         PluginEndpointResponse,
         PluginHeader,
         PluginHttpMethod,
+        PluginKind,
+        PluginManifest,
         PluginPrincipal,
         PluginQueryParameterDescriptor,
         MAX_PLUGIN_REQUEST_BODY_BYTES,
@@ -70,7 +72,7 @@ use rocket_okapi::okapi::{
     },
 };
 use schemars::schema::{ InstanceType, SchemaObject };
-use serde_json::Value;
+use serde_json::{ json, Value };
 use std::{ io::Cursor, panic::{ AssertUnwindSafe, catch_unwind }, time::Instant };
 
 /// Opt-in timing for the dynamic REST handler. AUTH_TIMING separately measures authentication
@@ -389,7 +391,10 @@ fn openapi_query_parameter(parameter: &PluginQueryParameterDescriptor) -> RefOr<
     })
 }
 
-fn openapi_operation(plugin_name: &str, endpoint: &PluginEndpointDescriptor) -> Operation {
+fn openapi_operation(
+    plugin_manifest: &PluginManifest,
+    endpoint: &PluginEndpointDescriptor
+) -> Operation {
     let request_body = endpoint.consumes.as_deref().map(|content_type| {
         let request_body_contract = endpoint.request_body.as_ref();
 
@@ -454,22 +459,62 @@ fn openapi_operation(plugin_name: &str, endpoint: &PluginEndpointDescriptor) -> 
         );
     }
 
-    Operation {
-        operation_id: Some(format!("{}_{}", plugin_name, endpoint.id.replace('-', "_"))),
-        tags: vec![endpoint.tag.clone().unwrap_or_else(|| plugin_name.to_owned())],
+    let mut operation = Operation {
+        operation_id: Some(
+            format!("{}_{}", plugin_manifest.name, endpoint.id.replace('-', "_"))
+        ),
+        tags: vec![
+            endpoint.tag.clone().unwrap_or_else(|| plugin_manifest.name.clone()),
+        ],
         summary: endpoint.summary.clone(),
         description: endpoint.description.clone(),
         parameters: endpoint.query_parameters.iter().map(openapi_query_parameter).collect(),
         request_body,
         responses,
         ..Default::default()
+    };
+
+    // Keep the OpenAPI tag text contract-neutral. Swagger UI uses this extension to add a
+    // visually separated "(domain plugin)" suffix to the matching tag heading.
+    if plugin_manifest.kind == PluginKind::Domain {
+        operation.extensions.insert(
+            "x-ezf-plugin-kind".to_owned(),
+            Value::String("domain".to_owned())
+        );
+        // Deliberately expose only the small, presentation-safe subset needed by Swagger UI.
+        // The complete manifest remains behind the existing authenticated catalog endpoint.
+        let mut plugin_info = json!({
+            "name": plugin_manifest.name,
+            "version": plugin_manifest.version,
+            "endpointCount": plugin_manifest.endpoints.len(),
+        });
+        if let Some(description) = plugin_manifest.description.as_deref() {
+            // Keep this extension allow-listed and plain-text; the Swagger UI renders it via
+            // textContent, never as HTML or Markdown.
+            plugin_info["description"] = Value::String(description.to_owned());
+        }
+        operation.extensions.insert(
+            "x-ezf-plugin-info".to_owned(),
+            plugin_info
+        );
     }
+
+    operation
 }
 
 #[derive(Clone)]
 struct PluginEndpointHandler {
     endpoint: PluginEndpointDescriptor,
     base_path: String,
+}
+
+fn spec_plugin_manifest<'a>(
+    catalog: &'a PluginCatalog,
+    plugin_name: &str
+) -> Result<&'a PluginManifest, String> {
+    catalog.plugins
+        .get(plugin_name)
+        .ok_or_else(|| format!("Plugin '{}' is missing from its catalog", plugin_name))
 }
 
 pub(crate) struct PluginRouteFactory;
@@ -526,7 +571,8 @@ impl PluginRouteFactory {
 
         for binding in &catalog.endpoints {
             let endpoint = &binding.endpoint;
-            let operation = openapi_operation(&binding.plugin_name, endpoint);
+            let plugin_manifest = spec_plugin_manifest(catalog, &binding.plugin_name)?;
+            let operation = openapi_operation(plugin_manifest, endpoint);
             let path_item = spec.paths.entry(endpoint.path.clone()).or_default();
             let slot = PluginRouteFactory::operation_slot(path_item, endpoint.method);
 
@@ -698,7 +744,64 @@ impl Handler for PluginEndpointHandler {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use PluginContracts::ApiContract::{ PluginKind, PluginManifest };
+    #[test]
+    fn domain_plugin_openapi_operation_is_marked_without_changing_its_tag() {
+        let mut manifest = PluginManifest::new("PatientMaster", "1.0.0", PluginKind::Domain);
+        manifest.endpoints.push(
+            PluginEndpointDescriptor::get("get-patients", "/getPatients")
+                .documented("Patient master data", "Returns patients", None::<String>)
+        );
+
+        let catalog = PluginCatalog::from_manifests([manifest]).unwrap();
+        let mut spec = OpenApi::new();
+        PluginRouteFactory::extend_openapi(&mut spec, &catalog).unwrap();
+
+        let value = serde_json::to_value(spec).unwrap();
+        let operation = &value["paths"]["/getPatients"]["get"];
+        assert_eq!(operation["tags"][0], "Patient master data");
+        assert_eq!(operation["x-ezf-plugin-kind"], "domain");
+        assert_eq!(operation["x-ezf-plugin-info"]["name"], "PatientMaster");
+        assert_eq!(operation["x-ezf-plugin-info"]["version"], "1.0.0");
+        assert_eq!(operation["x-ezf-plugin-info"]["endpointCount"], 1);
+        assert_eq!(operation["x-ezf-plugin-info"].as_object().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn domain_plugin_description_is_exposed_as_optional_swagger_metadata() {
+        let mut manifest = PluginManifest::new("PatientMaster", "1.0.0", PluginKind::Domain)
+            .with_description("Provides access to patient master data and patient records.");
+        manifest.endpoints.push(
+            PluginEndpointDescriptor::get("get-patients", "/getPatients")
+                .documented("Patient master data", "Returns patients", None::<String>)
+        );
+
+        let catalog = PluginCatalog::from_manifests([manifest]).unwrap();
+        let mut spec = OpenApi::new();
+        PluginRouteFactory::extend_openapi(&mut spec, &catalog).unwrap();
+
+        let value = serde_json::to_value(spec).unwrap();
+        let info = &value["paths"]["/getPatients"]["get"]["x-ezf-plugin-info"];
+        assert_eq!(info["description"], "Provides access to patient master data and patient records.");
+        assert_eq!(info["name"], "PatientMaster");
+        assert_eq!(info["version"], "1.0.0");
+        assert_eq!(info["endpointCount"], 1);
+        assert_eq!(info.as_object().unwrap().len(), 4);
+    }
+
+    #[test]
+    fn data_source_plugin_openapi_operation_is_not_marked_as_domain() {
+        let mut manifest = PluginManifest::new("ExampleDataSource", "1.0.0", PluginKind::DataSource);
+        manifest.endpoints.push(PluginEndpointDescriptor::get("list", "/list"));
+
+        let catalog = PluginCatalog::from_manifests([manifest]).unwrap();
+        let mut spec = OpenApi::new();
+        PluginRouteFactory::extend_openapi(&mut spec, &catalog).unwrap();
+
+        let value = serde_json::to_value(spec).unwrap();
+        let operation = &value["paths"]["/list"]["get"];
+        assert!(operation.get("x-ezf-plugin-kind").is_none());
+        assert!(operation.get("x-ezf-plugin-info").is_none());
+    }
 
     #[test]
     fn openapi_extension_does_not_duplicate_response_keys() {

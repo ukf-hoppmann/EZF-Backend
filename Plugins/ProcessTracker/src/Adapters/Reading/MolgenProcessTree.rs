@@ -209,6 +209,7 @@ mod tests {
         assert!(template_query.statement.contains("@includeInactive"));
         assert!(template_query.statement.contains("TemplateFormTree"));
         assert!(template_query.statement.contains("form_form_fields"));
+        assert!(template_query.statement.contains("field_definition.active AS active"));
 
         let value_id = Uuid::from_u128(2);
         let instance_query = build_query(
@@ -249,6 +250,7 @@ mod tests {
                             "field_id": "55555555-5555-5555-5555-555555555555",
                             "field_name": "Root|$|Child",
                             "field_label": "Child",
+                            "active": false,
                             "child_form_id": "66666666-6666-6666-6666-666666666666",
                             "field_options": [
                                 {
@@ -277,7 +279,8 @@ mod tests {
                         {
                             "field_id": "88888888-8888-8888-8888-888888888888",
                             "field_name": "Child|$|Name",
-                            "field_label": "Name"
+                            "field_label": "Name",
+                            "active": true
                         },
                         {
                             "field_id": "99999999-9999-9999-9999-999999999999",
@@ -309,7 +312,9 @@ mod tests {
             tree["forms"][0]["form_fields"][0]["child_forms"][0]["form_value_id"],
             "77777777-7777-7777-7777-777777777777"
         );
+        assert_eq!(tree["forms"][0]["form_fields"][0]["active"], false);
         let child = &tree["forms"][0]["form_fields"][0]["child_forms"][0];
+        assert_eq!(child["form_fields"][0]["active"], true);
         assert!(
             child
                 .get("parent_form_value_id")

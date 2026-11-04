@@ -150,6 +150,8 @@ pub(crate) fn manifest() -> PluginManifest {
         "PatientMaster",
         env!("CARGO_PKG_VERSION"),
         PluginKind::Domain
+    ).with_description(
+        "Provides access to patient master data, including patient records and patient-list queries."
     );
 
     manifest.endpoints = vec![

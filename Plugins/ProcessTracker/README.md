@@ -47,7 +47,7 @@ The manifest is built in `src/Api/mod.rs` by `manifest()` and consumed by `Plugi
 
 | Method | Path | Contract summary |
 |---|---|---|
-| GET | `/getTreeByProcessId` | Reads a recursive process template by process-definition UUID (`pid`). Optional `includeInactives` (default `false`) includes the latest process, form and field definitions and relationships even when they are inactive. |
+| GET | `/getTreeByProcessId` | Reads a recursive process template by process-definition UUID (`pid`). Each `form_fields` entry includes the field definition's `active` flag. Optional `includeInactives` (default `false`) includes the latest process, form and field definitions and relationships even when they are inactive. |
 | GET | `/getTreeByProcessValueId` | Reads exactly one recursive process instance by process-value UUID (`pid`). |
 | GET | `/getProcessListById` | Lists process templates or patient processes. `template` is required; `pid` is required when `template=false`, while `includeInactives` is used for template lists. |
 | GET | `/getProcessById` | Reads one process template or process instance. `template` and `pid` are required; `includeInactives` applies to template reads. |

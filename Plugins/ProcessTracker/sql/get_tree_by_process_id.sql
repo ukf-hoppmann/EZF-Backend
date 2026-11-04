@@ -174,6 +174,7 @@ SELECT
                             CONVERT(NVARCHAR(36), field_definition.id) AS field_id,
                             field_definition.field_name,
                             field_definition.field_label,
+                            field_definition.active AS active,
                             (
                                 SELECT TOP (1)
                                     CONVERT(NVARCHAR(36), child_form.form_id)

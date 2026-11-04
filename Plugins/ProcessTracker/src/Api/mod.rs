@@ -223,6 +223,8 @@ pub(crate) fn manifest() -> PluginManifest {
         "ProcessTracker",
         env!("CARGO_PKG_VERSION"),
         PluginKind::Domain
+    ).with_description(
+        "Provides access to process definitions, process instances, and their recursive forms and fields."
     );
 
     manifest.endpoints = vec![

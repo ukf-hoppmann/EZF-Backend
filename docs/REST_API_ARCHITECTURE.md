@@ -187,7 +187,7 @@ Swagger UI is optional; the route and OpenAPI generation are implemented in `Use
 This table describes the checked-in plugin manifests; endpoint ownership is not inferred from a legacy static route map.
 
 
-`GET /getTreeByProcessId` accepts a process-definition UUID as `pid` and an optional `includeInactives` flag (default `false`) to include the latest process/form/field definitions and relationships even when they are inactive while building the recursive template from `process_forms` and `form_form_fields`. `GET /getTreeByProcessValueId` accepts a process-value UUID as `pid` and returns exactly that process instance with its instantiated child forms. The routes have separate contracts; neither uses a `template` query parameter.
+`GET /getTreeByProcessId` accepts a process-definition UUID as `pid` and an optional `includeInactives` flag (default `false`) to include the latest process/form/field definitions and relationships even when they are inactive while building the recursive template from `process_forms` and `form_form_fields`. Every `form_fields` entry exposes the field definition's `active` flag. `GET /getTreeByProcessValueId` accepts a process-value UUID as `pid` and returns exactly that process instance with its instantiated child forms. The routes have separate contracts; neither uses a `template` query parameter.
 
 ## 11. Tests and source of truth
 

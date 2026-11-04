@@ -92,6 +92,9 @@ impl IPlugin for MolgenDb {
 
     fn manifest(&self) -> PluginManifest {
         PluginManifest::new(self.name(), env!("CARGO_PKG_VERSION"), PluginKind::DataSource)
+            .with_description(
+                "Provides the configured MolgenDB database capability to domain plugins."
+            )
     }
 
     fn on_load(&mut self) -> bool {

@@ -187,7 +187,7 @@ Swagger UI ist optional; Route- und OpenAPI-Erzeugung sind in `UserApi/src/ApiHe
 Die Tabelle beschreibt die aktuell eingecheckten Plugin-Manifeste. Die Zuordnung wird nicht aus einer alten statischen Route-Tabelle abgeleitet.
 
 
-`GET /getTreeByProcessId` erwartet als `pid` eine Prozessdefinitions-UUID und unterstützt optional `includeInactives` (Standard `false`), um jeweils den neuesten Stand der Prozess-, Formular- und Felddefinitionen sowie ihrer Beziehungen auch dann einzubeziehen, wenn diese inaktiv sind. `GET /getTreeByProcessValueId` erwartet als `pid` eine Prozesswert-UUID und liefert genau diese Prozessinstanz einschließlich ihrer instanziierten Unterformulare. Die Routen besitzen getrennte Verträge; ein Query-Parameter `template` wird nicht verwendet.
+`GET /getTreeByProcessId` erwartet als `pid` eine Prozessdefinitions-UUID und unterstützt optional `includeInactives` (Standard `false`), um jeweils den neuesten Stand der Prozess-, Formular- und Felddefinitionen sowie ihrer Beziehungen auch dann einzubeziehen, wenn diese inaktiv sind. Jeder Eintrag in `form_fields` gibt das `active`-Flag der Felddefinition aus. `GET /getTreeByProcessValueId` erwartet als `pid` eine Prozesswert-UUID und liefert genau diese Prozessinstanz einschließlich ihrer instanziierten Unterformulare. Die Routen besitzen getrennte Verträge; ein Query-Parameter `template` wird nicht verwendet.
 
 ## 11. Tests und Source of Truth
 

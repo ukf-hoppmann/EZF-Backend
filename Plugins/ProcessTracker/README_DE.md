@@ -47,7 +47,7 @@ Das Manifest wird in `src/Api/mod.rs` durch `manifest()` erzeugt. `PluginHost` u
 
 | Methode | Pfad | Vertragsbeschreibung |
 |---|---|---|
-| GET | `/getTreeByProcessId` | Liest einen rekursiven Prozessvorlagenbaum anhand der Prozessdefinitions-UUID (`pid`). Der optionale Parameter `includeInactives` (Standard `false`) berücksichtigt jeweils den neuesten Stand der Prozess-, Formular- und Felddefinitionen sowie ihrer Beziehungen, auch wenn diese inaktiv sind. |
+| GET | `/getTreeByProcessId` | Liest einen rekursiven Prozessvorlagenbaum anhand der Prozessdefinitions-UUID (`pid`). Jeder Eintrag in `form_fields` enthält das `active`-Flag der Felddefinition. Der optionale Parameter `includeInactives` (Standard `false`) berücksichtigt jeweils den neuesten Stand der Prozess-, Formular- und Felddefinitionen sowie ihrer Beziehungen, auch wenn diese inaktiv sind. |
 | GET | `/getTreeByProcessValueId` | Liest genau einen rekursiven Prozessinstanzbaum anhand der Prozesswert-UUID (`pid`). |
 | GET | `/getProcessListById` | Listet Prozessvorlagen oder Patientenprozesse. `template` ist erforderlich; `pid` ist bei `template=false` erforderlich, während `includeInactives` für Vorlagenlisten verwendet wird. |
 | GET | `/getProcessById` | Liest eine Prozessvorlage oder Prozessinstanz. `template` und `pid` sind erforderlich; `includeInactives` gilt für Vorlagenabfragen. |
