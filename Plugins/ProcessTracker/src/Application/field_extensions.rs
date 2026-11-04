@@ -15,9 +15,7 @@ pub(crate) struct GetFieldExtensionRequest {
 
 impl GetFieldExtensionRequest {
     pub(crate) fn requests_unique_values(&self) -> bool {
-        self.option_names
-            .iter()
-            .any(|name| name.eq_ignore_ascii_case("unique_fieldvalue"))
+        self.option_names.iter().any(|name| name.eq_ignore_ascii_case("unique_fieldvalue"))
     }
 }
 
@@ -73,9 +71,11 @@ mod tests {
         ) -> Result<Option<FieldExtensions>, String> {
             assert_eq!(user_id, "user-1");
             assert!(request.requests_unique_values());
-            Ok(Some(FieldExtensions {
-                unique_field_values: Some(vec![serde_json::json!("A")]),
-            }))
+            Ok(
+                Some(FieldExtensions {
+                    unique_field_values: Some(vec![serde_json::json!("A")]),
+                })
+            )
         }
     }
 
@@ -90,8 +90,9 @@ mod tests {
 
     #[test]
     fn service_returns_extensions() {
-        let result = get_field_extension_with(&FakeSource, "user-1", &request())
-            .expect("extensions should be returned");
+        let result = get_field_extension_with(&FakeSource, "user-1", &request()).expect(
+            "extensions should be returned"
+        );
 
         assert_eq!(result.unique_field_values, Some(vec![serde_json::json!("A")]));
     }

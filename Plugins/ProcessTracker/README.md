@@ -8,7 +8,7 @@
 | Library type | `cdylib` |
 | ABI | Plugin ABI V2 (`2`) |
 | Manifest contract | version `8` |
-| Manifest endpoints | 13 (12 are currently in the API startup-required route list) |
+| Manifest endpoints | 14 (all 14 are in the API startup-required route list) |
 
 `ProcessTracker` owns the process/form domain capability: process templates, patient process instances, form trees and fields, process-oriented patient views, dataset import/export, and form persistence. It is a Domain plugin, not a Rocket service and not a database-driver plugin.
 
@@ -47,7 +47,8 @@ The manifest is built in `src/Api/mod.rs` by `manifest()` and consumed by `Plugi
 
 | Method | Path | Contract summary |
 |---|---|---|
-| GET | `/getTreeById` | Reads one recursive process tree. `template=true` treats `pid` as a process-definition UUID and returns the reusable recursive template; `template=false` (default) treats `pid` as a process-value UUID and returns exactly that process instance. |
+| GET | `/getTreeByProcessId` | Reads a recursive process template by process-definition UUID (`pid`). Optional `includeInactives` (default `false`) includes the latest process, form and field definitions and relationships even when they are inactive. |
+| GET | `/getTreeByProcessValueId` | Reads exactly one recursive process instance by process-value UUID (`pid`). |
 | GET | `/getProcessListById` | Lists process templates or patient processes. `template` is required; `pid` is required when `template=false`, while `includeInactives` is used for template lists. |
 | GET | `/getProcessById` | Reads one process template or process instance. `template` and `pid` are required; `includeInactives` applies to template reads. |
 | GET | `/getFormById` | Reads one template or process form. `template`, `pid` and `fid` are required; `includeInactives` applies to template reads. |
@@ -61,13 +62,14 @@ The manifest is built in `src/Api/mod.rs` by `manifest()` and consumed by `Plugi
 | GET | `/exportDataset` | Exports a process dataset; handler query fields are `path` and optional `template`. |
 | POST | `/importDataset` | Imports Base64-encoded JSON dataset data; handler query fields are `data` and optional `template`. |
 
-For the manifest helper `get(...)`, the business query is exposed as the required multiline query parameter named `query` (except `getTreeById`, which declares `pid` and the optional `template` flag directly). The handler unwraps/decodes the query value and parses the fields shown above. Handlers that call `business_query_lower` lowercase the entire decoded business-query string (including values) before parsing; view/filter and dataset handlers use the case-preserving `business_query` path. For `getProcessListById`, `pid` is conditional: it is required for patient-process lists (`template=false`), not for process-template lists (`template=true`).
+For the manifest helper `get(...)`, the business query is exposed as the required multiline query parameter named `query` (except `getTreeByProcessId` and `getTreeByProcessValueId`, which declare their `pid` parameter directly; only the process-definition route additionally declares optional `includeInactives`). The handler unwraps/decodes the query value and parses the fields shown above. Handlers that call `business_query_lower` lowercase the entire decoded business-query string (including values) before parsing; view/filter and dataset handlers use the case-preserving `business_query` path. For `getProcessListById`, `pid` is conditional: it is required for patient-process lists (`template=false`), not for process-template lists (`template=true`).
 
 ### Startup-required routes
 
-`UserApi/src/ApiHelper/ApiStartUp.rs` currently requires these 13 ProcessTracker routes for application readiness:
+`UserApi/src/ApiHelper/ApiStartUp.rs` currently requires these 14 ProcessTracker routes for application readiness:
 
-- `GET /getTreeById`
+- `GET /getTreeByProcessId`
+- `GET /getTreeByProcessValueId`
 - `GET /getProcessListById`
 - `GET /getProcessById`
 - `GET /getFormById`
@@ -81,7 +83,7 @@ For the manifest helper `get(...)`, the business query is exposed as the require
 - `POST /persistProcessForm`
 - `POST /persistRecursiveProcessForm`
 
-`GET /getTreeById` is included in the startup-required list. The startup gate resolves route ownership by method/path in the plugin catalog rather than by checking the plugin name.
+Both tree routes are included in the startup-required list. The startup gate resolves route ownership by method/path in the plugin catalog rather than by checking the plugin name.
 
 ## Layer and source layout
 
@@ -129,11 +131,11 @@ cargo build -p PluginTestHost -p PluginWorker --locked
 cargo run -p PluginTestHost -- inspect ./target/debug/libProcessTracker.so
 ```
 
-Use the platform-specific library suffix (`.so`, `.dylib` or `.dll`). Scenario and live database options are documented in [`../../PluginTestHost/README.md`](../../PluginTestHost/README.md).
+Use the platform-specific library suffix (`.so`, `.dylib` or `.dll`). Scenario and live database options are documented in [`../../Plugin-Platform/PluginTestHost/README.md`](../../Plugin-Platform/PluginTestHost/README.md).
 
 ## Contract details to keep aligned
 
 - The current plugin package version is `2.0.1`; the logical manifest contract is SDK contract version `8`; the binary ABI remains version `2`.
 - `GET /exportDataset` is registered through the GET descriptor and `POST /importDataset` through the POST helper. Both handlers currently read `path`/`data` from the `query` parameter and do not deserialize `request.body`; clients must follow this query-based handler contract.
-- The `GET /getTreeById` route is registered in the manifest and required by the startup-readiness gate.
+- `GET /getTreeByProcessId` and `GET /getTreeByProcessValueId` are registered as separate manifest routes and both are required by the startup-readiness gate.
 - ProcessTracker is the fachliche Eigentümer of process/form tracking behavior; it consumes patient identity through identifiers/principal data but does not become the owner of patient master data.

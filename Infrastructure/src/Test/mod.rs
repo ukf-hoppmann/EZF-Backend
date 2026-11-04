@@ -104,7 +104,6 @@ mod infrastructure_integration_tests {
         Ok(())
     }
 
-
     fn test_plugin_host() -> TestResult<PluginHostInstance> {
         let mut config = PluginHostConfig::default();
         config.plugin_root = runtime_plugin_root();
@@ -113,10 +112,12 @@ mod infrastructure_integration_tests {
         config.process_executor = ProcessExecutorConfig::default();
 
         let host = PluginHostInstance::new(config);
-        host.register_database_executor(
-            crate::Datasource::DatabaseExecutor::execute_database_callback,
-            crate::Datasource::DatabaseExecutor::free_database_callback_buffer
-        ).map_err(anyhow::Error::msg)?;
+        host
+            .register_database_executor(
+                crate::Datasource::DatabaseExecutor::execute_database_callback,
+                crate::Datasource::DatabaseExecutor::free_database_callback_buffer
+            )
+            .map_err(anyhow::Error::msg)?;
         Ok(host)
     }
 
@@ -206,7 +207,8 @@ mod infrastructure_integration_tests {
             "MolgenDB plugin was not loaded"
         );
 
-        let is_loaded = host.plugin_health_by_name(MOLGEN_DB)
+        let is_loaded = host
+            .plugin_health_by_name(MOLGEN_DB)
             .map(|health| health.state == PluginHealthState::Ready)
             .unwrap_or(false);
 

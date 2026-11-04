@@ -1,7 +1,7 @@
 //! Application service for dataset import/export operations.
 
 use serde_json::Value;
-use std::{fmt, path::Path, sync::Arc};
+use std::{ fmt, path::Path, sync::Arc };
 
 /// Infrastructure port used by the application service to execute dataset operations.
 pub trait DatasetTransferPort: Send + Sync {
@@ -44,9 +44,7 @@ impl DatasetTransferService {
         data: &Value,
         template: bool
     ) -> Result<(), DatasetTransferError> {
-        self.port
-            .import_dataset(user_id, data, template)
-            .map_err(DatasetTransferError::Import)
+        self.port.import_dataset(user_id, data, template).map_err(DatasetTransferError::Import)
     }
 
     pub fn export_dataset(
@@ -55,9 +53,7 @@ impl DatasetTransferService {
         path: &Path,
         template: bool
     ) -> Result<(), DatasetTransferError> {
-        self.port
-            .export_dataset(user_id, path, template)
-            .map_err(DatasetTransferError::Export)
+        self.port.export_dataset(user_id, path, template).map_err(DatasetTransferError::Export)
     }
 }
 
@@ -69,7 +65,12 @@ mod tests {
     struct FakePort;
 
     impl DatasetTransferPort for FakePort {
-        fn import_dataset(&self, user_id: &str, data: &Value, template: bool) -> Result<(), String> {
+        fn import_dataset(
+            &self,
+            user_id: &str,
+            data: &Value,
+            template: bool
+        ) -> Result<(), String> {
             assert_eq!(user_id, "user-1");
             assert_eq!(data["patient"], "123");
             assert!(!template);
@@ -87,11 +88,21 @@ mod tests {
     struct FailingPort;
 
     impl DatasetTransferPort for FailingPort {
-        fn import_dataset(&self, _user_id: &str, _data: &Value, _template: bool) -> Result<(), String> {
+        fn import_dataset(
+            &self,
+            _user_id: &str,
+            _data: &Value,
+            _template: bool
+        ) -> Result<(), String> {
             Err("plugin unavailable".to_owned())
         }
 
-        fn export_dataset(&self, _user_id: &str, _path: &Path, _template: bool) -> Result<(), String> {
+        fn export_dataset(
+            &self,
+            _user_id: &str,
+            _path: &Path,
+            _template: bool
+        ) -> Result<(), String> {
             Err("plugin timeout".to_owned())
         }
     }

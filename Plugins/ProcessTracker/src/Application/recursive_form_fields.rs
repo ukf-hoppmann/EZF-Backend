@@ -87,12 +87,12 @@ mod tests {
     #[test]
     fn service_preserves_the_legacy_one_element_list() {
         let result = get_recursive_form_fields_with(
-            &FakeSource {
+            &(FakeSource {
                 form: Some(Form {
                     form_name: "Child".to_owned(),
                     ..Default::default()
                 }),
-            },
+            }),
             "user-1",
             &request()
         ).expect("form should be returned");
@@ -104,7 +104,7 @@ mod tests {
     #[test]
     fn missing_form_is_reported() {
         let error = get_recursive_form_fields_with(
-            &FakeSource { form: None },
+            &(FakeSource { form: None }),
             "user-1",
             &request()
         ).expect_err("missing form must fail");

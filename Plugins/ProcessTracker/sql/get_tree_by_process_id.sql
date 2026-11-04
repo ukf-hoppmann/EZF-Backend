@@ -1,8 +1,19 @@
 SET NOCOUNT ON;
 
 DECLARE @processId UNIQUEIDENTIFIER = @p1;
+DECLARE @includeInactive BIT = @p2;
 
-WITH CurrentForms AS (
+WITH CurrentProcesses AS (
+    SELECT
+        p.id,
+        p.process_name,
+        p.active,
+        ROW_NUMBER() OVER (PARTITION BY p.id ORDER BY p.changed_at DESC) AS rn_id
+    FROM processes AS p
+    WHERE p.id = @processId
+      AND (@includeInactive = 1 OR p.active = 1)
+),
+CurrentForms AS (
     SELECT
         f.id,
         f.form_name,
@@ -13,7 +24,7 @@ WITH CurrentForms AS (
             ORDER BY f.changed_at DESC
         ) AS rn_name
     FROM forms AS f
-    WHERE f.active = 1
+    WHERE @includeInactive = 1 OR f.active = 1
 ),
 CurrentProcessForms AS (
     SELECT
@@ -27,7 +38,7 @@ CurrentProcessForms AS (
             ORDER BY pf.changed_at DESC
         ) AS rn_id
     FROM process_forms AS pf
-    WHERE pf.active = 1
+    WHERE @includeInactive = 1 OR pf.active = 1
 ),
 CurrentFields AS (
     SELECT
@@ -41,7 +52,7 @@ CurrentFields AS (
             ORDER BY f.changed_at DESC
         ) AS rn_name
     FROM fields AS f
-    WHERE f.active = 1
+    WHERE @includeInactive = 1 OR f.active = 1
 ),
 CurrentFormFields AS (
     SELECT
@@ -55,7 +66,21 @@ CurrentFormFields AS (
             ORDER BY ff.changed_at DESC
         ) AS rn_id
     FROM form_fields AS ff
-    WHERE ff.active = 1
+    WHERE @includeInactive = 1 OR ff.active = 1
+),
+CurrentChildFormLinks AS (
+    -- A relationship can be deactivated and replaced by a newer row.
+    -- When inactive definitions are requested, use only the latest row for each pair.
+    SELECT
+        link.form_id,
+        link.field_id,
+        link.active,
+        ROW_NUMBER() OVER (
+            PARTITION BY link.form_id, link.field_id
+            ORDER BY link.changed_at DESC
+        ) AS rn_relation
+    FROM form_form_fields AS link
+    WHERE @includeInactive = 1 OR link.active = 1
 ),
 TemplateFormTree AS (
     -- Root forms directly assigned to the process definition.
@@ -71,9 +96,9 @@ TemplateFormTree AS (
     INNER JOIN CurrentForms AS root_form
         ON root_form.id = cpf.form_id
        AND root_form.rn_name = 1
-    INNER JOIN processes AS process_definition
+    INNER JOIN CurrentProcesses AS process_definition
         ON process_definition.id = cpf.process_id
-       AND process_definition.active = 1
+       AND process_definition.rn_id = 1
     WHERE
         cpf.rn_id = 1
         AND cpf.process_id = @processId
@@ -103,9 +128,9 @@ TemplateFormTree AS (
         ON parent_field_definition.id = parent_form_field.field_id
        AND parent_field_definition.rn_name = 1
        AND UPPER(parent_field_definition.field_type) = 'FORM'
-    INNER JOIN form_form_fields AS child_link
+    INNER JOIN CurrentChildFormLinks AS child_link
         ON child_link.field_id = parent_form_field.field_id
-       AND child_link.active = 1
+       AND child_link.rn_relation = 1
     INNER JOIN CurrentForms AS child_form
         ON child_form.id = child_link.form_id
        AND child_form.rn_name = 1
@@ -152,10 +177,10 @@ SELECT
                             (
                                 SELECT TOP (1)
                                     CONVERT(NVARCHAR(36), child_form.form_id)
-                                FROM form_form_fields AS child_form
+                                FROM CurrentChildFormLinks AS child_form
                                 WHERE
                                     child_form.field_id = field_definition.id
-                                    AND child_form.active = 1
+                                    AND child_form.rn_relation = 1
                                 ORDER BY child_form.form_id
                             ) AS child_form_id,
                             JSON_QUERY(
@@ -167,7 +192,8 @@ SELECT
                                             ON field_option_exists.id = field_link_exists.field_option_id
                                         WHERE
                                             field_link_exists.field_id = field_definition.id
-                                            AND field_link_exists.active = 1
+                                            AND (@includeInactive = 1 OR field_link_exists.active = 1)
+                                            AND (@includeInactive = 1 OR field_option_exists.active = 1)
                                     )
                                     THEN (
                                         SELECT
@@ -180,12 +206,12 @@ SELECT
                                                         WHEN EXISTS (
                                                             SELECT 1
                                                             FROM form_field_options AS child_link_exists
-                                                            INNER JOIN form_fields AS child_field_exists
+                                                            INNER JOIN CurrentFormFields AS child_field_exists
                                                                 ON child_field_exists.id = child_link_exists.form_field_id
+                                                               AND child_field_exists.rn_id = 1
                                                             WHERE
                                                                 child_link_exists.field_option_id = field_option.id
-                                                                AND child_link_exists.active = 1
-                                                                AND child_field_exists.active = 1
+                                                                AND (@includeInactive = 1 OR child_link_exists.active = 1)
                                                         )
                                                         THEN (
                                                             SELECT
@@ -201,12 +227,12 @@ SELECT
                                                                     ']'
                                                                 ) AS [active]
                                                             FROM form_field_options AS child_link
-                                                            INNER JOIN form_fields AS child_field
+                                                            INNER JOIN CurrentFormFields AS child_field
                                                                 ON child_field.id = child_link.form_field_id
+                                                               AND child_field.rn_id = 1
                                                             WHERE
                                                                 child_link.field_option_id = field_option.id
-                                                                AND child_link.active = 1
-                                                                AND child_field.active = 1
+                                                                AND (@includeInactive = 1 OR child_link.active = 1)
                                                             FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES
                                                         )
                                                         ELSE NULL
@@ -222,12 +248,14 @@ SELECT
                                         FROM field_field_options AS field_link
                                         INNER JOIN field_options AS field_option
                                             ON field_option.id = field_link.field_option_id
-                                        INNER JOIN form_fields AS option_form_field
+                                        INNER JOIN CurrentFormFields AS option_form_field
                                             ON option_form_field.field_id = field_link.field_id
                                            AND option_form_field.form_id = ft.form_id
+                                           AND option_form_field.rn_id = 1
                                         WHERE
                                             field_link.field_id = field_definition.id
-                                            AND field_link.active = 1
+                                            AND (@includeInactive = 1 OR field_link.active = 1)
+                                            AND (@includeInactive = 1 OR field_option.active = 1)
                                         ORDER BY field_option.option_name
                                         FOR JSON PATH, INCLUDE_NULL_VALUES
                                     )
@@ -253,16 +281,16 @@ SELECT
                 ORDER BY ft.form_position, ft.depth, ft.node_path
                 FOR JSON PATH, INCLUDE_NULL_VALUES
             )) AS forms
-        FROM processes AS process_definition
+        FROM CurrentProcesses AS process_definition
         WHERE
             process_definition.id = @processId
-            AND process_definition.active = 1
+            AND process_definition.rn_id = 1
         FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
     ) AS process_json
 WHERE EXISTS (
     SELECT 1
-    FROM processes AS process_definition_check
+    FROM CurrentProcesses AS process_definition_check
     WHERE process_definition_check.id = @processId
-      AND process_definition_check.active = 1
+      AND process_definition_check.rn_id = 1
 )
 OPTION (MAXRECURSION 32);

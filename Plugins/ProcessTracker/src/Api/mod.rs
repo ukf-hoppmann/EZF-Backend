@@ -25,7 +25,12 @@ use crate::{
     Application::{
         dataset_export::{ ExportDatasetRequest, export_dataset_with },
         dataset_import::{ ImportDatasetRequest, import_dataset_with },
-        process_tree::{ GetTreeByIdError, GetTreeByIdRequest, get_tree_by_id_with },
+        process_tree::{
+            GetProcessTreeError,
+            GetProcessTreeRequest,
+            ProcessTreeTarget,
+            get_process_tree_with,
+        },
         field_extensions::{
             GetFieldExtensionError,
             GetFieldExtensionRequest,
@@ -222,28 +227,38 @@ pub(crate) fn manifest() -> PluginManifest {
 
     manifest.endpoints = vec![
         PluginContracts::ApiContract::PluginEndpointDescriptor
-            ::get("get-tree-by-id", "/getTreeById")
+            ::get("get-tree-by-process-id", "/getTreeByProcessId")
             .documented(
                 TITLE,
-                "Returns a recursive process template or one process-instance tree by ID",
+                "Returns a recursive process template by process-definition ID",
                 Some(
-                    "Query: pid={processId when template=true / processValueId when template=false}[&template=true/false]; template defaults to false"
+                    "Query: pid={processId}[&includeInactives=true/false]; includeInactives defaults to false"
                 )
             )
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
-                    ::optional("template")
+                    ::required("pid")
+                    .documented("Process-definition UUID")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::optional("includeInactives")
                     .documented(
-                        "Selects a process definition ID when true and a process-value ID when false; defaults to false"
+                        "Include inactive process, form, field and relationship definitions"
                     )
                     .example("false")
+            ),
+        PluginContracts::ApiContract::PluginEndpointDescriptor
+            ::get("get-tree-by-process-value-id", "/getTreeByProcessValueId")
+            .documented(
+                TITLE,
+                "Returns one recursive process-instance tree by process-value ID",
+                Some("Query: pid={processValueId}")
             )
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
                     ::required("pid")
-                    .documented(
-                        "Process-definition UUID when template=true; process-value UUID when template=false"
-                    )
+                    .documented("Process-value UUID")
             ),
         PluginContracts::ApiContract::PluginEndpointDescriptor
             ::get("get-process-list-by-id", "/getProcessListById")
@@ -469,18 +484,6 @@ pub(crate) fn manifest() -> PluginManifest {
                 "Process and patient identifiers together with the recursive child form values to persist"
             )
             .request_body_example(persist_recursive_process_form_request_example()),
-        // post(
-        //     TITLE,
-        //     "export-dataset",
-        //     "/exportDataset",
-        //     "Exports process datasets to files",
-        //     Some("Query: path={directory}[&template={true/false}]")
-        // ).query_parameter(
-        //     PluginContracts::ApiContract::PluginQueryParameterDescriptor
-        //         ::required("query")
-        //         .documented("Export directory and optional template flag")
-        //         .multiline()
-        // ),
         post(
             TITLE,
             "import-dataset",
@@ -502,7 +505,8 @@ pub(crate) fn handle(
     request: PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     match request.endpoint_id.as_str() {
-        "get-tree-by-id" => get_tree_by_id(&request),
+        "get-tree-by-process-id" => get_tree_by_process_id(&request),
+        "get-tree-by-process-value-id" => get_tree_by_process_value_id(&request),
         "get-process-list-by-id" => get_process_list_by_id(&request),
         "get-process-by-id" => get_process_by_id(&request),
         "get-form-by-id" => get_form_by_id(&request),
@@ -626,38 +630,66 @@ fn json_result<T: serde::Serialize>(
     PluginEndpointResponse::json(200, &value?)
 }
 
-fn get_tree_by_id(
+fn get_tree_by_process_id(
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     let Some(query) = request.raw_query.as_deref() else {
         return Err(
             PluginEndpointError::bad_request(
                 "missing_query_parameter",
-                "Tree ID is missing",
-                "Expected pid=<process definition UUID when template=true, process-value UUID when template=false>"
+                "Process ID is missing",
+                "Expected pid=<process definition UUID>"
             )
         );
     };
 
-    let (id, template) = parse_tree_id_query(query)?;
-
-    let result = get_tree_by_id_with(
+    let (process_id, include_inactive) = parse_process_tree_query(query)?;
+    let result = get_process_tree_with(
         &MolgenProcessSource,
-        &(GetTreeByIdRequest { id, template })
+        &(GetProcessTreeRequest {
+            target: ProcessTreeTarget::Template { process_id, include_inactive },
+        })
     ).map_err(|error| {
         match error {
-            GetTreeByIdError::Source(details) => {
-                operation_error("Failed to load process tree", details)
-            }
+            GetProcessTreeError::Source(details) =>
+                operation_error("Failed to load process template tree", details),
         }
     });
     json_result(result)
 }
 
-fn parse_tree_id_query(query: &str) -> Result<(Uuid, bool), PluginEndpointError> {
+fn get_tree_by_process_value_id(
+    request: &PluginEndpointRequest
+) -> Result<PluginEndpointResponse, PluginEndpointError> {
+    let Some(query) = request.raw_query.as_deref() else {
+        return Err(
+            PluginEndpointError::bad_request(
+                "missing_query_parameter",
+                "Process value ID is missing",
+                "Expected pid=<process-value UUID>"
+            )
+        );
+    };
+
+    let process_value_id = parse_process_value_tree_query(query)?;
+    let result = get_process_tree_with(
+        &MolgenProcessSource,
+        &(GetProcessTreeRequest {
+            target: ProcessTreeTarget::ProcessValue { process_value_id },
+        })
+    ).map_err(|error| {
+        match error {
+            GetProcessTreeError::Source(details) =>
+                operation_error("Failed to load process-value tree", details),
+        }
+    });
+    json_result(result)
+}
+
+fn parse_process_tree_query(query: &str) -> Result<(Uuid, bool), PluginEndpointError> {
     let mut id = None;
-    let mut template = false;
-    let mut template_seen = false;
+    let mut include_inactive = false;
+    let mut include_seen = false;
 
     for (key, value) in parse_form_urlencoded(query.as_bytes()) {
         if key.eq_ignore_ascii_case("pid") {
@@ -671,63 +703,101 @@ fn parse_tree_id_query(query: &str) -> Result<(Uuid, bool), PluginEndpointError>
                 );
             }
             id = Some(value.into_owned());
-        } else if key.eq_ignore_ascii_case("template") {
-            if template_seen {
+        } else if key.eq_ignore_ascii_case("includeInactives") {
+            if include_seen {
                 return Err(
                     PluginEndpointError::bad_request(
                         "invalid_query_parameter",
-                        "The template query parameter must occur only once",
-                        "Expected at most one template=true/false parameter"
+                        "The includeInactives query parameter must occur only once",
+                        "Expected at most one includeInactives=true/false parameter"
                     )
                 );
             }
-            template_seen = true;
-            template = value
-                .parse::<bool>()
-                .map_err(|error| {
+            include_seen = true;
+            include_inactive = if value.eq_ignore_ascii_case("true") {
+                true
+            } else if value.eq_ignore_ascii_case("false") {
+                false
+            } else {
+                return Err(
                     PluginEndpointError::bad_request(
                         "invalid_query_parameter",
-                        "Template must be either true or false",
-                        error.to_string()
+                        "includeInactives must be either true or false",
+                        value.into_owned()
                     )
-                })?;
+                );
+            };
         } else {
             return Err(
                 PluginEndpointError::bad_request(
                     "invalid_query_parameter",
                     "Unsupported query parameter",
-                    "Supported query parameters are pid and template"
+                    "Supported query parameters are pid and includeInactives"
                 )
             );
         }
     }
 
-    let raw_id = id.ok_or_else(|| {
+    let raw_id = id.ok_or_else(||
         PluginEndpointError::bad_request(
             "missing_query_parameter",
-            "Tree ID is missing",
-            "Expected pid=<process definition UUID when template=true, process-value UUID when template=false>"
+            "Process ID is missing",
+            "Expected pid=<process definition UUID>"
         )
-    })?;
+    )?;
     let id = raw_id
         .parse::<Uuid>()
         .map_err(|error| {
             PluginEndpointError::bad_request(
-                if template {
-                    "invalid_process_id"
-                } else {
-                    "invalid_process_value_id"
-                },
-                if template {
-                    "Process ID must be a UUID"
-                } else {
-                    "Process value ID must be a UUID"
-                },
+                "invalid_process_id",
+                "Process ID must be a UUID",
                 error.to_string()
             )
         })?;
 
-    Ok((id, template))
+    Ok((id, include_inactive))
+}
+
+fn parse_process_value_tree_query(query: &str) -> Result<Uuid, PluginEndpointError> {
+    let mut id = None;
+    for (key, value) in parse_form_urlencoded(query.as_bytes()) {
+        if !key.eq_ignore_ascii_case("pid") {
+            return Err(
+                PluginEndpointError::bad_request(
+                    "invalid_query_parameter",
+                    "Unsupported query parameter",
+                    "Supported query parameter is pid"
+                )
+            );
+        }
+        if id.is_some() {
+            return Err(
+                PluginEndpointError::bad_request(
+                    "invalid_query_parameter",
+                    "The pid query parameter must occur only once",
+                    "Expected exactly one pid=<process-value UUID> parameter"
+                )
+            );
+        }
+        id = Some(value.into_owned());
+    }
+
+    let raw_id = id.ok_or_else(||
+        PluginEndpointError::bad_request(
+            "missing_query_parameter",
+            "Process value ID is missing",
+            "Expected pid=<process-value UUID>"
+        )
+    )?;
+    raw_id
+        .parse::<Uuid>()
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_process_value_id",
+                "Process value ID must be a UUID",
+                error.to_string()
+            )
+        })
 }
 
 fn get_process_list_by_id(
@@ -1447,15 +1517,24 @@ mod tests {
 
         let process_tree = manifest.endpoints
             .iter()
-            .find(|endpoint| endpoint.path == "/getTreeById")
-            .expect("process-tree endpoint is missing");
-        assert_eq!(process_tree.id, "get-tree-by-id");
+            .find(|endpoint| endpoint.path == "/getTreeByProcessId")
+            .expect("process-template tree endpoint is missing");
+        assert_eq!(process_tree.id, "get-tree-by-process-id");
         assert_eq!(process_tree.query_parameters.len(), 2);
-        assert_eq!(process_tree.query_parameters[0].name, "template");
-        assert_eq!(process_tree.query_parameters[1].name, "pid");
-        assert!(process_tree.query_parameters[1].required);
-        assert!(!process_tree.query_parameters[0].required);
-        assert_eq!(process_tree.query_parameters[0].example.as_deref(), Some("false"));
+        assert_eq!(process_tree.query_parameters[0].name, "pid");
+        assert_eq!(process_tree.query_parameters[1].name, "includeInactives");
+        assert!(process_tree.query_parameters[0].required);
+        assert!(!process_tree.query_parameters[1].required);
+        assert_eq!(process_tree.query_parameters[1].example.as_deref(), Some("false"));
+
+        let process_value_tree = manifest.endpoints
+            .iter()
+            .find(|endpoint| endpoint.path == "/getTreeByProcessValueId")
+            .expect("process-value tree endpoint is missing");
+        assert_eq!(process_value_tree.id, "get-tree-by-process-value-id");
+        assert_eq!(process_value_tree.query_parameters.len(), 1);
+        assert_eq!(process_value_tree.query_parameters[0].name, "pid");
+        assert!(process_value_tree.query_parameters[0].required);
 
         let process_list = manifest.endpoints
             .iter()
@@ -1522,37 +1601,37 @@ mod process_tree_query_tests {
     const ID: &str = "92817f75-5d2a-4664-8f66-ad150476e37b";
 
     #[test]
-    fn tree_query_defaults_template_to_false_and_uses_pid_as_process_value_id() {
-        let (parsed, template) = parse_tree_id_query(&format!("pid={ID}")).expect(
-            "the process-value UUID should parse"
+    fn process_tree_query_defaults_include_inactives_to_false() {
+        let (parsed, include) = parse_process_tree_query(&format!("pid={ID}")).expect(
+            "the process UUID should parse"
         );
         assert_eq!(parsed.to_string(), ID);
-        assert!(!template);
+        assert!(!include);
     }
 
     #[test]
-    fn tree_query_accepts_process_definition_and_process_value_modes() {
-        let (parsed, template) = parse_tree_id_query(&format!("pid={ID}&template=true")).expect(
-            "template=true should parse"
-        );
+    fn process_tree_query_accepts_optional_include_inactives_in_either_order() {
+        let (parsed, include) = parse_process_tree_query(
+            &format!("pid={ID}&includeInactives=TRUE")
+        ).expect("includeInactives=true should parse case-insensitively");
         assert_eq!(parsed.to_string(), ID);
-        assert!(template);
+        assert!(include);
 
-        let (parsed, template) = parse_tree_id_query(&format!("template=false&pid={ID}")).expect(
-            "template=false should parse regardless of parameter order"
-        );
+        let (parsed, include) = parse_process_tree_query(
+            &format!("includeInactives=false&pid={ID}")
+        ).expect("parameters should be accepted regardless of order");
         assert_eq!(parsed.to_string(), ID);
-        assert!(!template);
+        assert!(!include);
     }
 
     #[test]
-    fn tree_query_rejects_unknown_or_duplicate_parameters() {
+    fn process_tree_query_rejects_unknown_or_duplicate_parameters() {
         for query in [
             format!("pid={ID}&unknown=true"),
-            format!("pid={ID}&template=true&template=false"),
+            format!("pid={ID}&includeInactives=true&includeInactives=false"),
             format!("pid={ID}&pid={ID}"),
         ] {
-            let error = parse_tree_id_query(&query).expect_err(
+            let error = parse_process_tree_query(&query).expect_err(
                 "unknown and duplicate query parameters must be rejected"
             );
             assert_eq!(error.status, 400);
@@ -1561,25 +1640,30 @@ mod process_tree_query_tests {
     }
 
     #[test]
-    fn tree_query_rejects_invalid_template_values() {
-        let error = parse_tree_id_query(&format!("pid={ID}&template=yes")).expect_err(
-            "template must be a boolean"
+    fn process_tree_query_rejects_invalid_boolean_and_uuid_values() {
+        let bool_error = parse_process_tree_query(
+            &format!("pid={ID}&includeInactives=yes")
+        ).expect_err("includeInactives must be a boolean");
+        assert_eq!(bool_error.code, "invalid_query_parameter");
+
+        let id_error = parse_process_tree_query("pid=not-a-uuid").expect_err(
+            "process ID must be a UUID"
         );
-        assert_eq!(error.status, 400);
-        assert_eq!(error.code, "invalid_query_parameter");
+        assert_eq!(id_error.code, "invalid_process_id");
     }
 
     #[test]
-    fn tree_query_validates_uuid_after_resolving_identifier_kind() {
-        let process_error = parse_tree_id_query("pid=not-a-uuid&template=true").expect_err(
-            "a template request must use a process UUID"
-        );
-        assert_eq!(process_error.code, "invalid_process_id");
+    fn process_value_tree_query_accepts_only_pid() {
+        assert_eq!(parse_process_value_tree_query(&format!("pid={ID}")).unwrap().to_string(), ID);
+        let include_error = parse_process_value_tree_query(
+            &format!("pid={ID}&includeInactives=true")
+        ).expect_err("includeInactives is not part of the process-value endpoint");
+        assert_eq!(include_error.code, "invalid_query_parameter");
 
-        let value_error = parse_tree_id_query("pid=not-a-uuid&template=false").expect_err(
-            "an instance request must use a process-value UUID"
+        let id_error = parse_process_value_tree_query("pid=not-a-uuid").expect_err(
+            "process-value ID must be a UUID"
         );
-        assert_eq!(value_error.code, "invalid_process_value_id");
+        assert_eq!(id_error.code, "invalid_process_value_id");
     }
 }
 

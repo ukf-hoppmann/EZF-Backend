@@ -55,10 +55,7 @@ mod tests {
             request: &GetProcessViewRequest
         ) -> Result<Vec<ViewByPatient>, String> {
             assert_eq!(user_id, "user-1");
-            assert_eq!(
-                request.process_id.to_string(),
-                "11111111-1111-1111-1111-111111111111"
-            );
+            assert_eq!(request.process_id.to_string(), "11111111-1111-1111-1111-111111111111");
             Ok(vec![ViewByPatient::default()])
         }
     }
@@ -68,10 +65,10 @@ mod tests {
         let result = get_process_view_with(
             &FakeSource,
             "user-1",
-            &GetProcessViewRequest {
+            &(GetProcessViewRequest {
                 process_id: "11111111-1111-1111-1111-111111111111".parse().unwrap(),
                 filter: None,
-            }
+            })
         ).expect("view should be returned");
 
         assert_eq!(result.len(), 1);
@@ -94,10 +91,10 @@ mod tests {
         let rows = get_process_view_with(
             &EmptySource,
             "user-1",
-            &GetProcessViewRequest {
+            &(GetProcessViewRequest {
                 process_id: "11111111-1111-1111-1111-111111111111".parse().unwrap(),
                 filter: None,
-            }
+            })
         ).expect("an empty view is a valid collection result");
 
         assert!(rows.is_empty());

@@ -75,12 +75,9 @@ impl IPlugin for ProcessTracker {
         cancellation: &PluginCancellation
     ) -> Result<PluginEndpointResponse, PluginEndpointError> {
         if cancellation.is_cancelled() {
-            return Err(PluginEndpointError::new(
-                499,
-                "plugin_cancelled",
-                "plugin call cancelled",
-                None
-            ));
+            return Err(
+                PluginEndpointError::new(499, "plugin_cancelled", "plugin call cancelled", None)
+            );
         }
         PluginContracts::ApiContract::with_database_executor(self.database_executor, ||
             Api::handle(request)

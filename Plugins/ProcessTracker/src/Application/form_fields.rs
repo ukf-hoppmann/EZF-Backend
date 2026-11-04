@@ -8,8 +8,12 @@ use uuid::Uuid;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum FormFieldTarget {
-    Template { process_id: Uuid },
-    ProcessValue { process_value_id: Uuid },
+    Template {
+        process_id: Uuid,
+    },
+    ProcessValue {
+        process_value_id: Uuid,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,12 +92,12 @@ mod tests {
     #[test]
     fn application_service_returns_the_form() {
         let result = get_form_fields_with(
-            &FakeSource {
+            &(FakeSource {
                 form: Some(Form {
                     form_name: "Example".to_owned(),
                     ..Default::default()
                 }),
-            },
+            }),
             "user-1",
             &request()
         ).expect("form should be returned");
@@ -104,7 +108,7 @@ mod tests {
     #[test]
     fn missing_form_is_reported_as_not_found() {
         let error = get_form_fields_with(
-            &FakeSource { form: None },
+            &(FakeSource { form: None }),
             "user-1",
             &request()
         ).expect_err("missing form must fail");

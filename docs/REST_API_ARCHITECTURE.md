@@ -180,14 +180,14 @@ Swagger UI is optional; the route and OpenAPI generation are implemented in `Use
 | Plugin | Kind | Current routes |
 |---|---|---|
 | `PatientMaster` | Domain | `GET /getTableRowCount`, `GET /getPatientList`, `POST /persistPatient` |
-| `ProcessTracker` | Domain | `GET /getTreeById`, `GET /getProcessListById`, `GET /getProcessById`, `GET /getFormById`, `GET /getRecursiveFormById`, `GET /getFieldExtension`, `GET /getViewByProcessIdRowCount`, `GET /getViewByProcessId`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistRecursiveProcessForm`, `GET /exportDataset`, `POST /importDataset` |
+| `ProcessTracker` | Domain | `GET /getTreeByProcessId`, `GET /getTreeByProcessValueId`, `GET /getProcessListById`, `GET /getProcessById`, `GET /getFormById`, `GET /getRecursiveFormById`, `GET /getFieldExtension`, `GET /getViewByProcessIdRowCount`, `GET /getViewByProcessId`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistRecursiveProcessForm`, `GET /exportDataset`, `POST /importDataset` |
 | `VariantFilter` | Domain | `GET /getSnvCache`, `POST /filterSnvData`, `POST /loadSnvData` |
 | `MolgenDB` | DataSource | No REST endpoints |
 
 This table describes the checked-in plugin manifests; endpoint ownership is not inferred from a legacy static route map.
 
 
-`GET /getTreeById` uses the required `pid` together with optional `template` (default `false`). With `template=true`, `pid` is a process-definition ID and the API builds the recursive template from `process_forms` and `form_form_fields`; with `template=false`, `pid` is a process-value ID and the API returns exactly that process instance with its instantiated child forms.
+`GET /getTreeByProcessId` accepts a process-definition UUID as `pid` and an optional `includeInactives` flag (default `false`) to include the latest process/form/field definitions and relationships even when they are inactive while building the recursive template from `process_forms` and `form_form_fields`. `GET /getTreeByProcessValueId` accepts a process-value UUID as `pid` and returns exactly that process instance with its instantiated child forms. The routes have separate contracts; neither uses a `template` query parameter.
 
 ## 11. Tests and source of truth
 

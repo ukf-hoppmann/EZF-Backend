@@ -5,7 +5,7 @@ use crate::{
         Molgen::MolgenProcessSource,
         MolgenFormTree::{ nest_child_forms_with, nest_template_child_forms },
     },
-    Application::process_tree::{ GetTreeByIdRequest, ProcessTreeSource },
+    Application::process_tree::{ GetProcessTreeRequest, ProcessTreeSource, ProcessTreeTarget },
     Support::read_sql_asset,
 };
 use DatabaseContracts::{
@@ -25,24 +25,38 @@ use serde_json::{ json, Value };
 #[folder = "sql/"]
 struct SqlAssets;
 
-const INSTANCE_TREE_QUERY: &str = "get_tree_by_id_instance.sql";
-const TEMPLATE_TREE_QUERY: &str = "get_tree_by_id_template.sql";
+const PROCESS_VALUE_TREE_QUERY: &str = "get_tree_by_process_value_id.sql";
+const PROCESS_TREE_QUERY: &str = "get_tree_by_process_id.sql";
 
 fn execute_query(request: QueryRequest) -> Result<ResultSet, String> {
     PluginContracts::ApiContract::execute_database_query(
         DatabaseRequest::Query(request),
-        "get tree by id"
+        "get process tree"
     )
 }
 
-fn build_query(request: &GetTreeByIdRequest) -> Result<QueryRequest, String> {
-    let asset = if request.template { TEMPLATE_TREE_QUERY } else { INSTANCE_TREE_QUERY };
+fn build_query(request: &GetProcessTreeRequest) -> Result<QueryRequest, String> {
+    let (asset, parameters) = match request.target {
+        ProcessTreeTarget::Template { process_id, include_inactive } =>
+            (
+                PROCESS_TREE_QUERY,
+                vec![
+                    DatabaseParameter::new(DatabaseValue::Uuid(process_id)),
+                    DatabaseParameter::new(DatabaseValue::Bool(include_inactive))
+                ],
+            ),
+        ProcessTreeTarget::ProcessValue { process_value_id } =>
+            (
+                PROCESS_VALUE_TREE_QUERY,
+                vec![DatabaseParameter::new(DatabaseValue::Uuid(process_value_id))],
+            ),
+    };
     let statement = read_sql_asset::<SqlAssets>(asset).ok_or_else(|| {
         format!("ProcessTracker SQL asset '{asset}' is missing")
     })?;
     Ok(QueryRequest {
         statement,
-        parameters: vec![DatabaseParameter::new(DatabaseValue::Uuid(request.id))],
+        parameters,
         columns: vec![
             ResultColumn::new("process_value_id", DatabaseType::Uuid),
             ResultColumn::new("process_json", DatabaseType::Text)
@@ -94,7 +108,7 @@ fn remove_null_field_option_properties(value: &mut Value) {
 
 fn tree_from_process_json(mut process: Value, template: bool) -> Result<Value, String> {
     if !process.is_object() {
-        return Err("get-tree-by-id returned a non-object process JSON value".to_owned());
+        return Err("process-tree query returned a non-object process JSON value".to_owned());
     }
 
     remove_null_field_option_properties(&mut process);
@@ -154,15 +168,15 @@ fn read_rows(result_set: ResultSet, template: bool) -> Result<Vec<Value>, String
             let json = required_text(row, "process_json")?;
             let process: Value = serde_json
                 ::from_str(&json)
-                .map_err(|error| format!("get-tree-by-id returned invalid JSON: {error}"))?;
+                .map_err(|error| format!("process-tree query returned invalid JSON: {error}"))?;
             tree_from_process_json(process, template)
         })
         .collect()
 }
 
 impl ProcessTreeSource for MolgenProcessSource {
-    fn get_tree_by_id(&self, request: &GetTreeByIdRequest) -> Result<Vec<Value>, String> {
-        read_rows(execute_query(build_query(request)?)?, request.template)
+    fn get_process_tree(&self, request: &GetProcessTreeRequest) -> Result<Vec<Value>, String> {
+        read_rows(execute_query(build_query(request)?)?, request.is_template())
     }
 }
 
@@ -173,32 +187,44 @@ mod tests {
     use uuid::Uuid;
 
     #[test]
-    fn query_selects_the_template_or_instance_sql_by_mode() {
+    fn query_selects_separate_template_and_instance_sql_contracts() {
         let process_id = Uuid::from_u128(1);
-        let query = build_query(&(GetTreeByIdRequest { id: process_id, template: false })).expect(
-            "process tree SQL must be embedded"
-        );
-
-        assert_eq!(query.parameters.len(), 1);
-        assert_eq!(query.columns.len(), 2);
-        assert!(matches!(&query.parameters[0].value, DatabaseValue::Uuid(id) if *id == process_id));
-        assert_eq!(query.columns[0].name, "process_value_id");
-        assert_eq!(query.columns[1].name, "process_json");
-        assert!(query.statement.contains("@processValueId"));
-        assert!(query.statement.contains("pv.id = @processValueId"));
-        assert!(!query.statement.contains("text_values"));
-        assert!(!query.statement.contains("field_value"));
-
         let template_query = build_query(
-            &(GetTreeByIdRequest { id: process_id, template: true })
-        ).expect("template SQL must be embedded");
-        assert!(template_query.statement.contains("TemplateFormTree"));
-        assert!(template_query.statement.contains("cpf.process_id = @processId"));
-        assert!(template_query.statement.contains("process_definition.id = @processId"));
-        assert!(template_query.statement.contains("form_form_fields"));
+            &(GetProcessTreeRequest {
+                target: ProcessTreeTarget::Template {
+                    process_id,
+                    include_inactive: true,
+                },
+            })
+        ).expect("process template SQL must be embedded");
+
+        assert_eq!(template_query.parameters.len(), 2);
         assert!(
-            template_query.statement.contains("CAST(NULL AS UNIQUEIDENTIFIER) AS process_value_id")
+            matches!(&template_query.parameters[0].value, DatabaseValue::Uuid(id) if *id == process_id)
         );
+        assert!(matches!(&template_query.parameters[1].value, DatabaseValue::Bool(true)));
+        assert_eq!(template_query.columns[0].name, "process_value_id");
+        assert_eq!(template_query.columns[1].name, "process_json");
+        assert!(template_query.statement.contains("@processId"));
+        assert!(template_query.statement.contains("@includeInactive"));
+        assert!(template_query.statement.contains("TemplateFormTree"));
+        assert!(template_query.statement.contains("form_form_fields"));
+
+        let value_id = Uuid::from_u128(2);
+        let instance_query = build_query(
+            &(GetProcessTreeRequest {
+                target: ProcessTreeTarget::ProcessValue { process_value_id: value_id },
+            })
+        ).expect("process-value SQL must be embedded");
+
+        assert_eq!(instance_query.parameters.len(), 1);
+        assert!(
+            matches!(&instance_query.parameters[0].value, DatabaseValue::Uuid(id) if *id == value_id)
+        );
+        assert!(instance_query.statement.contains("@processValueId"));
+        assert!(instance_query.statement.contains("pv.id = @processValueId"));
+        assert!(!instance_query.statement.contains("text_values"));
+        assert!(!instance_query.statement.contains("field_value"));
     }
 
     #[test]

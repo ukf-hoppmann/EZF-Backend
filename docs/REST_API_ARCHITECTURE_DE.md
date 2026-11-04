@@ -180,14 +180,14 @@ Swagger UI ist optional; Route- und OpenAPI-Erzeugung sind in `UserApi/src/ApiHe
 | Plugin | Art | Aktuelle Routen |
 |---|---|---|
 | `PatientMaster` | Domain | `GET /getTableRowCount`, `GET /getPatientList`, `POST /persistPatient` |
-| `ProcessTracker` | Domain | `GET /getTreeById`, `GET /getProcessListById`, `GET /getProcessById`, `GET /getFormById`, `GET /getRecursiveFormById`, `GET /getFieldExtension`, `GET /getViewByProcessIdRowCount`, `GET /getViewByProcessId`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistRecursiveProcessForm`, `GET /exportDataset`, `POST /importDataset` |
+| `ProcessTracker` | Domain | `GET /getTreeByProcessId`, `GET /getTreeByProcessValueId`, `GET /getProcessListById`, `GET /getProcessById`, `GET /getFormById`, `GET /getRecursiveFormById`, `GET /getFieldExtension`, `GET /getViewByProcessIdRowCount`, `GET /getViewByProcessId`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistRecursiveProcessForm`, `GET /exportDataset`, `POST /importDataset` |
 | `VariantFilter` | Domain | `GET /getSnvCache`, `POST /filterSnvData`, `POST /loadSnvData` |
 | `MolgenDB` | DataSource | Keine REST-Endpoints |
 
 Die Tabelle beschreibt die aktuell eingecheckten Plugin-Manifeste. Die Zuordnung wird nicht aus einer alten statischen Route-Tabelle abgeleitet.
 
 
-`GET /getTreeById` verwendet `pid` sowie den optionalen Parameter `template` (Standard `false`). Bei `template=true` ist `pid` eine Prozessdefinitions-ID; der rekursive Vorlagenbaum wird aus `process_forms` und `form_form_fields` aufgebaut. Bei `template=false` ist `pid` eine Prozesswert-ID; zurückgegeben wird genau diese Prozessinstanz einschließlich ihrer instanziierten Unterformulare.
+`GET /getTreeByProcessId` erwartet als `pid` eine Prozessdefinitions-UUID und unterstützt optional `includeInactives` (Standard `false`), um jeweils den neuesten Stand der Prozess-, Formular- und Felddefinitionen sowie ihrer Beziehungen auch dann einzubeziehen, wenn diese inaktiv sind. `GET /getTreeByProcessValueId` erwartet als `pid` eine Prozesswert-UUID und liefert genau diese Prozessinstanz einschließlich ihrer instanziierten Unterformulare. Die Routen besitzen getrennte Verträge; ein Query-Parameter `template` wird nicht verwendet.
 
 ## 11. Tests und Source of Truth
 

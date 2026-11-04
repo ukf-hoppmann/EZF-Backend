@@ -8,8 +8,12 @@ use uuid::Uuid;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum ProcessFormTarget {
-    Template { process_id: Uuid },
-    ProcessValue { process_value_id: Uuid },
+    Template {
+        process_id: Uuid,
+    },
+    ProcessValue {
+        process_value_id: Uuid,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,12 +97,12 @@ mod tests {
     #[test]
     fn application_service_returns_the_process() {
         let result = get_process_forms_with(
-            &FakeSource {
+            &(FakeSource {
                 process: Some(Process {
                     process_name: "Example".to_owned(),
                     ..Default::default()
                 }),
-            },
+            }),
             "user-1",
             &request()
         ).expect("process should be returned");
@@ -109,7 +113,7 @@ mod tests {
     #[test]
     fn missing_process_is_reported_as_not_found() {
         let error = get_process_forms_with(
-            &FakeSource { process: None },
+            &(FakeSource { process: None }),
             "user-1",
             &request()
         ).expect_err("missing process must fail");

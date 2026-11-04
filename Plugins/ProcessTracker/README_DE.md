@@ -47,7 +47,8 @@ Das Manifest wird in `src/Api/mod.rs` durch `manifest()` erzeugt. `PluginHost` u
 
 | Methode | Pfad | Vertragsbeschreibung |
 |---|---|---|
-| GET | `/getTreeById` | Liest genau einen rekursiven Prozessbaum. Bei `template=true` ist `pid` die Prozessdefinitions-ID und es wird die wiederverwendbare rekursive Vorlage geliefert. Bei `template=false` (Standard) ist `pid` die Prozesswert-ID (`process_value_id`) und es wird genau diese Prozessinstanz geliefert. |
+| GET | `/getTreeByProcessId` | Liest einen rekursiven Prozessvorlagenbaum anhand der Prozessdefinitions-UUID (`pid`). Der optionale Parameter `includeInactives` (Standard `false`) berücksichtigt jeweils den neuesten Stand der Prozess-, Formular- und Felddefinitionen sowie ihrer Beziehungen, auch wenn diese inaktiv sind. |
+| GET | `/getTreeByProcessValueId` | Liest genau einen rekursiven Prozessinstanzbaum anhand der Prozesswert-UUID (`pid`). |
 | GET | `/getProcessListById` | Listet Prozessvorlagen oder Patientenprozesse. `template` ist erforderlich; `pid` ist bei `template=false` erforderlich, während `includeInactives` für Vorlagenlisten verwendet wird. |
 | GET | `/getProcessById` | Liest eine Prozessvorlage oder Prozessinstanz. `template` und `pid` sind erforderlich; `includeInactives` gilt für Vorlagenabfragen. |
 | GET | `/getFormById` | Liest eine Vorlagen- oder Prozessform. `template`, `pid` und `fid` sind erforderlich; `includeInactives` gilt für Vorlagenabfragen. |
@@ -61,13 +62,14 @@ Das Manifest wird in `src/Api/mod.rs` durch `manifest()` erzeugt. `PluginHost` u
 | GET | `/exportDataset` | Exportiert ein Prozess-Dataset; Query-Felder des Handlers: `path` und optional `template`. |
 | POST | `/importDataset` | Importiert Base64-kodierte JSON-Dataset-Daten; Query-Felder des Handlers: `data` und optional `template`. |
 
-Beim Manifest-Helper `get(...)` wird die Business-Query als verpflichtender mehrzeiliger Query-Parameter `query` exponiert (Ausnahme: `getTreeById`, das `pid` und den optionalen Parameter `template` direkt deklariert). Der Handler entpackt/dekodiert den Query-Wert und parst anschließend die oben gezeigten Felder. Handler, die `business_query_lower` aufrufen, wandeln den gesamten dekodierten Business-Query-String (einschließlich der Werte) vor dem Parsing in Kleinschreibung um; View-/Filter- sowie Dataset-Handler verwenden den schreibungsbewahrenden Pfad `business_query`. Bei `getProcessListById` ist `pid` bedingt: Für Patientenprozesslisten (`template=false`) ist es erforderlich, für Prozessvorlagenlisten (`template=true`) nicht.
+Beim Manifest-Helper `get(...)` wird die Business-Query als verpflichtender mehrzeiliger Query-Parameter `query` exponiert (Ausnahme: `getTreeByProcessId` und `getTreeByProcessValueId`, die `pid` direkt deklarieren; nur die Prozessdefinitionsroute deklariert zusätzlich `includeInactives` optional). Der Handler entpackt/dekodiert den Query-Wert und parst anschließend die oben gezeigten Felder. Handler, die `business_query_lower` aufrufen, wandeln den gesamten dekodierten Business-Query-String (einschließlich der Werte) vor dem Parsing in Kleinschreibung um; View-/Filter- sowie Dataset-Handler verwenden den schreibungsbewahrenden Pfad `business_query`. Bei `getProcessListById` ist `pid` bedingt: Für Patientenprozesslisten (`template=false`) ist es erforderlich, für Prozessvorlagenlisten (`template=true`) nicht.
 
 ### Beim Startup erforderliche Routen
 
-`UserApi/src/ApiHelper/ApiStartUp.rs` verlangt aktuell die folgenden dreizehn ProcessTracker-Routen für die Application-Readiness:
+`UserApi/src/ApiHelper/ApiStartUp.rs` verlangt aktuell die folgenden 14 ProcessTracker-Routen für die Application-Readiness:
 
-- `GET /getTreeById`
+- `GET /getTreeByProcessId`
+- `GET /getTreeByProcessValueId`
 - `GET /getProcessListById`
 - `GET /getProcessById`
 - `GET /getFormById`
@@ -81,7 +83,7 @@ Beim Manifest-Helper `get(...)` wird die Business-Query als verpflichtender mehr
 - `POST /persistProcessForm`
 - `POST /persistRecursiveProcessForm`
 
-`GET /getTreeById` ist Bestandteil dieser Startup-Required-Liste. Das Startup-Gate löst den Route-Owner über Methode/Pfad im Plugin-Katalog auf und prüft nicht den Plugin-Namen.
+Beide Tree-Routen sind Bestandteil dieser Startup-Required-Liste. Das Startup-Gate löst den Route-Owner über Methode/Pfad im Plugin-Katalog auf und prüft nicht den Plugin-Namen.
 
 ## Schichten und Quellstruktur
 
@@ -129,11 +131,11 @@ cargo build -p PluginTestHost -p PluginWorker --locked
 cargo run -p PluginTestHost -- inspect ./target/debug/libProcessTracker.so
 ```
 
-Die Bibliothekserweiterung ist plattformabhängig (`.so`, `.dylib` oder `.dll`). Szenario- und Live-Datenbankoptionen sind in [`../../PluginTestHost/README.md`](../../PluginTestHost/README.md) beschrieben.
+Die Bibliothekserweiterung ist plattformabhängig (`.so`, `.dylib` oder `.dll`). Szenario- und Live-Datenbankoptionen sind in [`../../Plugin-Platform/PluginTestHost/README.md`](../../Plugin-Platform/PluginTestHost/README.md) beschrieben.
 
 ## Vertragsdetails, die synchron bleiben müssen
 
 - Die aktuelle Paketversion ist `2.0.1`; der logische Manifest-Vertrag hat SDK-Version `8`; die binäre ABI bleibt Version `2`.
 - `GET /exportDataset` ist über den GET-Deskriptor und `POST /importDataset` über den POST-Helper registriert. Beide Handler lesen `path` bzw. `data` aktuell aus dem `query`-Parameter und deserialisieren `request.body` nicht; Aufrufer müssen diesen Query-basierten Handler-Vertrag verwenden.
-- `GET /getTreeById` ist im Plugin-Manifest registriert und wird vom Startup-Readiness-Gate verlangt.
+- `GET /getTreeByProcessId` und `GET /getTreeByProcessValueId` sind als getrennte Manifest-Routen registriert und werden beide vom Startup-Readiness-Gate verlangt.
 - ProcessTracker ist der fachliche Eigentümer des Prozess-/Formular-Trackings. Er verwendet Patientenidentität über IDs/Principal-Daten, übernimmt aber nicht die fachliche Ownership der Patientenstammdaten.

@@ -56,10 +56,7 @@ mod tests {
             request: &ListPatientProcessesRequest
         ) -> Result<Vec<Process>, String> {
             assert_eq!(user_id, "user-1");
-            assert_eq!(
-                request.patient_id.to_string(),
-                "11111111-1111-1111-1111-111111111111"
-            );
+            assert_eq!(request.patient_id.to_string(), "11111111-1111-1111-1111-111111111111");
             Ok(self.processes.clone())
         }
     }
@@ -73,13 +70,13 @@ mod tests {
     #[test]
     fn application_service_returns_source_result() {
         let result = list_patient_processes_with(
-            &FakeSource {
+            &(FakeSource {
                 processes: vec![Process {
                     process_id: Some("process-1".to_owned()),
                     process_name: "Example".to_owned(),
                     ..Default::default()
                 }],
-            },
+            }),
             "user-1",
             &request()
         ).expect("source result should be returned");
@@ -91,7 +88,7 @@ mod tests {
     #[test]
     fn empty_process_collection_is_a_successful_empty_result() {
         let processes = list_patient_processes_with(
-            &FakeSource { processes: Vec::new() },
+            &(FakeSource { processes: Vec::new() }),
             "user-1",
             &request()
         ).expect("an empty process collection is a valid result");

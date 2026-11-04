@@ -1,27 +1,41 @@
-//! Application boundary for loading a recursive process template or process instance tree.
+//! Application boundary for loading a recursive process template or process-value instance tree.
 
-use serde::{ Deserialize, Serialize };
 use serde_json::Value;
 use std::fmt;
 use uuid::Uuid;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct GetTreeByIdRequest {
-    pub id: Uuid,
-    /// Selects a process definition (true) or one process-value instance (false).
-    pub template: bool,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ProcessTreeTarget {
+    Template {
+        process_id: Uuid,
+        include_inactive: bool,
+    },
+    ProcessValue {
+        process_value_id: Uuid,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct GetProcessTreeRequest {
+    pub target: ProcessTreeTarget,
+}
+
+impl GetProcessTreeRequest {
+    pub(crate) fn is_template(&self) -> bool {
+        matches!(self.target, ProcessTreeTarget::Template { .. })
+    }
 }
 
 pub(crate) trait ProcessTreeSource: Send + Sync {
-    fn get_tree_by_id(&self, request: &GetTreeByIdRequest) -> Result<Vec<Value>, String>;
+    fn get_process_tree(&self, request: &GetProcessTreeRequest) -> Result<Vec<Value>, String>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum GetTreeByIdError {
+pub(crate) enum GetProcessTreeError {
     Source(String),
 }
 
-impl fmt::Display for GetTreeByIdError {
+impl fmt::Display for GetProcessTreeError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Source(error) => formatter.write_str(error),
@@ -29,7 +43,7 @@ impl fmt::Display for GetTreeByIdError {
     }
 }
 
-impl std::error::Error for GetTreeByIdError {}
+impl std::error::Error for GetProcessTreeError {}
 
 fn remove_process_value_ids(value: &mut Value) {
     match value {
@@ -49,13 +63,13 @@ fn remove_process_value_ids(value: &mut Value) {
     }
 }
 
-pub(crate) fn get_tree_by_id_with(
+pub(crate) fn get_process_tree_with(
     source: &dyn ProcessTreeSource,
-    request: &GetTreeByIdRequest
-) -> Result<Vec<Value>, GetTreeByIdError> {
-    let mut trees = source.get_tree_by_id(request).map_err(GetTreeByIdError::Source)?;
+    request: &GetProcessTreeRequest
+) -> Result<Vec<Value>, GetProcessTreeError> {
+    let mut trees = source.get_process_tree(request).map_err(GetProcessTreeError::Source)?;
 
-    if request.template {
+    if request.is_template() {
         for tree in &mut trees {
             remove_process_value_ids(tree);
         }
@@ -71,11 +85,17 @@ mod tests {
     struct FakeSource;
 
     impl ProcessTreeSource for FakeSource {
-        fn get_tree_by_id(&self, request: &GetTreeByIdRequest) -> Result<Vec<Value>, String> {
-            if request.template {
-                assert_eq!(request.id.to_string(), "11111111-1111-1111-1111-111111111111");
-            } else {
-                assert_eq!(request.id.to_string(), "22222222-2222-2222-2222-222222222222");
+        fn get_process_tree(&self, request: &GetProcessTreeRequest) -> Result<Vec<Value>, String> {
+            match request.target {
+                ProcessTreeTarget::Template { process_id, .. } => {
+                    assert_eq!(process_id.to_string(), "11111111-1111-1111-1111-111111111111");
+                }
+                ProcessTreeTarget::ProcessValue { process_value_id } => {
+                    assert_eq!(
+                        process_value_id.to_string(),
+                        "22222222-2222-2222-2222-222222222222"
+                    );
+                }
             }
             Ok(
                 vec![
@@ -98,12 +118,13 @@ mod tests {
     }
 
     #[test]
-    fn service_returns_process_trees_from_the_source() {
-        let trees = get_tree_by_id_with(
+    fn instance_service_preserves_process_value_ids() {
+        let trees = get_process_tree_with(
             &FakeSource,
-            &(GetTreeByIdRequest {
-                id: "22222222-2222-2222-2222-222222222222".parse().unwrap(),
-                template: false,
+            &(GetProcessTreeRequest {
+                target: ProcessTreeTarget::ProcessValue {
+                    process_value_id: "22222222-2222-2222-2222-222222222222".parse().unwrap(),
+                },
             })
         ).expect("process tree should be returned");
 
@@ -117,12 +138,14 @@ mod tests {
     }
 
     #[test]
-    fn template_mode_removes_process_value_ids_recursively() {
-        let trees = get_tree_by_id_with(
+    fn template_service_removes_process_value_ids_recursively() {
+        let trees = get_process_tree_with(
             &FakeSource,
-            &(GetTreeByIdRequest {
-                id: "11111111-1111-1111-1111-111111111111".parse().unwrap(),
-                template: true,
+            &(GetProcessTreeRequest {
+                target: ProcessTreeTarget::Template {
+                    process_id: "11111111-1111-1111-1111-111111111111".parse().unwrap(),
+                    include_inactive: false,
+                },
             })
         ).expect("template process tree should be returned");
 
@@ -132,25 +155,25 @@ mod tests {
         assert!(
             tree["forms"][0]["form_fields"][0]["field_options"][0].get("process_value_id").is_none()
         );
-        // Process definition IDs are not process-instance IDs and remain intact.
         assert_eq!(tree["process_id"], "11111111-1111-1111-1111-111111111111");
     }
 
     struct EmptySource;
 
     impl ProcessTreeSource for EmptySource {
-        fn get_tree_by_id(&self, _request: &GetTreeByIdRequest) -> Result<Vec<Value>, String> {
+        fn get_process_tree(&self, _request: &GetProcessTreeRequest) -> Result<Vec<Value>, String> {
             Ok(Vec::new())
         }
     }
 
     #[test]
     fn unknown_process_value_id_returns_an_empty_collection() {
-        let trees = get_tree_by_id_with(
+        let trees = get_process_tree_with(
             &EmptySource,
-            &(GetTreeByIdRequest {
-                id: "22222222-2222-2222-2222-222222222222".parse().unwrap(),
-                template: false,
+            &(GetProcessTreeRequest {
+                target: ProcessTreeTarget::ProcessValue {
+                    process_value_id: "22222222-2222-2222-2222-222222222222".parse().unwrap(),
+                },
             })
         ).expect("no matching process values is a successful empty result");
 

@@ -34,9 +34,7 @@ pub(crate) fn get_view_row_count_with(
     user_id: &str,
     request: &GetViewRowCountRequest
 ) -> Result<u32, GetViewRowCountError> {
-    source
-        .get_view_row_count(user_id, request)
-        .map_err(GetViewRowCountError)
+    source.get_view_row_count(user_id, request).map_err(GetViewRowCountError)
 }
 
 #[cfg(test)]
@@ -52,10 +50,7 @@ mod tests {
             request: &GetViewRowCountRequest
         ) -> Result<u32, String> {
             assert_eq!(user_id, "user-1");
-            assert_eq!(
-                request.process_id.to_string(),
-                "11111111-1111-1111-1111-111111111111"
-            );
+            assert_eq!(request.process_id.to_string(), "11111111-1111-1111-1111-111111111111");
             Ok(7)
         }
     }
@@ -65,10 +60,10 @@ mod tests {
         let result = get_view_row_count_with(
             &FakeSource,
             "user-1",
-            &GetViewRowCountRequest {
+            &(GetViewRowCountRequest {
                 process_id: "11111111-1111-1111-1111-111111111111".parse().unwrap(),
                 filter: None,
-            }
+            })
         ).expect("count should be returned");
 
         assert_eq!(result, 7);
