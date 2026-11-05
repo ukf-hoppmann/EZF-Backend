@@ -109,9 +109,9 @@ body {
     }
 }
 /*
- * Domain-plugin tag layout.
+ * Operation-tag layout.
  * Swagger UI renders .opblock-tag as a flex row. Keep the native expand button
- * on the right and place all plugin information in a dedicated vertical column.
+ * on the right and place supplemental tag information in a vertical column.
  */
 .swagger-ui .opblock-tag {
     display: flex !important;
@@ -120,7 +120,7 @@ body {
     gap: 0.75rem;
 }
 
-.swagger-ui .opblock-tag .ezf-domain-plugin-content {
+.swagger-ui .opblock-tag .ezf-tag-content {
     display: flex !important;
     flex: 1 1 auto !important;
     flex-direction: column !important;
@@ -130,7 +130,7 @@ body {
 }
 
 /* First line: the original OpenAPI tag title and its smaller type label. */
-.swagger-ui .opblock-tag .ezf-domain-plugin-title-row {
+.swagger-ui .opblock-tag .ezf-tag-title-row {
     display: flex !important;
     flex: 0 1 auto !important;
     flex-direction: row !important;
@@ -141,8 +141,8 @@ body {
     min-width: 0;
 }
 
-.swagger-ui .opblock-tag .ezf-domain-plugin-title-row > a.nostyle,
-.swagger-ui .opblock-tag .ezf-domain-plugin-title-row > a {
+.swagger-ui .opblock-tag .ezf-tag-title-row > a.nostyle,
+.swagger-ui .opblock-tag .ezf-tag-title-row > a {
     flex: 0 1 auto !important;
     width: auto !important;
     max-width: 100%;
@@ -178,8 +178,8 @@ body {
     overflow-wrap: anywhere;
 }
 
-/* Third line: optional functional summary from the plugin manifest. */
-.swagger-ui .opblock-tag .ezf-domain-plugin-description {
+/* Functional summary for core tags or plugin descriptions from their manifests. */
+.swagger-ui .opblock-tag .ezf-tag-description {
     display: block !important;
     flex: 0 0 auto !important;
     width: 100%;
@@ -203,8 +203,8 @@ body {
 /*
  * Normalize every Swagger operation-tag title, including core tags such as
  * "Core data". Swagger UI's default .opblock-tag heading is larger (24px).
- * Keep all tag titles at exactly 20px while leaving the smaller plugin label,
- * manifest metadata, and functional description at their own sizes.
+ * Keep all tag titles at exactly 20px while leaving plugin labels, manifest
+ * metadata, and functional descriptions at their own sizes.
  */
 .swagger-ui h3.opblock-tag,
 .swagger-ui .opblock-tag {
@@ -214,8 +214,8 @@ body {
 
 .swagger-ui .opblock-tag > a,
 .swagger-ui .opblock-tag > a.nostyle,
-.swagger-ui .opblock-tag .ezf-domain-plugin-title-row > a,
-.swagger-ui .opblock-tag .ezf-domain-plugin-title-row > a.nostyle {
+.swagger-ui .opblock-tag .ezf-tag-title-row > a,
+.swagger-ui .opblock-tag .ezf-tag-title-row > a.nostyle {
     font-size: 20px !important;
     line-height: 1.3 !important;
 }

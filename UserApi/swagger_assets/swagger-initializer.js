@@ -110,15 +110,17 @@ function collectDomainPluginTagInfo(openApiDocument) {
     return tagInfo;
 }
 
-function decorateDomainPluginTags(tagInfoByTag) {
-    if (!tagInfoByTag || tagInfoByTag.size === 0) {
-        return;
-    }
+const CORE_TAG_DESCRIPTIONS = new Map([
+    [
+        "Core functionality",
+        "Contains platform-level API operations that support the EZF application across all domains. These endpoints provide shared backend functionality rather than domain-specific workflows; for example, they allow the user interface to forward information to the backend.",
+    ],
+]);
 
-    const root = document.getElementById("swagger-ui");
+function decorateOperationTags(tagInfoByTag, root) {
     if (!root) {
-        console.warn("Could not decorate domain-plugin tags: #swagger-ui was not found.");
-        return;
+        console.warn("Could not decorate operation tags: #swagger-ui was not found.");
+        return () => {};
     }
 
     const findChildByClass = (parent, className) =>
@@ -133,38 +135,43 @@ function decorateDomainPluginTags(tagInfoByTag) {
                 ""
             ).trim();
 
-            const pluginInfos = tagInfoByTag.get(tagName);
-            if (!tagName || !pluginInfos) {
+            if (!tagName) {
                 return;
             }
 
-            // Use an explicit layout wrapper instead of appending loose inline spans to
-            // Swagger UI's flex-based heading. This guarantees three predictable rows:
-            // title/type, technical metadata, and the optional functional description.
-            let content = findChildByClass(heading, "ezf-domain-plugin-content");
+            const pluginInfos = tagInfoByTag.get(tagName);
+            const coreDescription = CORE_TAG_DESCRIPTIONS.get(tagName);
+            if (!pluginInfos && !coreDescription) {
+                return;
+            }
+
+            // Swagger renders tag headings as a flex row. Keep the title and all
+            // supplemental information in one vertical column next to the native
+            // expand/collapse control. This layout is shared by core and plugin tags.
+            let content = findChildByClass(heading, "ezf-tag-content");
             let titleRow;
 
             if (!content) {
                 const titleLink = Array.from(heading.querySelectorAll("a.nostyle, a"))
-                    .find((link) => !link.closest(".ezf-domain-plugin-content"));
+                    .find((link) => !link.closest(".ezf-tag-content"));
 
                 if (!titleLink) {
                     return;
                 }
 
                 content = document.createElement("div");
-                content.className = "ezf-domain-plugin-content";
+                content.className = "ezf-tag-content";
                 titleRow = document.createElement("div");
-                titleRow.className = "ezf-domain-plugin-title-row";
+                titleRow.className = "ezf-tag-title-row";
 
                 content.appendChild(titleRow);
                 heading.insertBefore(content, heading.firstChild);
                 titleRow.appendChild(titleLink);
             } else {
-                titleRow = findChildByClass(content, "ezf-domain-plugin-title-row");
+                titleRow = findChildByClass(content, "ezf-tag-title-row");
                 if (!titleRow) {
                     titleRow = document.createElement("div");
-                    titleRow.className = "ezf-domain-plugin-title-row";
+                    titleRow.className = "ezf-tag-title-row";
                     content.insertBefore(titleRow, content.firstChild);
                 }
 
@@ -177,14 +184,14 @@ function decorateDomainPluginTags(tagInfoByTag) {
                 }
             }
 
-            if (!titleRow.querySelector(".ezf-domain-plugin-label")) {
+            if (pluginInfos && !titleRow.querySelector(".ezf-domain-plugin-label")) {
                 const suffix = document.createElement("span");
                 suffix.className = "ezf-domain-plugin-label";
                 suffix.textContent = "(domain plugin)";
                 titleRow.appendChild(suffix);
             }
 
-            if (pluginInfos.size > 0 && !content.querySelector(".ezf-domain-plugin-meta")) {
+            if (pluginInfos && pluginInfos.size > 0) {
                 const details = Array.from(pluginInfos.values()).map((pluginInfo) => {
                     const parts = [
                         pluginInfo.name,
@@ -194,37 +201,58 @@ function decorateDomainPluginTags(tagInfoByTag) {
                     return parts.filter(Boolean).join(" · ");
                 });
 
-                const meta = document.createElement("div");
-                meta.className = "ezf-domain-plugin-meta";
-                meta.textContent = details.join(" | ");
+                let meta = content.querySelector(".ezf-domain-plugin-meta");
+                if (!meta) {
+                    meta = document.createElement("div");
+                    meta.className = "ezf-domain-plugin-meta";
+                    content.appendChild(meta);
+                }
+                const metaText = details.join(" | ");
+                if (meta.textContent !== metaText) {
+                    meta.textContent = metaText;
+                }
                 meta.title = "Plugin name, version and total number of declared plugin endpoints";
-                content.appendChild(meta);
             }
 
-            const descriptions = Array.from(pluginInfos.values())
-                .filter((pluginInfo) => typeof pluginInfo.description === "string")
-                .map((pluginInfo) => pluginInfos.size > 1
-                    ? `${pluginInfo.name}: ${pluginInfo.description}`
-                    : pluginInfo.description);
+            const descriptions = pluginInfos
+                ? Array.from(pluginInfos.values())
+                    .filter((pluginInfo) => typeof pluginInfo.description === "string")
+                    .map((pluginInfo) => pluginInfos.size > 1
+                        ? `${pluginInfo.name}: ${pluginInfo.description}`
+                        : pluginInfo.description)
+                : [];
+            const descriptionText = coreDescription || descriptions.join(" | ");
 
-            if (descriptions.length > 0 && !content.querySelector(".ezf-domain-plugin-description")) {
-                const description = document.createElement("div");
-                description.className = "ezf-domain-plugin-description";
-                description.textContent = descriptions.join(" | ");
-                description.title = "Plugin summary from the plugin manifest";
-                content.appendChild(description);
+            if (descriptionText) {
+                let description = content.querySelector(".ezf-tag-description");
+                if (!description) {
+                    description = document.createElement("div");
+                    description.className = "ezf-tag-description";
+                    content.appendChild(description);
+                }
+                if (description.textContent !== descriptionText) {
+                    description.textContent = descriptionText;
+                }
+                description.title = coreDescription
+                    ? "Description of the shared core functionality"
+                    : "Plugin summary from the plugin manifest";
             }
         });
     };
 
-    // Swagger UI renders and re-renders tag headings through React. Observe those changes
-    // instead of replacing Swagger's components or changing the OpenAPI tag names.
+    // Swagger UI renders and re-renders tag headings through React. Observe those
+    // changes instead of replacing Swagger's components or changing the OpenAPI tag names.
     decorate();
     const observer = new MutationObserver(decorate);
     observer.observe(root, { childList: true, subtree: true });
+    return decorate;
 }
 
 async function loadDomainPluginTagLabels() {
+    const tagInfoByTag = new Map();
+    const root = document.getElementById("swagger-ui");
+    const refreshTagDecorations = decorateOperationTags(tagInfoByTag, root);
+
     try {
         // rocket_okapi serves Swagger UI at /docs/ and redirects that route to
         // /docs/index.html. Resolve the config relative to the actual page URL rather
@@ -262,10 +290,13 @@ async function loadDomainPluginTagLabels() {
         }
 
         const openApiDocument = await openApiResponse.json();
-        decorateDomainPluginTags(collectDomainPluginTagInfo(openApiDocument));
+        collectDomainPluginTagInfo(openApiDocument).forEach((pluginInfos, tagName) => {
+            tagInfoByTag.set(tagName, pluginInfos);
+        });
+        refreshTagDecorations();
     } catch (error) {
         // The Swagger UI remains fully usable if the optional visual enhancement fails.
-        console.warn("Could not decorate domain-plugin tag titles:", error);
+        console.warn("Could not load domain-plugin tag metadata:", error);
     }
 }
 
