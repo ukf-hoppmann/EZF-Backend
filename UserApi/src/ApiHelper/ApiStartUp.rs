@@ -186,7 +186,7 @@ pub fn prepareRocketRoutes(
 
     openapi_spec.info.title = "Backend API".to_owned();
     openapi_spec.info.description = Some(
-        "Static and dynamically registered REST API endpoints of the backend service.".to_owned()
+        "The Backend provides the central REST API and application services of the EZF platform. It coordinates core business functionality, manages domain-specific plugins and data-source integrations, and provides standardized access to patient data, process management, and other application services. Its modular architecture enables extensible functionality while maintaining a consistent API interface across the platform.".to_owned()
     );
 
     let plugin_routes = PluginRouteFactory::routes(catalog, base_url_extension)?;

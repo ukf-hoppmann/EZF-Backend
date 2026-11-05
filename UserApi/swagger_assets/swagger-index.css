@@ -15,6 +15,33 @@ body {
     background: #fafafa;
 }
 
+/* Swagger API information: force left alignment */
+.swagger-ui .info,
+.swagger-ui .info .description,
+.swagger-ui .info .description p,
+.swagger-ui .info .description * {
+    text-align: left !important;
+}
+
+/* Fixed readable text width */
+.swagger-ui .info .description {
+    display: block;
+    width: 100%;
+    max-width: 75ch;
+    margin-left: 0 !important;
+    margin-right: auto !important;
+}
+
+.swagger-ui .info .description p {
+    display: block;
+    width: 100%;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    line-height: 1.6;
+    hyphens: auto;
+    overflow-wrap: break-word;
+}
+
 .swagger-ui table.parameters {
     width: 100%;
     table-layout: fixed;

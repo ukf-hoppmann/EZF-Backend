@@ -48,7 +48,7 @@ use crate::{
     Entities::{ PatientWrapper::WrapupPatient },
 };
 
-const TITLE: &str = "Patient Master Data";
+const TITLE: &str = "Working patient master data";
 
 #[derive(Debug, Copy, Clone)]
 enum UriQueryKey {

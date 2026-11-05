@@ -628,7 +628,7 @@ pub async fn isAuthenticated(
 }
 
 #[function_name::named]
-#[openapi(tag = "Core data")]
+#[openapi(tag = "Core functionality")]
 #[post("/persistLogFromUi", format = "json", data = "<message>")]
 pub fn persistLogFromUi(
     token: Result<AuthorizeToken<'_>, NetworkResponse>,
