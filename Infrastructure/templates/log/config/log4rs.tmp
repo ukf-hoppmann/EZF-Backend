@@ -1,0 +1,118 @@
+appenders:
+  stdout:
+    kind: console
+    encoder:
+      pattern: "{d(%Y-%m-%d %H:%M:%S.%f %z)} | Pid/Tid: {({P}):5.5}/{({I}):5.5} | {h({({l}):5.5})} | {m}{n}"
+  root_file:
+    kind: rolling_file
+    path: %PATH%/%LOGNAME%.log
+    encoder:
+      pattern: "{d(%Y-%m-%d %H:%M:%S.%f %z)} | Pid/Tid: {({P}):5.5}/{({I}):5.5} | {h({({l}):5.5})} | {m}{n}"
+    policy:
+      trigger:
+        kind: size
+        limit: 10 mb
+      roller:
+        kind: fixed_window
+        pattern: %PATH%/%LOGNAME%_{}.gz
+        count: 10
+        base: 1
+
+  # Appender for the logging strategy for linux
+  unix_log:
+    kind: rolling_file
+    path: %PATH%/%LOGNAME%.log
+    encoder:
+      pattern: "{d(%Y-%m-%d %H:%M:%S.%f %z)} | Pid/Tid: {({P}):5.5}/{({I}):5.5} | {h({({l}):5.5})} | {m}{n}"
+    policy:
+      trigger:
+        kind: size
+        limit: 10 mb
+      roller:
+        kind: fixed_window
+        pattern: %PATH%/%LOGNAME%_{}.gz
+        count: 10
+        base: 1
+
+  # Appender for the logging strategy for macos
+  macos_log:
+    kind: rolling_file
+    path: %PATH%/%LOGNAME%.log
+    encoder:
+      pattern: "{d(%Y-%m-%d %H:%M:%S.%f %z)} | Pid/Tid: {({P}):5.5}/{({I}):5.5} | {h({({l}):5.5})} | {m}{n}"
+    policy:
+      trigger:
+        kind: size
+        limit: 10 mb
+      roller:
+        kind: fixed_window
+        pattern: %PATH%/%LOGNAME%_{}.gz
+        count: 10
+        base: 1
+        
+  # Appender for the logging strategy for windows
+  windows_log:
+    kind: rolling_file
+    path: %PATH%/%LOGNAME%.log
+    encoder:
+      pattern: "{d(%Y-%m-%d %H:%M:%S.%f %z)} | Pid/Tid: {({P}):5.5}/{({I}):5.5} | {h({({l}):5.5})} | {m}{n}"
+    policy:
+      trigger:
+        kind: size
+        limit: 10 mb
+      roller:
+        kind: fixed_window
+        pattern: %PATH%/%LOGNAME%_{}.gz
+        count: 10
+        base: 1
+
+  # Appender for the special logging strategy from ux
+  userinterface_log:
+    kind: rolling_file
+    path: %PATH%/userinterface.log
+    encoder:
+      pattern: "{d(%Y-%m-%d %H:%M:%S.%f %z)} | Pid/Tid: {({P}):5.5}/{({I}):5.5} | {h({({l}):5.5})} | {m}{n}"
+    policy:
+      trigger:
+        kind: size
+        limit: 10 mb
+      roller:
+        kind: fixed_window
+        pattern: %PATH%/userinterface_{}.gz
+        count: 10
+        base: 1
+
+root:
+  level: %LOGLEVEL%
+  appenders:
+    - stdout
+    - root_file
+    
+loggers:
+  unix:
+    level: %LOGLEVEL%
+    appenders:
+      - stdout
+      - unix_log
+    additive: false
+  
+  macos:
+    level: %LOGLEVEL%
+    appenders:
+      - stdout
+      - macos_log
+    additive: false
+
+  windows:
+    level: %LOGLEVEL%
+    appenders:
+      - stdout
+      - windows_log
+    additive: false
+
+  userinterface:
+    level: %LOGLEVEL%
+    appenders:
+      - stdout
+      - userinterface_log
+    additive: false
