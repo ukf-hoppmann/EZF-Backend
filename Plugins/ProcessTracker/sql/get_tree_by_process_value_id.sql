@@ -183,7 +183,11 @@ SELECT
                 SELECT
                     CONVERT(NVARCHAR(36), ft.form_id) AS form_id,
                     form_definition.form_label,
-                    ft.form_position,
+                    -- Child form positions are not part of the process-value tree response.
+                    CASE
+                        WHEN ft.depth = 0 THEN ft.form_position
+                        ELSE NULL
+                    END AS form_position,
                     CONVERT(NVARCHAR(36), ft.current_form_value_id) AS form_value_id,
                     CASE
                         WHEN ft.depth > 0
@@ -205,106 +209,117 @@ SELECT
                             THEN CONVERT(NVARCHAR(36), ft.parent_field_id)
                         ELSE NULL
                     END AS __parent_field_id,
-                    JSON_QUERY((
-                        SELECT
-                            CONVERT(NVARCHAR(36), field_definition.id) AS field_id,
-                            field_definition.field_label,
-                            field_definition.field_type,
-                            (
-                                SELECT TOP (1)
-                                    CONVERT(NVARCHAR(36), child_form.form_id)
-                                FROM form_form_fields AS child_form
+                    -- Emit form fields only when this instance has actual child-form instances.
+                    -- Scalar fields are deliberately excluded from this endpoint's response.
+                    JSON_QUERY(
+                        CASE
+                            WHEN EXISTS (
+                                SELECT 1
+                                FROM FormTreeWithPosition AS child_ft
                                 WHERE
-                                    child_form.field_id = field_definition.id
-                                    AND child_form.active = 1
-                                ORDER BY child_form.form_id
-                            ) AS child_form_id,
-                            JSON_QUERY(
-                                CASE
-                                    WHEN EXISTS (
-                                        SELECT 1
-                                        FROM field_field_options AS field_link_exists
-                                        INNER JOIN field_options AS field_option_exists
-                                            ON field_option_exists.id = field_link_exists.field_option_id
+                                    child_ft.process_value_id = ft.process_value_id
+                                    AND child_ft.patient_id = ft.patient_id
+                                    AND child_ft.parent_form_value_id = ft.current_form_value_id
+                            )
+                            THEN (
+                                SELECT
+                                    CONVERT(NVARCHAR(36), field_definition.id) AS field_id,
+                                    field_definition.field_label,
+                                    field_definition.field_type,
+                                    (
+                                        SELECT TOP (1)
+                                            CONVERT(NVARCHAR(36), child_form.form_id)
+                                        FROM form_form_fields AS child_form
                                         WHERE
-                                            field_link_exists.field_id = field_definition.id
-                                            AND field_link_exists.active = 1
-                                    )
-                                    THEN (
-                                        SELECT
-                                            CONVERT(NVARCHAR(36), field_option.id) AS id,
-                                            field_option.option_name AS [option],
-                                            JSON_QUERY(
-                                                CASE
-                                                    WHEN LOWER(field_option.option_name) = 'child_formvalue_label'
-                                                    THEN CASE
-                                                        WHEN EXISTS (
-                                                            SELECT 1
-                                                            FROM form_field_options AS child_link_exists
-                                                            INNER JOIN form_fields AS child_field_exists
-                                                                ON child_field_exists.id = child_link_exists.form_field_id
-                                                            WHERE
-                                                                child_link_exists.field_option_id = field_option.id
-                                                                AND child_link_exists.active = 1
-                                                                AND child_field_exists.active = 1
-                                                        )
-                                                        THEN (
-                                                            SELECT
-                                                                JSON_QUERY(
-                                                                    '[' +
-                                                                    STRING_AGG(
-                                                                        '"' + STRING_ESCAPE(
-                                                                            LOWER(CONVERT(NVARCHAR(256), child_field.field_id)),
-                                                                            'json'
-                                                                        ) + '"',
-                                                                        ','
-                                                                    ) +
-                                                                    ']'
-                                                                ) AS [active]
-                                                            FROM form_field_options AS child_link
-                                                            INNER JOIN form_fields AS child_field
-                                                                ON child_field.id = child_link.form_field_id
-                                                            WHERE
-                                                                child_link.field_option_id = field_option.id
-                                                                AND child_link.active = 1
-                                                                AND child_field.active = 1
-                                                            FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES
-                                                        )
-                                                        ELSE NULL
-                                                    END
-                                                    ELSE NULL
-                                                END
-                                            ) AS value,
-                                            CASE
-                                                WHEN LOWER(field_option.option_name) = 'child_formvalue_label'
-                                                    THEN NULL
-                                                ELSE field_option.active
-                                            END AS active
-                                        FROM field_field_options AS field_link
-                                        INNER JOIN field_options AS field_option
-                                            ON field_option.id = field_link.field_option_id
-                                        INNER JOIN form_fields AS option_form_field
-                                            ON option_form_field.field_id = field_link.field_id
-                                           AND option_form_field.form_id = ft.form_id
-                                        WHERE
-                                            field_link.field_id = field_definition.id
-                                            AND field_link.active = 1
-                                        ORDER BY field_option.option_name
-                                        FOR JSON PATH, INCLUDE_NULL_VALUES
-                                    )
-                                    ELSE NULL
-                                END
-                            ) AS field_options
-                        FROM CurrentFormFields AS form_field
-                        INNER JOIN CurrentFields AS field_definition
-                            ON field_definition.id = form_field.field_id
-                           AND field_definition.rn_name = 1
-                        WHERE
-                            form_field.form_id = ft.form_id
-                            AND form_field.rn_id = 1
-                        ORDER BY form_field.field_position
-                        FOR JSON PATH
-                    )) AS form_fields
+                                            child_form.field_id = field_definition.id
+                                            AND child_form.active = 1
+                                        ORDER BY child_form.form_id
+                                    ) AS child_form_id,
+                                    JSON_QUERY(
+                                        CASE
+                                            WHEN EXISTS (
+                                                SELECT 1
+                                                FROM field_field_options AS field_link_exists
+                                                INNER JOIN field_options AS field_option_exists
+                                                    ON field_option_exists.id = field_link_exists.field_option_id
+                                                WHERE
+                                                    field_link_exists.field_id = field_definition.id
+                                                    AND field_link_exists.active = 1
+                                            )
+                                            THEN (
+                                                SELECT
+                                                    CONVERT(NVARCHAR(36), field_option.id) AS id,
+                                                    field_option.option_name AS [option],
+                                                    JSON_QUERY(
+                                                        CASE
+                                                            WHEN LOWER(field_option.option_name) = 'child_formvalue_label'
+                                                            THEN CASE
+                                                                WHEN EXISTS (
+                                                                    SELECT 1
+                                                                    FROM form_field_options AS child_link_exists
+                                                                    INNER JOIN form_fields AS child_field_exists
+                                                                        ON child_field_exists.id = child_link_exists.form_field_id
+                                                                    WHERE
+                                                                        child_link_exists.field_option_id = field_option.id
+                                                                        AND child_link_exists.active = 1
+                                                                        AND child_field_exists.active = 1
+                                                                )
+                                                                THEN (
+                                                                    SELECT
+                                                                        JSON_QUERY(
+                                                                            '[' +
+                                                                            STRING_AGG(
+                                                                                '"' + STRING_ESCAPE(
+                                                                                    LOWER(CONVERT(NVARCHAR(256), child_field.field_id)),
+                                                                                    'json'
+                                                                                ) + '"',
+                                                                                ','
+                                                                            ) +
+                                                                            ']'
+                                                                        ) AS [active]
+                                                                    FROM form_field_options AS child_link
+                                                                    INNER JOIN form_fields AS child_field
+                                                                        ON child_field.id = child_link.form_field_id
+                                                                    WHERE
+                                                                        child_link.field_option_id = field_option.id
+                                                                        AND child_link.active = 1
+                                                                        AND child_field.active = 1
+                                                                    FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
+                                                                )
+                                                                ELSE NULL
+                                                            END
+                                                            ELSE NULL
+                                                        END
+                                                    ) AS value
+                                                FROM field_field_options AS field_link
+                                                INNER JOIN field_options AS field_option
+                                                    ON field_option.id = field_link.field_option_id
+                                                INNER JOIN form_fields AS option_form_field
+                                                    ON option_form_field.field_id = field_link.field_id
+                                                   AND option_form_field.form_id = ft.form_id
+                                                WHERE
+                                                    field_link.field_id = field_definition.id
+                                                    AND field_link.active = 1
+                                                ORDER BY field_option.option_name
+                                                FOR JSON PATH
+                                            )
+                                            ELSE NULL
+                                        END
+                                    ) AS field_options
+                                FROM CurrentFormFields AS form_field
+                                INNER JOIN CurrentFields AS field_definition
+                                    ON field_definition.id = form_field.field_id
+                                   AND field_definition.rn_name = 1
+                                WHERE
+                                    form_field.form_id = ft.form_id
+                                    AND form_field.rn_id = 1
+                                    AND UPPER(field_definition.field_type) = 'FORM'
+                                ORDER BY form_field.field_position
+                                FOR JSON PATH
+                            )
+                            ELSE NULL
+                        END
+                    ) AS form_fields
                 FROM FormTreeWithPosition AS ft
                 INNER JOIN CurrentForms AS form_definition
                     ON form_definition.id = ft.form_id
@@ -313,7 +328,7 @@ SELECT
                     ft.process_value_id = pv.id
                     AND ft.patient_id = pv.patient_id
                 ORDER BY ft.form_position, ft.depth, ft.current_form_value_id
-                FOR JSON PATH, INCLUDE_NULL_VALUES
+                FOR JSON PATH
             )) AS forms
         FROM processes AS process_definition
         WHERE

@@ -54,6 +54,22 @@ CurrentFields AS (
     FROM fields AS f
     WHERE @includeInactive = 1 OR f.active = 1
 ),
+CurrentEnumOptions AS (
+    -- Enum options are versioned independently from their field definitions.
+    -- Keep the latest row per option when inactive definitions are requested;
+    -- otherwise expose active options only.
+    SELECT
+        eo.id,
+        eo.field_id,
+        eo.enum_option,
+        eo.enum_position,
+        eo.active,
+        ROW_NUMBER() OVER (
+            PARTITION BY eo.id
+            ORDER BY eo.changed_at DESC
+        ) AS rn_id
+    FROM enum_options AS eo
+),
 CurrentFormFields AS (
     SELECT
         ff.id,
@@ -178,9 +194,44 @@ SELECT
                             CONVERT(NVARCHAR(36), field_definition.id) AS field_id,
                             field_definition.field_name,
                             field_definition.field_label,
-                            field_definition.field_type,
+                            -- Template trees retain scalar field types but omit the redundant FORM marker.
+                            CASE
+                                WHEN UPPER(field_definition.field_type) = 'FORM' THEN NULL
+                                ELSE field_definition.field_type
+                            END AS field_type,
                             form_field.field_position AS field_order,
                             field_definition.active AS active,
+                            JSON_QUERY(
+                                CASE
+                                    WHEN EXISTS (
+                                        SELECT 1
+                                        FROM CurrentEnumOptions AS enum_option_exists
+                                        WHERE
+                                            enum_option_exists.field_id = field_definition.id
+                                            AND (
+                                                (@includeInactive = 1 AND enum_option_exists.rn_id = 1)
+                                                OR (@includeInactive = 0 AND enum_option_exists.active = 1)
+                                            )
+                                    )
+                                    THEN (
+                                        SELECT
+                                            CONVERT(NVARCHAR(36), enum_option.id) AS id,
+                                            enum_option.enum_option AS [option],
+                                            enum_option.enum_position AS position,
+                                            enum_option.active AS active
+                                        FROM CurrentEnumOptions AS enum_option
+                                        WHERE
+                                            enum_option.field_id = field_definition.id
+                                            AND (
+                                                (@includeInactive = 1 AND enum_option.rn_id = 1)
+                                                OR (@includeInactive = 0 AND enum_option.active = 1)
+                                            )
+                                        ORDER BY enum_option.enum_position
+                                        FOR JSON PATH
+                                    )
+                                    ELSE NULL
+                                END
+                            ) AS enum_options,
                             (
                                 SELECT TOP (1)
                                     CONVERT(NVARCHAR(36), child_form.form_id)
@@ -240,7 +291,7 @@ SELECT
                                                             WHERE
                                                                 child_link.field_option_id = field_option.id
                                                                 AND (@includeInactive = 1 OR child_link.active = 1)
-                                                            FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES
+                                                            FOR JSON PATH, WITHOUT_ARRAY_WRAPPER
                                                         )
                                                         ELSE NULL
                                                     END
@@ -264,7 +315,7 @@ SELECT
                                             AND (@includeInactive = 1 OR field_link.active = 1)
                                             AND (@includeInactive = 1 OR field_option.active = 1)
                                         ORDER BY field_option.option_name
-                                        FOR JSON PATH, INCLUDE_NULL_VALUES
+                                        FOR JSON PATH
                                     )
                                     ELSE NULL
                                 END

@@ -1,313 +1,141 @@
-# EZF-Backend
+# ProcessTracker plugin
 
-The EZF backend is a Rust service that exposes a Rocket-based REST API and loads application functionality from dynamic plugins. The backend process owns HTTP, authentication/session handling, application composition and the plugin-host instance. Domain plugins own their business use cases. A `DataSource` plugin owns the concrete database driver and connection lifecycle.
-
-> **Source alignment:** This README describes the checked-in source tree. It does not describe a future `EZF-Plugin-Platform` repository as if it already existed.
-
-## Current source baseline
-
-| Item | Current source value |
+| Property | Current source value |
 |---|---|
-| Root Cargo workspace | `EZF-Backend` |
-| Rust edition | 2024 |
-| Workspace/backend package version | `3.5.4` |
-| Plugin ABI | ABI V2 (`PLUGIN_ABI_VERSION_V2 = 2`) |
-| Logical plugin contract | `PLUGIN_CONTRACT_VERSION = 9` (host accepts legacy v8 manifests without `description`) |
-| Host/worker IPC | protocol `1.0` |
-| Main runtime executor default | `InProcess` |
-| Plugin runtime default limits | 16 worker threads, 32 admitted calls, queue capacity 24 per plugin |
-| API-to-plugin dispatch default | 32 admitted calls per API process |
+| Cargo package | `ProcessTracker` |
+| Package version | `2.0.1` |
+| Plugin kind | `Domain` |
+| Library type | `cdylib` |
+| ABI | Plugin ABI V2 (`2`) |
+| Manifest contract | version `8` |
+| Manifest endpoints | 14 (all 14 are in the API startup-required route list) |
 
-These versions describe different boundaries and must not be treated as one version number. The package versions of the currently checked-in plugins are listed below.
+`ProcessTracker` owns the process/form domain capability: process templates, patient process instances, form trees and fields, process-oriented patient views, dataset import/export, and form persistence. It is a Domain plugin, not a Rocket service and not a database-driver plugin.
 
-## Architecture and source dependencies
+## Responsibility boundary
 
-The following diagram shows the principal Cargo components and the dependency direction that exists in the manifests. It is a component/dependency view, not a deployment diagram.
+- The plugin owns the process/form endpoint contract, endpoint validation and request-to-use-case mapping.
+- `Application` contains use-case functions and source traits (ports).
+- `Entities` contains process, form, field, extension and view models.
+- `Adapters` implements the persistence/query ports using plugin-local SQL assets and `DatabaseContracts`.
+- `PluginHost` owns dynamic loading, endpoint routing, execution admission and lifecycle.
+- `UserApi` owns HTTP transport and the authenticated `PluginPrincipal` placed in `PluginEndpointRequest`.
+- The selected `DataSource` plugin (currently `MolgenDB`) owns MSSQL connectivity. ProcessTracker does not construct an MSSQL client and does not link to the MolgenDB crate.
 
-```mermaid
-flowchart TB
-  subgraph APP[Backend application]
-    BS["BackendSrv<br/>composition root and CLI"]
-    UA["UserApi<br/>Rocket, static and dynamic REST"]
-    INF["Infrastructure<br/>database bridge, identity and data transfer adapters"]
-    UC["UseCases<br/>UserIdentity and DataTransfer"]
-    AC["ApplicationConfig<br/>MainConfig and path helpers"]
-    FC["FilterContracts<br/>filter request model"]
-    BS --> UA
-    BS --> INF
-    BS --> UC
-    BS --> AC
-    UA --> INF
-    UA --> UC
-    UA --> AC
-    UA --> FC
-    UC --> FC
-    INF --> UC
-    INF --> AC
-  end
-
-  subgraph RUNTIME[Runtime crates in the root workspace]
-    PH["PluginHost<br/>PluginHostInstance and PluginManager"]
-    EC["PluginExecutionCore<br/>ABI V2 library execution"]
-    IPC["PluginIpc<br/>versioned bounded frames"]
-    PW["PluginWorker<br/>ezf-plugin-worker binary"]
-    PH --> EC
-    PH --> IPC
-    PW --> EC
-    PW --> IPC
-  end
-  subgraph TOOLS[Standalone developer tool]
-    PTH["PluginTestHost<br/>ezf-plugin-test-host binary"]
-  end
-  BS --> PH
-  UA --> PH
-  INF --> PH
-  PTH --> PH
-
-  subgraph SDK[Plugin-SDK Git submodule; separate Cargo workspace]
-    PC["PluginContracts<br/>manifest, endpoint and host-service contracts"]
-    ABI["PluginAbi<br/>C-compatible ABI V2"]
-    DC["DatabaseContracts<br/>typed database request/response"]
-    PC --> ABI
-    PC --> DC
-  end
-  UA --> PC
-  PH --> PC
-  PH --> ABI
-  PH --> DC
-  EC --> ABI
-  PW --> PC
-  PW --> ABI
-  PW --> DC
-  PTH --> PC
-  PTH --> ABI
-  PTH --> DC
-  INF --> PC
-  INF --> ABI
-  INF --> DC
-
-  subgraph PLUGINS[Dynamic plugin libraries]
-    PM["PatientMaster<br/>Domain"]
-    PT["ProcessTracker<br/>Domain"]
-    VF["VariantFilter<br/>Domain"]
-    MDB["MolgenDB<br/>DataSource"]
-  end
-  PM --> PC
-  PM --> DC
-  PM --> FC
-  PT --> PC
-  PT --> DC
-  PT --> FC
-  VF --> PC
-  MDB --> PC
-  MDB --> DC
-```
-
-### What the boundaries mean
-
-| Component | Responsibility in the current source |
-|---|---|
-| `BackendSrv` | Application composition root, command-line operations, startup and shutdown orchestration. It creates one explicit `PluginHostInstance` and passes it to consumers. |
-| `UserApi` | Rocket routes, authentication guards, session/cookie policy, static endpoints, manifest-driven dynamic routes, OpenAPI and readiness endpoints. |
-| `Infrastructure` | Registers the database callback on the host, provides the database capability bridge, and implements user-identity/data-transfer adapters. |
-| `UseCases` | Contains the current application use cases for `UserIdentity` and `DataTransfer`; patient master-data use cases live in the `PatientMaster` plugin. |
-| `ApplicationConfig` | Defines `MainConfig` and path helpers. It is not a global runtime configuration store. |
-| `PluginHost` | Owns one host instance's plugin registry, catalog, endpoint index, DataSource selection, lifecycle and runtime calls. |
-| `PluginExecutionCore` | Shared ABI V2 dynamic-library construction/call/buffer execution core. |
-| `PluginIpc` | Protocol types and bounded framing helpers; it does not spawn processes or load plugins. |
-| `PluginWorker` | Separate `ezf-plugin-worker` executable used by the process executor. |
-| `PluginTestHost` | Separate CLI binary for inspecting and exercising one plugin without starting `BackendSrv`. |
-| `Plugin-SDK` | Public plugin-facing contracts and ABI definitions. It is a Git submodule and its own Cargo workspace. |
-
-The SDK crates are kept outside the root Cargo workspace (`exclude = ["Plugin-SDK"]`) and are consumed through path dependencies. `PluginHost`, `PluginExecutionCore`, `PluginIpc`, `PluginWorker` and `PluginTestHost` are still packages in the `EZF-Backend` root workspace. A separate `EZF-Plugin-Platform` repository/submodule is a possible next repository boundary, not part of this checkout.
-
-The checked-in Git submodules are `Plugin-SDK` and `Plugins/VariantFilter`. `VariantFilter/Cargo.toml` currently pins `PluginContracts` through a Git revision, while most root-workspace plugins use the local `Plugin-SDK` path. Keep that revision aligned with the SDK source intended for the release; `Cargo.lock` currently records both path- and Git-sourced SDK crate identities.
-
-## Application composition and startup
-
-`BackendSrv/src/main.rs` is the composition root. The current order is:
-
-1. Parse and validate CLI arguments; authorize operational CLI commands when applicable.
-2. Translate environment settings in `BackendSrv/src/plugin_host_config.rs` into a typed `PluginHostConfig`.
-3. Create an `Arc<PluginHostInstance>` from that configuration.
-4. Call `Infrastructure::MainSetup::prepare_startup`, which registers the database executor/free-buffer callbacks on that host and reads `deployment/config.json` into `MainConfig`.
-5. Pass the same host instance to CLI operations or to API startup. API state receives configuration and dependencies explicitly.
-
-`PluginHostConfig` contains `plugin_root`, `PluginRuntimeConfig`, executor selection and `ProcessExecutorConfig`. `PluginHost` itself does not read `ApplicationConfig`, environment variables or a process-global factory. The environment-to-typed-config adapter is in `BackendSrv`.
-
-### Plugin loading and API route construction
+## Request and data-flow diagram
 
 ```mermaid
 flowchart TD
-  A[BackendSrv composition root] --> B[Build PluginHostConfig from environment]
-  B --> C[Create PluginHostInstance]
-  C --> D[Infrastructure registers database callback]
-  D --> E[Load MainConfig and construct AppState]
-  E --> F[UserApi startApi]
-  F --> G[Load API/domain libraries from plugin_root]
-  G --> H[Load DataSource libraries from plugin_root/database child directories]
-  H --> I[Require exactly one selectable DataSource]
-  I --> J[Resolve catalog; validate required endpoints and provider health]
-  J --> K[Build Rocket dynamic routes and OpenAPI]
-  K --> L[Launch API]
-  L --> M[/healthz liveness]
-  L --> N[/readyz full readiness plus SELECT 1]
+  HTTP[HTTP request] --> UA["UserApi<br/>route from manifest + AuthorizeToken"]
+  UA --> HOST["PluginHostInstance<br/>endpoint index and executor"]
+  HOST --> PTLIB["ProcessTracker cdylib<br/>IPlugin::handle_endpoint"]
+  PTLIB --> API["Api<br/>manifest, parsing, validation, response mapping"]
+  API --> APP["Application<br/>use case + source trait"]
+  APP --> AD["Adapters<br/>Molgen-named read/write adapters"]
+  AD --> SQL["Embedded SQL assets<br/>RustEmbed"]
+  AD --> DC["DatabaseContracts<br/>Query / Execute"]
+  DC --> DBHOST[PluginHost DataSource capability]
+  DBHOST --> MDB[MolgenDB DataSource]
+  MDB --> MSSQL[(Microsoft SQL Server)]
 ```
 
-API/domain libraries are discovered directly under the configured plugin root. DataSource libraries are discovered under each child directory of `<plugin_root>/database`. API startup uses `PluginLoadPolicy::optional_all()` for the general plugin scan, then separately loads the DataSource directories. Optional load failures are reported, but the startup gate still requires the configured API endpoint set, healthy endpoint providers and an unambiguous DataSource selection.
+The adapters' `Molgen*` names describe the current SQL/data-source implementation. Their boundary to the host is still the neutral `DatabaseContracts` request/response model. Changing the DataSource implementation should not require ProcessTracker to depend on that implementation's Rust types.
 
-The host's catalog is built from plugin manifests. `PluginRouteFactory` creates one Rocket route for each manifest endpoint and extends OpenAPI from the same descriptors. The plugin route path is relative to the configured `MainConfig.baseUrlExtension`; plugins must not hard-code that application prefix into their manifest paths.
+## Public endpoint manifest
 
-## HTTP surface and route mounting
+The manifest is built in `src/Api/mod.rs` by `manifest()` and consumed by `PluginHost`/`UserApi` to generate the actual Rocket routes and OpenAPI entries.
 
-The API has two mount locations. Authentication and liveness/readiness routes are mounted at `/`; the configured, normalized `MainConfig.baseUrlExtension` (called `<base>` below) is used for the frontend helper routes, dynamic plugin routes and OpenAPI. With the default base `/`, both locations resolve at the root.
-
-| Mount | Method and path | Source behavior |
+| Method | Path | Contract summary |
 |---|---|---|
-| `/` | `GET /login` | OIDC login entry point; in a debug build with `component-test-auth`, the same URL is handled by the synthetic component-test login implementation. |
-| `/` | `GET /logout`, `GET /redirect`, `GET /isAuthenticated` | Authentication/session flow. |
-| `/` | `GET /healthz`, `GET /readyz` | Liveness and full readiness. |
-| `/` | `OPTIONS /<_..>` | CORS preflight catch-all. |
-| `<base>` | `GET /getlogout` | Frontend logout helper; the source route is lowercase. |
-| `<base>` | `GET /getLogoutUrl`, `GET /version`, `GET /pluginCatalog` | Logout URL, backend version and authenticated Domain-plugin catalog. |
-| `<base>` | `GET /getLoginUrl`, `POST /persistLogFromUi` | Static OpenAPI-described operations. |
-| `<base>` | Plugin manifest routes | Dynamically generated from loaded Domain-plugin manifests. |
-| `<base>` | `GET /openapi.json` | Generated OpenAPI document. |
-| `<base>/docs` | Swagger UI | Mounted only when API startup enables Swagger. |
+| GET | `/getTreeByProcessId` | Returns one recursive process-template JSON object by process-definition UUID (`pid`), with `current_step`, process/form/field activation flags, form and field ordering, scalar field types, `field_options`, `enum_options` (including option IDs, labels, positions and activation flags), and nested child-form definitions. A field whose type is `form` omits `field_type`; its relationship is represented by `child_form_id` and `child_forms`. Patient-specific `form_value_id` and `parent_form_value_id` keys are omitted entirely. Optional `includeInactives` (default `false`) includes the latest process, form, field and relationship definitions even when inactive. |
+| GET | `/getTreeByProcessValueId` | Returns one JSON object for exactly one process instance identified by process-value UUID (`pid`), with `process_value_id`, `process_name`, `current_step` and root forms (`form_id`, `form_label`, `form_position`, `form_value_id`). A form includes `form_fields` only when it has at least one instantiated child form; those child forms are nested under the corresponding field and recursively follow the same rule. Child forms expose their own `form_value_id` and direct `parent_form_value_id`; root forms omit the parent key. Forms without child instances stay flat. `process_id`, `form_name` and `field_name` are not part of this response. |
+| GET | `/getProcessListById` | Lists process templates or patient processes. `template` is required; `pid` is required when `template=false`, while `includeInactives` is used for template lists. |
+| GET | `/getProcessById` | Reads one process template or process instance. `template` and `pid` are required; `includeInactives` applies to template reads. |
+| GET | `/getFormById` | Reads one template or process form. `template`, `pid` and `fid` are required; `includeInactives` applies to template reads. |
+| GET | `/getRecursiveFormById` | Reads recursive child forms. Requires `pid`, `fid` and `pfvid`; `cfvid` is optional. |
+| GET | `/getFieldExtension` | Reads dynamic field-extension values. Query fields include `formid`, `fieldid`, `optionnames` and optional `formvalueid`. |
+| GET | `/getViewByProcessIdRowCount` | Counts rows in the process-oriented view. Query fields include `table`, `pid` and optional Base64-encoded filter JSON. |
+| GET | `/getViewByProcessId` | Reads the process-oriented patient view. Query fields include `table`, `pid` and optional Base64-encoded filter JSON. |
+| POST | `/persistProcessTemplate` | Deserializes a JSON array of process templates and persists it. Success is `204 No Content`. |
+| POST | `/persistProcessForm` | Deserializes process/patient identifiers and a form payload, then persists it. Success is `204 No Content`. |
+| POST | `/persistRecursiveProcessForm` | Deserializes process/patient identifiers and a recursive child form, then persists it. Success is `204 No Content`. |
+| GET | `/exportDataset` | Exports a process dataset; handler query fields are `path` and optional `template`. |
+| POST | `/importDataset` | Imports Base64-encoded JSON dataset data; handler query fields are `data` and optional `template`. |
 
-The exact case of each path matters. In particular, the helper is currently `GET /getlogout` (all lowercase), while the other two logout-related paths are `/logout` and `/getLogoutUrl`.
+For the manifest helper `get(...)`, the business query is exposed as the required multiline query parameter named `query` (except `getTreeByProcessId` and `getTreeByProcessValueId`, which declare their `pid` parameter directly; only the process-definition route additionally declares optional `includeInactives`). The handler unwraps/decodes the query value and parses the fields shown above. Handlers that call `business_query_lower` lowercase the entire decoded business-query string (including values) before parsing; view/filter and dataset handlers use the case-preserving `business_query` path. For `getProcessListById`, `pid` is conditional: it is required for patient-process lists (`template=false`), not for process-template lists (`template=true`).
 
-## Dynamic request path and database capability
+### Startup-required routes
 
-```mermaid
-flowchart TD
-  C[HTTP client] --> R[Rocket route generated from PluginManifest]
-  R --> AU[AuthorizeToken guard]
-  AU --> PR[Build PluginPrincipal]
-  PR --> V[Validate content type and bounded request body]
-  V --> G[AppState API dispatch semaphore]
-  G --> S[Tokio spawn_blocking]
-  S --> H[PluginHostInstance endpoint index]
-  H --> X{PluginExecutorSelection}
-  X -->|InProcess| IC[PluginExecutionCore in backend process]
-  X -->|Process on Unix| PI[PluginIpc frames]
-  PI --> W[ezf-plugin-worker]
-  W --> PC[PluginExecutionCore in worker]
-  IC --> D[Domain plugin handler]
-  PC --> D
-  D --> A[Plugin API / Application / Adapter]
-  A --> DB[DatabaseContracts request via host capability]
-  DB --> DS[PluginHost selected DataSource]
-  DS --> MDB[MolgenDB DataSource]
-  MDB --> SQL[Welds / Tiberius connector and MSSQL pool]
-  SQL --> MSSQL[(Microsoft SQL Server)]
-```
+`UserApi/src/ApiHelper/ApiStartUp.rs` currently requires these 14 ProcessTracker routes for application readiness:
 
-The diagram shows two distinct admission layers:
+- `GET /getTreeByProcessId`
+- `GET /getTreeByProcessValueId`
+- `GET /getProcessListById`
+- `GET /getProcessById`
+- `GET /getFormById`
+- `GET /getRecursiveFormById`
+- `GET /getFieldExtension`
+- `GET /getViewByProcessIdRowCount`
+- `GET /getViewByProcessId`
+- `GET /exportDataset`
+- `POST /importDataset`
+- `POST /persistProcessTemplate`
+- `POST /persistProcessForm`
+- `POST /persistRecursiveProcessForm`
 
-- `AppState` has an API-process semaphore (`EZF_API_PLUGIN_DISPATCH_CAPACITY`, default `32`, maximum `4096`). It rejects saturated requests before adding another blocking task to Tokio.
-- Each plugin runtime has its own `PluginRuntimeConfig`: call timeout, unload/lifecycle timeouts, host worker threads, admitted-call limit and queue capacity. Defaults are 30 s, 10 s, 10 s, 16 threads, 32 admitted calls and queue capacity 24.
+Both tree routes are included in the startup-required list. The startup gate resolves route ownership by method/path in the plugin catalog rather than by checking the plugin name.
 
-In in-process mode, calls can execute concurrently within the plugin runtime's worker/admission limits. The current process executor uses one worker process and a single-flight top-level IPC call path; increasing `worker_threads` does not increase parallel execution inside that one child process. The process executor currently uses Unix-domain sockets and is supported on Unix targets.
-
-The database capability is selected by `PluginHostInstance` from loaded plugins whose manifest kind is `DataSource`. The current composition expects exactly one such plugin. Domain plugins send `DatabaseContracts` requests through the host capability; they do not link to or construct a MolgenDB connection.
-
-## Plugin inventory and current API surface
-
-| Plugin | Package version | Kind | Manifest endpoints | Role |
-|---|---:|---|---:|---|
-| `PatientMaster` | `0.5.3` | `Domain` | 3 | Patient list, count and persistence. It is the fachlicher Eigentümer of patient master-data use cases. |
-| `ProcessTracker` | `2.0.1` | `Domain` | 14 | Process definitions, patient process instances, forms, views, dataset import/export and recursive form persistence. |
-| `VariantFilter` | `0.9.9` | `Domain` | 3 | Session-scoped SNV load/cache/filter operations. |
-| `MolgenDB` | `2.1.0` | `DataSource` | 0 | MSSQL implementation of the neutral database contract. |
-
-All manifest endpoints are registered dynamically. The API startup readiness list in `UserApi/src/ApiHelper/ApiStartUp.rs` contains 20 method/path contracts: 3 PatientMaster routes, 14 ProcessTracker routes and 3 VariantFilter routes. Both process-tree routes (`GET /getTreeByProcessId` and `GET /getTreeByProcessValueId`) are startup-required.
-
-### Required API method/path contracts
-
-| Plugin | Required routes |
-|---|---|
-| PatientMaster | `GET /getTableRowCount`, `GET /getPatientList`, `POST /persistPatient` |
-| ProcessTracker | `GET /getTreeByProcessId`, `GET /getTreeByProcessValueId`, `GET /getProcessListById`, `GET /getProcessById`, `GET /getFormById`, `GET /getRecursiveFormById`, `GET /getFieldExtension`, `GET /getViewByProcessIdRowCount`, `GET /getViewByProcessId`, `GET /exportDataset`, `POST /importDataset`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistRecursiveProcessForm` |
-| VariantFilter | `GET /getSnvCache`, `POST /filterSnvData`, `POST /loadSnvData` |
-
-The required list is based on method and path lookup in the catalog, not a hard-coded plugin-name check. The health of every plugin that owns one of those routes is also checked.
-
-## Health, readiness and shutdown
-
-- `GET /healthz` is a public liveness endpoint and returns `ok`. It does not perform a database probe.
-- `GET /readyz` checks required route presence, health of their owning plugins and a live database-readiness query through the selected DataSource. The database probe executes `SELECT 1` and expects one row. A temporary database outage returns `503`; a later probe can recover without restarting the API.
-- Startup validates API/plugin composition and DataSource cardinality but deliberately defers the live SQL connectivity check to `/readyz`.
-- The API lifecycle fairing marks `AppState` as shutting down and attempts plugin unload/shutdown during Rocket shutdown. CLI-only operations perform their own explicit plugin shutdown before exit.
-
-## Plugin artifact layout
-
-The deployment scripts and current deployment tree use this layout (library suffix depends on the OS):
+## Layer and source layout
 
 ```text
-deployment/
-├── config.json
-├── debug/
-│   └── plugins/
-│       ├── libPatientMaster.<dylib|so|dll>
-│       ├── libProcessTracker.<dylib|so|dll>
-│       ├── libVariantFilter.<dylib|so|dll>
-│       └── database/
-│           └── MolgenDB/
-│               ├── libMolgenDB.<dylib|so|dll>
-│               ├── config.json
-│               └── database.ini
-└── release/
-    └── plugins/ ...
+Plugins/ProcessTracker/
+├── Cargo.toml
+├── sql/                         # Embedded query and persistence scripts
+└── src/
+    ├── lib.rs                   # IPlugin, host capability capture, ABI export
+    ├── Api/mod.rs               # Manifest, endpoint dispatch, parsing and response mapping
+    ├── Application/             # Use cases and source traits
+    ├── Entities/                # Process, form, field and view models
+    ├── Adapters/
+    │   ├── Reading/             # Query-side database adapters
+    │   └── Writing/             # Persistence and dataset-import adapters
+    └── Support/mod.rs           # Plugin-local RustEmbed SQL helper
 ```
 
-The default plugin root is derived by `ApplicationConfig::plugin_root_dir()` from `EZFBACKEND_HOME` and the build profile (`deployment/debug/plugins` or `deployment/release/plugins`). `EZF_PLUGIN_ROOT` overrides the path at the backend composition root. MolgenDB's `config.json` and `database.ini` must remain beside its library because the plugin resolves its own directory through host services.
+The application modules are split by use case: `process_tree`, `process_templates`, `patient_processes`, `form_lists`, `form_fields`, `recursive_form_fields`, `field_extensions`, `process_view`, `view_row_count`, `dataset_export`, `dataset_import`, `persist_process_template`, `persist_process_form` and `persist_recursive_process_form`.
 
-## Build and test
+Read adapters include process-tree, form-tree, process-view, view-row, field and form-field operations. Write adapters cover dataset import, process-template persistence, form persistence and recursive-form persistence. SQL is embedded from `sql/` through `rust-embed`, so the plugin does not need to read source SQL files at runtime.
 
-Run commands from the repository root. Initialize both Git submodules before building:
+## Database access
+
+At `IPlugin::on_load_with_host`, ProcessTracker stores the optional `PluginDatabaseCapability` from `PluginHostServices`. Endpoint execution is wrapped in `PluginContracts::ApiContract::with_database_executor`. Adapters build `DatabaseRequest::Query` or `DatabaseRequest::Execute` values and call the SDK database helpers.
+
+No `MssqlClient`, Welds type, Tiberius type or concrete MolgenDB symbol crosses the plugin boundary. The host resolves the single loaded `DataSource` plugin and forwards the neutral request. A missing/ambiguous DataSource becomes an explicit database capability error.
+Read-oriented handlers pass `request.principal.user_id` into their use cases. Dataset export/import and the process/form persistence handlers use `request.principal.username` for their write-side attribution. Authentication itself remains the responsibility of `UserApi` and its request guard.
+
+## Build and tests
+
+Run from the repository root:
 
 ```bash
-git submodule update --init --recursive
+cargo build -p ProcessTracker --locked
+cargo test -p ProcessTracker --locked
 ```
 
-Useful package-level commands:
+The package builds a platform-specific dynamic library (`cdylib`). The repository build scripts place it directly under `deployment/{debug|release}/plugins/` alongside the other Domain plugins.
+
+For an isolated test without starting `BackendSrv`, build the test host and worker and use the resulting library:
 
 ```bash
-# Backend binary and its dependencies
-cargo build -p BackendSrv --locked
-
-# Dynamic plugin libraries
-cargo build -p PatientMaster -p ProcessTracker -p MolgenDB -p VariantFilter --locked
-
-# Process worker and standalone test host
-cargo build -p PluginWorker -p PluginTestHost --locked
-
-# Unit and integration tests in the workspace
-cargo test --workspace --locked
+cargo build -p PluginTestHost -p PluginWorker --locked
+cargo run -p PluginTestHost -- inspect ./target/debug/libProcessTracker.so
 ```
 
-Some integration tests are intentionally ignored unless deployed plugin libraries and a reachable MSSQL database are available. `MolgenDB` tests that only cover config parsing/placeholder behavior can run without the production database. Build each dynamic plugin as a `cdylib`; deployment scripts copy the resulting libraries and plugin-local config assets into the layout above.
+Use the platform-specific library suffix (`.so`, `.dylib` or `.dll`). Scenario and live database options are documented in [`../../Plugin-Platform/PluginTestHost/README.md`](../../Plugin-Platform/PluginTestHost/README.md).
 
-For the standalone plugin test host, see [`PluginTestHost/README.md`](PluginTestHost/README.md). It supports `inspect`, `call` and scenario-based `test` commands, database mocks, and an explicitly configured live DataSource mode.
+## Contract details to keep aligned
 
-## Current source-level contract notes
-
-These are documented as they exist in the source and should not be mistaken for desired API design:
-
-1. **PatientMaster request-body drift:** `Plugins/PatientMaster/src/Api/mod.rs` currently documents and shows a `LoadRequest { patient_ids }` payload for `POST /persistPatient`, while the handler deserializes `WrapupPatient` with `is_new` and `patient_core`. The handler's deserialization is the executed behavior; both manifest body description and example need a source correction.
-2. **ProcessTracker export/import query handling:** `GET /exportDataset` is registered with the GET descriptor and `POST /importDataset` with the POST helper. Both handlers currently obtain `path`/`data` from the `query` contract and do not deserialize `request.body`; callers must follow the query-based handler behavior.
-3. **SDK source alignment:** root-workspace plugins generally use local path dependencies into `Plugin-SDK`; `VariantFilter` pins `PluginContracts` by Git revision. Confirm the pin and lockfile source identities during SDK/plugin upgrades.
-4. **Database config fields:** `MolgenDB` deserializes several compatibility/configuration fields that are not consumed by the current connector path. See [`Plugins/Database/MolgenDB/README.md`](Plugins/Database/MolgenDB/README.md) for the field-by-field behavior.
-
-## Further documentation
-
-- [REST API architecture](docs/REST_API_ARCHITECTURE.md)
-- [Database plugin architecture](docs/DATABASE_PLUGIN_ARCHITECTURE.md)
-- [Domain plugin cookbook](docs/DOMAIN_PLUGIN_COOKBOOK.md)
-- [Component-test authentication](docs/COMPONENT_TEST_AUTH.md)
-- [ProcessTracker plugin](Plugins/ProcessTracker/README.md)
-- [PatientMaster plugin](Plugins/PatientMaster/README.md)
-- [MolgenDB DataSource plugin](Plugins/Database/MolgenDB/README.md)
-- [Plugin SDK](Plugin-SDK/README.md)
-- [Standalone PluginTestHost](PluginTestHost/README.md)
+- The current plugin package version is `2.0.1`; the logical manifest contract is SDK contract version `8`; the binary ABI remains version `2`.
+- `GET /exportDataset` is registered through the GET descriptor and `POST /importDataset` through the POST helper. Both handlers currently read `path`/`data` from the `query` parameter and do not deserialize `request.body`; clients must follow this query-based handler contract.
+- `GET /getTreeByProcessId` and `GET /getTreeByProcessValueId` are registered as separate manifest routes and both are required by the startup-readiness gate.
+- ProcessTracker is the fachliche Eigentümer of process/form tracking behavior; it consumes patient identity through identifiers/principal data but does not become the owner of patient master data.

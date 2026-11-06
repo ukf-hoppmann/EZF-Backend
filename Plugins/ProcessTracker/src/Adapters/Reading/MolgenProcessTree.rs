@@ -73,150 +73,13 @@ fn required_text(row: &DatabaseRow, name: &str) -> Result<String, String> {
     }
 }
 
-fn remove_null_field_option_properties(value: &mut Value) {
-    match value {
-        Value::Object(object) => {
-            if let Some(Value::Array(options)) = object.get_mut("field_options") {
-                for option in options {
-                    if let Some(option_object) = option.as_object_mut() {
-                        // Preserve explicit activation flags (the API contract exposes
-                        // active=true/false for ordinary field options). SQL NULL means
-                        // that the property is not applicable and is omitted.
-                        for property in ["active", "value"] {
-                            if matches!(option_object.get(property), Some(Value::Null)) {
-                                option_object.remove(property);
-                            }
-                        }
-                    }
-                }
-            }
-
-            for child in object.values_mut() {
-                remove_null_field_option_properties(child);
-            }
-        }
-        Value::Array(items) => {
-            for item in items {
-                remove_null_field_option_properties(item);
-            }
-        }
-        _ => {}
-    }
-}
-
-fn remove_template_form_field_types(value: &mut Value) {
-    match value {
-        Value::Object(object) => {
-            let is_form_field = object
-                .get("field_type")
-                .and_then(Value::as_str)
-                .map(|field_type| field_type.eq_ignore_ascii_case("form"))
-                .unwrap_or(false);
-            if is_form_field {
-                // The child-form relationship is represented by child_form_id and
-                // child_forms; a separate field_type="form" is redundant in the template.
-                object.remove("field_type");
-            }
-
-            for child in object.values_mut() {
-                remove_template_form_field_types(child);
-            }
-        }
-        Value::Array(items) => {
-            for item in items {
-                remove_template_form_field_types(item);
-            }
-        }
-        _ => {}
-    }
-}
-
-fn is_form_field(field: &Value) -> bool {
-    field
-        .get("field_type")
-        .and_then(Value::as_str)
-        .map(|field_type| field_type.eq_ignore_ascii_case("form"))
-        .unwrap_or(false)
-}
-
-fn shape_process_value_form(form: &mut Value, is_root: bool) {
-    let Some(object) = form.as_object_mut() else {
-        return;
-    };
-
-    object.remove("form_name");
-    if !is_root {
-        object.remove("form_position");
-    }
-
-    let has_child_form_fields = object
-        .get("form_fields")
-        .and_then(Value::as_array)
-        .map(|fields| {
-            fields.iter().any(|field| {
-                is_form_field(field) &&
-                    field
-                        .get("child_forms")
-                        .and_then(Value::as_array)
-                        .is_some_and(|children| !children.is_empty())
-            })
-        })
-        .unwrap_or(false);
-
-    if !has_child_form_fields {
-        object.remove("form_fields");
-        return;
-    }
-
-    if let Some(fields) = object.get_mut("form_fields").and_then(Value::as_array_mut) {
-        // The response exposes only relationships between forms. Ordinary fields
-        // (text, date, number, etc.) are intentionally omitted, including inside
-        // nested child forms. Keep the comparison case-insensitive to tolerate
-        // legacy values such as "FORM" or "FoRm".
-        fields.retain(is_form_field);
-
-        for field in fields {
-            let Some(field_object) = field.as_object_mut() else {
-                continue;
-            };
-
-            field_object.remove("field_name");
-
-            if let Some(Value::Array(mut children)) = field_object.remove("child_forms") {
-                if !children.is_empty() {
-                    for child in &mut children {
-                        shape_process_value_form(child, false);
-                    }
-                    field_object.insert("child_forms".to_owned(), Value::Array(children));
-                }
-            }
-        }
-    }
-}
-
-fn shape_process_value_tree(process: &mut Value) {
-    let Some(object) = process.as_object_mut() else {
-        return;
-    };
-
-    // The endpoint is addressed by process_value_id; the corresponding process
-    // definition ID and internal form names are not part of this response contract.
-    object.remove("process_id");
-
-    if let Some(forms) = object.get_mut("forms").and_then(Value::as_array_mut) {
-        for form in forms {
-            shape_process_value_form(form, true);
-        }
-    }
-}
-
 fn tree_from_process_json(mut process: Value, template: bool) -> Result<Value, String> {
     if !process.is_object() {
         return Err("process-tree query returned a non-object process JSON value".to_owned());
     }
 
-    remove_null_field_option_properties(&mut process);
-
+    // SQL already applies endpoint-specific projection and omission rules. The adapter
+    // is intentionally limited to assembling the flat SQL rows into their public tree.
     let mut wrapper = json!({"process": process});
     if template {
         nest_template_child_forms(&mut wrapper);
@@ -227,19 +90,6 @@ fn tree_from_process_json(mut process: Value, template: bool) -> Result<Value, S
         .get_mut("process")
         .map(Value::take)
         .ok_or_else(|| "process-tree nesting removed the process object".to_owned())?;
-
-    if template {
-        remove_template_form_field_types(&mut process);
-    } else {
-        if let Some(forms) = process.get_mut("forms").and_then(Value::as_array_mut) {
-            for form in forms {
-                if let Some(object) = form.as_object_mut() {
-                    object.remove("parent_form_value_id");
-                }
-            }
-        }
-        shape_process_value_tree(&mut process);
-    }
 
     Ok(process)
 }
@@ -319,6 +169,13 @@ mod tests {
         assert!(template_query.statement.contains("ft.form_position"));
         assert!(template_query.statement.contains("field_definition.field_type"));
         assert!(template_query.statement.contains("form_field.field_position AS field_order"));
+        assert!(template_query.statement.contains("WHEN UPPER(field_definition.field_type) = 'FORM' THEN NULL"));
+        assert!(template_query.statement.contains("CurrentEnumOptions AS"));
+        assert!(template_query.statement.contains("enum_option.enum_option AS [option]"));
+        assert!(template_query.statement.contains("enum_option.enum_position AS position"));
+        assert!(template_query.statement.contains("enum_option.active AS active"));
+        assert!(template_query.statement.contains("ORDER BY enum_option.enum_position"));
+        assert_eq!(template_query.statement.matches("FOR JSON PATH, INCLUDE_NULL_VALUES").count(), 1);
 
         let value_id = Uuid::from_u128(2);
         let instance_query = build_query(
@@ -336,139 +193,104 @@ mod tests {
         assert!(instance_query.statement.contains("pv.current_step"));
         assert!(instance_query.statement.contains("ft.form_position"));
         assert!(instance_query.statement.contains("field_definition.field_type"));
+        assert!(instance_query.statement.contains("WHEN ft.depth = 0 THEN ft.form_position"));
         assert!(instance_query.statement.contains("ft.current_form_value_id) AS form_value_id"));
         assert!(instance_query.statement.contains("ft.parent_form_value_id)"));
+        assert!(instance_query.statement.contains("child_ft.parent_form_value_id = ft.current_form_value_id"));
+        assert!(instance_query.statement.contains("AND UPPER(field_definition.field_type) = 'FORM'"));
+        assert!(!instance_query.statement.contains("CurrentEnumOptions"));
+        assert!(!instance_query.statement.contains("INCLUDE_NULL_VALUES"));
         assert!(!instance_query.statement.contains("text_values"));
         assert!(!instance_query.statement.contains("field_value"));
     }
 
     #[test]
     fn nesting_preserves_uuid_relationships_and_omits_field_values() {
-        let process_json =
-            json!({
-            "process_id": "11111111-1111-1111-1111-111111111111",
+        let process_json = json!({
             "process_name": "Organoids",
             "process_value_id": "22222222-2222-2222-2222-222222222222",
             "current_step": 1,
             "forms": [
                 {
                     "form_id": "33333333-3333-3333-3333-333333333333",
-                    "form_name": "Root",
                     "form_label": "Root",
                     "form_position": 0,
                     "form_value_id": "44444444-4444-4444-4444-444444444444",
-                    "parent_form_value_id": null,
                     "__root_form_value_id": "44444444-4444-4444-4444-444444444444",
-                    "__parent_form_value_id": null,
-                    "__parent_field_id": null,
-                    "form_fields": [
-                        {
-                            "field_id": "55555555-5555-5555-5555-555555555555",
-                            "field_name": "Root|$|Child",
-                            "field_label": "Child",
-                            "field_type": "form",
-                            "active": false,
-                            "child_form_id": "66666666-6666-6666-6666-666666666666",
-                            "field_options": [
-                                {
-                                    "id": "dddddddd-dddd-dddd-dddd-dddddddddddd",
-                                    "option": "child_formvalue_label",
-                                    "value": {"active": ["88888888-8888-8888-8888-888888888888"]}
-                                },
-                                {
-                                    "id": "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
-                                    "option": "required_field",
-                                }
-                            ]
-                        },
-                        {
-                            "field_id": "12121212-1212-1212-1212-121212121212",
-                            "field_name": "Root|$|Date",
-                            "field_label": "Date",
-                            "field_type": "date"
-                        }
-                    ]
+                    "form_fields": [{
+                        "field_id": "55555555-5555-5555-5555-555555555555",
+                        "field_label": "Child",
+                        "field_type": "form",
+                        "child_form_id": "66666666-6666-6666-6666-666666666666",
+                        "field_options": [
+                            {
+                                "id": "dddddddd-dddd-dddd-dddd-dddddddddddd",
+                                "option": "child_formvalue_label",
+                                "value": {"active": ["88888888-8888-8888-8888-888888888888"]}
+                            },
+                            {
+                                "id": "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+                                "option": "required_field"
+                            }
+                        ]
+                    }]
                 },
                 {
                     "form_id": "66666666-6666-6666-6666-666666666666",
-                    "form_name": "Root|$|Child",
                     "form_label": "Child",
                     "form_value_id": "77777777-7777-7777-7777-777777777777",
-                    "parent_form_value_id": null,
-                    "__root_form_value_id": null,
+                    "parent_form_value_id": "44444444-4444-4444-4444-444444444444",
                     "__parent_form_value_id": "44444444-4444-4444-4444-444444444444",
                     "__parent_field_id": "55555555-5555-5555-5555-555555555555",
-                    "form_fields": [
-                        {
-                            "field_id": "88888888-8888-8888-8888-888888888888",
-                            "field_name": "Child|$|Name",
-                            "field_label": "Name",
-                            "field_type": "str",
-                            "active": true
-                        },
-                        {
-                            "field_id": "99999999-9999-9999-9999-999999999999",
-                            "field_name": "Child|$|Passage",
-                            "field_label": "Passage",
-                            "field_type": "FORM",
-                            "child_form_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
-                        }
-                    ]
+                    "form_fields": [{
+                        "field_id": "99999999-9999-9999-9999-999999999999",
+                        "field_label": "Passage",
+                        "field_type": "FORM",
+                        "child_form_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+                    }]
                 },
                 {
                     "form_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
-                    "form_name": "Child|$|Passage",
                     "form_label": "Passage",
                     "form_value_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
                     "parent_form_value_id": "77777777-7777-7777-7777-777777777777",
-                    "__root_form_value_id": null,
                     "__parent_form_value_id": "77777777-7777-7777-7777-777777777777",
-                    "__parent_field_id": "99999999-9999-9999-9999-999999999999",
-                    "form_fields": []
+                    "__parent_field_id": "99999999-9999-9999-9999-999999999999"
                 },
                 {
                     "form_id": "cccccccc-cccc-cccc-cccc-cccccccccccc",
-                    "form_name": "Another root",
                     "form_label": "Another Form",
                     "form_position": 1,
                     "form_value_id": "dddddddd-dddd-dddd-dddd-dddddddddddd",
-                    "parent_form_value_id": null,
-                    "__root_form_value_id": "dddddddd-dddd-dddd-dddd-dddddddddddd",
-                    "__parent_form_value_id": null,
-                    "__parent_field_id": null,
-                    "form_fields": [{
-                        "field_id": "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
-                        "field_name": "Another root|$|Value",
-                        "field_label": "Value",
-                        "field_type": "str"
-                    }]
+                    "__root_form_value_id": "dddddddd-dddd-dddd-dddd-dddddddddddd"
                 }
             ]
         });
 
         let tree = tree_from_process_json(process_json, false).expect("tree should be nested");
-        assert!(tree.get("process_id").is_none());
         assert_eq!(tree["current_step"], 1);
         assert_eq!(tree["forms"][0]["form_position"], 0);
-        assert!(tree["forms"][0].get("form_name").is_none());
-        assert_eq!(tree["forms"][0]["form_value_id"], "44444444-4444-4444-4444-444444444444");
+        assert_eq!(
+            tree["forms"][0]["form_value_id"],
+            "44444444-4444-4444-4444-444444444444"
+        );
         assert!(tree["forms"][0].get("parent_form_value_id").is_none());
         assert_eq!(
             tree["forms"][0]["form_fields"][0]["child_forms"][0]["form_value_id"],
             "77777777-7777-7777-7777-777777777777"
         );
-        assert_eq!(tree["forms"][0]["form_fields"][0]["active"], false);
         assert_eq!(tree["forms"][0]["form_fields"].as_array().map(Vec::len), Some(1));
         assert_eq!(tree["forms"][0]["form_fields"][0]["field_type"], "form");
-        assert!(tree["forms"][0]["form_fields"][0].get("field_name").is_none());
+
         let child = &tree["forms"][0]["form_fields"][0]["child_forms"][0];
         assert_eq!(child["form_fields"].as_array().map(Vec::len), Some(1));
         assert_eq!(child["form_fields"][0]["field_type"], "FORM");
         assert_eq!(child["form_fields"][0]["field_label"], "Passage");
-        assert!(child["form_fields"][0].get("active").is_none());
         assert!(child.get("form_position").is_none());
-        assert!(child.get("form_name").is_none());
-        assert_eq!(child["parent_form_value_id"], "44444444-4444-4444-4444-444444444444");
+        assert_eq!(
+            child["parent_form_value_id"],
+            "44444444-4444-4444-4444-444444444444"
+        );
         assert_eq!(
             child["form_fields"][0]["child_forms"][0]["parent_form_value_id"],
             "77777777-7777-7777-7777-777777777777"
@@ -480,7 +302,10 @@ mod tests {
         assert!(child["form_fields"][0]["child_forms"][0].get("form_fields").is_none());
         assert_eq!(tree["forms"][1]["form_label"], "Another Form");
         assert_eq!(tree["forms"][1]["form_position"], 1);
-        assert_eq!(tree["forms"][1]["form_value_id"], "dddddddd-dddd-dddd-dddd-dddddddddddd");
+        assert_eq!(
+            tree["forms"][1]["form_value_id"],
+            "dddddddd-dddd-dddd-dddd-dddddddddddd"
+        );
         assert!(tree["forms"][1].get("form_fields").is_none());
         assert!(tree.to_string().find("field_value").is_none());
         let options = &tree["forms"][0]["form_fields"][0]["field_options"];
@@ -489,53 +314,34 @@ mod tests {
 
     #[test]
     fn process_value_tree_uses_flat_forms_when_no_child_form_instances_exist() {
-        let process_json =
-            json!({
-            "process_id": "11111111-1111-1111-1111-111111111111",
+        let process_json = json!({
             "process_name": "Organoids",
             "process_value_id": "22222222-2222-2222-2222-222222222222",
             "current_step": 1,
             "forms": [
                 {
                     "form_id": "33333333-3333-3333-3333-333333333333",
-                    "form_name": "Freeze Organoids",
                     "form_label": "Freeze Organoids",
                     "form_position": 0,
                     "form_value_id": "44444444-4444-4444-4444-444444444444",
-                    "parent_form_value_id": null,
-                    "__root_form_value_id": "44444444-4444-4444-4444-444444444444",
-                    "__parent_form_value_id": null,
-                    "__parent_field_id": null,
-                    "form_fields": [{
-                        "field_id": "55555555-5555-5555-5555-555555555555",
-                        "field_name": "Freeze Organoids|$|Date",
-                        "field_label": "Date",
-                        "field_type": "date"
-                    }]
+                    "__root_form_value_id": "44444444-4444-4444-4444-444444444444"
                 },
                 {
                     "form_id": "66666666-6666-6666-6666-666666666666",
-                    "form_name": "Another Form",
                     "form_label": "Another Form",
                     "form_position": 1,
                     "form_value_id": "77777777-7777-7777-7777-777777777777",
-                    "parent_form_value_id": null,
-                    "__root_form_value_id": "77777777-7777-7777-7777-777777777777",
-                    "__parent_form_value_id": null,
-                    "__parent_field_id": null,
-                    "form_fields": []
+                    "__root_form_value_id": "77777777-7777-7777-7777-777777777777"
                 }
             ]
         });
 
-        let tree = tree_from_process_json(process_json, false).expect(
-            "flat process-value tree should be built"
-        );
+        let tree = tree_from_process_json(process_json, false)
+            .expect("flat process-value tree should be built");
 
         assert_eq!(tree["process_name"], "Organoids");
         assert_eq!(tree["process_value_id"], "22222222-2222-2222-2222-222222222222");
         assert_eq!(tree["current_step"], 1);
-        assert!(tree.get("process_id").is_none());
         assert_eq!(tree["forms"].as_array().map(Vec::len), Some(2));
 
         let first = &tree["forms"][0];
@@ -544,7 +350,6 @@ mod tests {
         assert_eq!(first["form_position"], 0);
         assert_eq!(first["form_value_id"], "44444444-4444-4444-4444-444444444444");
         assert!(first.get("form_fields").is_none());
-        assert!(first.get("form_name").is_none());
         assert!(first.get("parent_form_value_id").is_none());
 
         let second = &tree["forms"][1];
@@ -556,8 +361,7 @@ mod tests {
 
     #[test]
     fn template_tree_exposes_dataset_shape_without_patient_value_ids() {
-        let process_json =
-            json!({
+        let process_json = json!({
             "process_id": "11111111-1111-1111-1111-111111111111",
             "process_name": "Organoids",
             "current_step": 1,
@@ -575,14 +379,31 @@ mod tests {
                         "field_id": "33333333-3333-3333-3333-333333333333",
                         "field_name": "Organoids|$|Freeze Organoids|$|Aliquots",
                         "field_label": "Aliquots",
-                        "field_type": "FoRm",
                         "field_order": 2,
                         "active": true,
                         "field_options": [
                             {"id": "44444444-4444-4444-4444-444444444444", "option": "required_field", "active": true},
-                            {"id": "55555555-5555-5555-5555-555555555555", "option": "child_formvalue_label", "active": null, "value": {"active": ["66666666-6666-6666-6666-666666666666"]}}
+                            {"id": "55555555-5555-5555-5555-555555555555", "option": "child_formvalue_label", "value": {"active": ["66666666-6666-6666-6666-666666666666"]}}
                         ],
                         "child_form_id": "77777777-7777-7777-7777-777777777777"
+                    }, {
+                        "field_id": "88888888-8888-8888-8888-888888888888",
+                        "field_name": "Organoids|$|Freeze Organoids|$|Collection date",
+                        "field_label": "Collection date",
+                        "field_type": "date",
+                        "field_order": 3,
+                        "active": true
+                    }, {
+                        "field_id": "99999999-9999-9999-9999-999999999999",
+                        "field_name": "Organoids|$|Freeze Organoids|$|Species",
+                        "field_label": "Species",
+                        "field_type": "enum",
+                        "field_order": 4,
+                        "active": true,
+                        "enum_options": [
+                            {"id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "option": "Human", "position": 0, "active": true},
+                            {"id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb", "option": "Mouse", "position": 1, "active": true}
+                        ]
                     }]
                 },
                 {
@@ -599,9 +420,8 @@ mod tests {
             ]
         });
 
-        let tree = tree_from_process_json(process_json, true).expect(
-            "template tree should be built"
-        );
+        let tree = tree_from_process_json(process_json, true)
+            .expect("template tree should be built");
         assert_eq!(tree["current_step"], 1);
         assert_eq!(tree["active"], true);
         assert_eq!(tree["forms"][0]["form_position"], 0);
@@ -616,6 +436,12 @@ mod tests {
             field["field_options"][1]["value"]["active"][0],
             "66666666-6666-6666-6666-666666666666"
         );
+        assert_eq!(tree["forms"][0]["form_fields"][1]["field_type"], "date");
+        let enum_field = &tree["forms"][0]["form_fields"][2];
+        assert_eq!(enum_field["field_type"], "enum");
+        assert_eq!(enum_field["enum_options"].as_array().map(Vec::len), Some(2));
+        assert_eq!(enum_field["enum_options"][0]["option"], "Human");
+        assert_eq!(enum_field["enum_options"][1]["position"], 1);
 
         let child = &field["child_forms"][0];
         assert_eq!(child["form_id"], "77777777-7777-7777-7777-777777777777");
@@ -629,46 +455,74 @@ mod tests {
     }
 
     #[test]
-    fn template_omits_form_field_type_but_preserves_scalar_types_recursively() {
-        let mut tree =
-            json!({
-            "forms": [{
-                "form_fields": [
-                    {"field_type": "form", "child_forms": [{
-                        "form_fields": [
-                            {"field_type": "FORM"},
-                            {"field_type": "str"}
-                        ]
-                    }]},
-                    {"field_type": "date"}
-                ]
-            }]
-        });
+    fn template_sql_omits_only_form_field_types() {
+        let query = build_query(
+            &(GetProcessTreeRequest {
+                target: ProcessTreeTarget::Template {
+                    process_id: Uuid::from_u128(3),
+                    include_inactive: false,
+                },
+            })
+        ).expect("template SQL must be embedded");
 
-        remove_template_form_field_types(&mut tree);
-
-        let fields = &tree["forms"][0]["form_fields"];
-        assert!(fields[0].get("field_type").is_none());
-        let child_fields = &fields[0]["child_forms"][0]["form_fields"];
-        assert!(child_fields[0].get("field_type").is_none());
-        assert_eq!(child_fields[1]["field_type"], "str");
-        assert_eq!(fields[1]["field_type"], "date");
+        assert!(query.statement.contains("WHEN UPPER(field_definition.field_type) = 'FORM' THEN NULL"));
+        assert!(query.statement.contains("ELSE field_definition.field_type"));
+        assert!(query.statement.contains("field_definition.field_type"));
+        assert_eq!(query.statement.matches("FOR JSON PATH, INCLUDE_NULL_VALUES").count(), 1);
     }
 
     #[test]
-    fn template_option_cleanup_preserves_boolean_active_flags() {
-        let mut value =
-            json!({
-            "field_options": [
-                {"option": "required_field", "active": true},
-                {"option": "child_formvalue_label", "active": null, "value": {"active": ["field-id"]}}
-            ]
-        });
+    fn template_sql_includes_enum_options_and_honors_include_inactives() {
+        let query = build_query(
+            &(GetProcessTreeRequest {
+                target: ProcessTreeTarget::Template {
+                    process_id: Uuid::from_u128(6),
+                    include_inactive: false,
+                },
+            })
+        ).expect("template SQL must be embedded");
 
-        remove_null_field_option_properties(&mut value);
-        assert_eq!(value["field_options"][0]["active"], true);
-        assert!(value["field_options"][1].get("active").is_none());
-        assert_eq!(value["field_options"][1]["value"]["active"][0], "field-id");
+        assert!(query.statement.contains("CurrentEnumOptions AS"));
+        assert!(query.statement.contains("PARTITION BY eo.id"));
+        assert!(query.statement.contains("eo.changed_at DESC"));
+        assert!(query.statement.contains("enum_option.enum_option AS [option]"));
+        assert!(query.statement.contains("enum_option.enum_position AS position"));
+        assert!(query.statement.contains("enum_option.active AS active"));
+        assert!(query.statement.contains("enum_option_exists.rn_id = 1"));
+        assert!(query.statement.contains("enum_option_exists.active = 1"));
+        assert!(query.statement.contains("@includeInactive = 1 AND enum_option.rn_id = 1"));
+        assert!(query.statement.contains("@includeInactive = 0 AND enum_option.active = 1"));
+        assert!(query.statement.contains("ORDER BY enum_option.enum_position"));
+    }
+
+    #[test]
+    fn sql_option_projection_preserves_boolean_flags_and_omits_null_properties() {
+        let template_query = build_query(
+            &(GetProcessTreeRequest {
+                target: ProcessTreeTarget::Template {
+                    process_id: Uuid::from_u128(4),
+                    include_inactive: false,
+                },
+            })
+        ).expect("template SQL must be embedded");
+        let value_query = build_query(
+            &(GetProcessTreeRequest {
+                target: ProcessTreeTarget::ProcessValue {
+                    process_value_id: Uuid::from_u128(5),
+                },
+            })
+        ).expect("process-value SQL must be embedded");
+
+        assert!(template_query.statement.contains("ELSE field_option.active"));
+        assert_eq!(template_query.statement.matches("FOR JSON PATH, INCLUDE_NULL_VALUES").count(), 1);
+
+        // The process-value endpoint intentionally omits the boolean active flag
+        // from field-option objects while retaining active predicates for data selection.
+        assert!(!value_query.statement.contains("ELSE field_option.active"));
+        assert!(!value_query.statement.contains("field_option.active"));
+        assert!(!value_query.statement.contains("AS active"));
+        assert!(!value_query.statement.contains("INCLUDE_NULL_VALUES"));
+        assert!(value_query.statement.contains("field_link.active = 1"));
     }
 
     #[test]
