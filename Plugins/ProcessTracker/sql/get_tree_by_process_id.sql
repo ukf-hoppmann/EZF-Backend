@@ -153,11 +153,15 @@ SELECT
         SELECT
             CONVERT(NVARCHAR(36), process_definition.id) AS process_id,
             process_definition.process_name,
+            CAST(1 AS INT) AS current_step,
+            process_definition.active AS active,
             JSON_QUERY((
                 SELECT
                     CONVERT(NVARCHAR(36), ft.form_id) AS form_id,
                     form_definition.form_name,
                     form_definition.form_label,
+                    ft.form_position,
+                    form_definition.active AS active,
                     CONVERT(NVARCHAR(4000), ft.node_path) AS __tree_node_id,
                     CASE
                         WHEN ft.parent_node_path IS NOT NULL
@@ -174,6 +178,8 @@ SELECT
                             CONVERT(NVARCHAR(36), field_definition.id) AS field_id,
                             field_definition.field_name,
                             field_definition.field_label,
+                            field_definition.field_type,
+                            form_field.field_position AS field_order,
                             field_definition.active AS active,
                             (
                                 SELECT TOP (1)

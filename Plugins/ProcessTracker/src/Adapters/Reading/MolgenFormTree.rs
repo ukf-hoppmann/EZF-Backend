@@ -6,8 +6,6 @@ pub(crate) fn nest_child_forms(dataset: &mut Value) {
     nest_child_forms_with(dataset, true);
 }
 
-/// Build the recursive child-form tree. The API tree endpoint retains an explicit
-/// `parent_form_value_id: null` for direct children, while dataset export keeps its legacy shape.
 pub(crate) fn nest_child_forms_with(
     dataset: &mut Value,
     strip_parent_value_for_direct_child: bool
@@ -31,7 +29,12 @@ pub(crate) fn nest_child_forms_with(
         }
     }
 
-    fn attach(form: &mut Value, children: &[Value], strip_parent_value_for_direct_child: bool) {
+    fn attach(
+        form: &mut Value,
+        children: &[Value],
+        strip_parent_value_for_direct_child: bool,
+        derive_parent_value_from_internal: bool
+    ) {
         let form_id = form
             .get("form_value_id")
             .and_then(Value::as_str)
@@ -62,7 +65,22 @@ pub(crate) fn nest_child_forms_with(
                         Some(field_id.as_str())
                 {
                     let mut child = child.clone();
-                    attach(&mut child, children, false);
+
+                    if derive_parent_value_from_internal {
+                        if
+                            let Some(parent_form_value_id) = child
+                                .get("__parent_form_value_id")
+                                .cloned()
+                        {
+                            if let Some(object) = child.as_object_mut() {
+                                object.insert(
+                                    "parent_form_value_id".to_owned(),
+                                    parent_form_value_id
+                                );
+                            }
+                        }
+                    }
+                    attach(&mut child, children, false, derive_parent_value_from_internal);
                     if strip_parent_value_for_direct_child {
                         if let Some(object) = child.as_object_mut() {
                             object.remove("parent_form_value_id");
@@ -83,7 +101,12 @@ pub(crate) fn nest_child_forms_with(
     }
 
     for form in &mut roots {
-        attach(form, &children, strip_parent_value_for_direct_child);
+        attach(
+            form,
+            &children,
+            strip_parent_value_for_direct_child,
+            !strip_parent_value_for_direct_child
+        );
         if let Some(object) = form.as_object_mut() {
             object.remove("__root_form_value_id");
             object.remove("__parent_form_value_id");
@@ -94,9 +117,6 @@ pub(crate) fn nest_child_forms_with(
     process.insert("forms".to_owned(), Value::Array(roots));
 }
 
-/// Assemble a process-template tree using definition IDs instead of instance form-value IDs.
-/// The SQL adapter supplies a unique path for each node so the same child form definition can
-/// safely appear below different parent fields.
 pub(crate) fn nest_template_child_forms(dataset: &mut Value) {
     let Some(process) = dataset.get_mut("process").and_then(Value::as_object_mut) else {
         return;

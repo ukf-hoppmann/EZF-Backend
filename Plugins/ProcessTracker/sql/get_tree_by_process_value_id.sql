@@ -176,21 +176,17 @@ SELECT
     pv.id AS process_value_id,
     (
         SELECT
-            CONVERT(NVARCHAR(36), process_definition.id) AS process_id,
             process_definition.process_name,
             CONVERT(NVARCHAR(36), pv.id) AS process_value_id,
+            pv.current_step,
             JSON_QUERY((
                 SELECT
                     CONVERT(NVARCHAR(36), ft.form_id) AS form_id,
-                    form_definition.form_name,
                     form_definition.form_label,
+                    ft.form_position,
+                    CONVERT(NVARCHAR(36), ft.current_form_value_id) AS form_value_id,
                     CASE
                         WHEN ft.depth > 0
-                            THEN CONVERT(NVARCHAR(36), ft.current_form_value_id)
-                        ELSE NULL
-                    END AS form_value_id,
-                    CASE
-                        WHEN ft.depth > 1
                             THEN CONVERT(NVARCHAR(36), ft.parent_form_value_id)
                         ELSE NULL
                     END AS parent_form_value_id,
@@ -212,8 +208,8 @@ SELECT
                     JSON_QUERY((
                         SELECT
                             CONVERT(NVARCHAR(36), field_definition.id) AS field_id,
-                            field_definition.field_name,
                             field_definition.field_label,
+                            field_definition.field_type,
                             (
                                 SELECT TOP (1)
                                     CONVERT(NVARCHAR(36), child_form.form_id)

@@ -232,7 +232,7 @@ pub(crate) fn manifest() -> PluginManifest {
             ::get("get-tree-by-process-id", "/getTreeByProcessId")
             .documented(
                 TITLE,
-                "Returns a recursive process template by process-definition ID",
+                "Returns one recursive process-template JSON object by process-definition ID",
                 Some(
                     "Query: pid={processId}[&includeInactives=true/false]; includeInactives defaults to false"
                 )
@@ -254,7 +254,7 @@ pub(crate) fn manifest() -> PluginManifest {
             ::get("get-tree-by-process-value-id", "/getTreeByProcessValueId")
             .documented(
                 TITLE,
-                "Returns one recursive process-instance tree by process-value ID",
+                "Returns one process instance; forms are expanded only when they have instantiated child forms",
                 Some("Query: pid={processValueId}")
             )
             .query_parameter(
@@ -632,6 +632,54 @@ fn json_result<T: serde::Serialize>(
     PluginEndpointResponse::json(200, &value?)
 }
 
+fn require_single_process_template_tree(
+    trees: Vec<Value>,
+    process_id: Uuid
+) -> Result<Value, PluginEndpointError> {
+    match trees.len() {
+        0 =>
+            Err(
+                PluginEndpointError::not_found(
+                    "process_template_not_found",
+                    "The requested process template was not found",
+                    process_id.to_string()
+                )
+            ),
+        1 => Ok(trees.into_iter().next().expect("one tree was checked")),
+        count =>
+            Err(
+                operation_error(
+                    "Failed to load process template tree",
+                    format!("expected one process template for {process_id}, received {count}")
+                )
+            ),
+    }
+}
+
+fn require_single_process_value_tree(
+    trees: Vec<Value>,
+    process_value_id: Uuid
+) -> Result<Value, PluginEndpointError> {
+    match trees.len() {
+        0 =>
+            Err(
+                PluginEndpointError::not_found(
+                    "process_value_not_found",
+                    "The requested process value was not found",
+                    process_value_id.to_string()
+                )
+            ),
+        1 => Ok(trees.into_iter().next().expect("one tree was checked")),
+        count =>
+            Err(
+                operation_error(
+                    "Failed to load process-value tree",
+                    format!("expected one process value for {process_value_id}, received {count}")
+                )
+            ),
+    }
+}
+
 fn get_tree_by_process_id(
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
@@ -646,7 +694,7 @@ fn get_tree_by_process_id(
     };
 
     let (process_id, include_inactive) = parse_process_tree_query(query)?;
-    let result = get_process_tree_with(
+    let trees = get_process_tree_with(
         &MolgenProcessSource,
         &(GetProcessTreeRequest {
             target: ProcessTreeTarget::Template { process_id, include_inactive },
@@ -656,8 +704,12 @@ fn get_tree_by_process_id(
             GetProcessTreeError::Source(details) =>
                 operation_error("Failed to load process template tree", details),
         }
-    });
-    json_result(result)
+    })?;
+
+    // A process definition ID identifies exactly one template. Return that JSON
+    // object directly rather than wrapping it in a one-element array.
+    let tree = require_single_process_template_tree(trees, process_id)?;
+    json_result(Ok(tree))
 }
 
 fn get_tree_by_process_value_id(
@@ -674,7 +726,7 @@ fn get_tree_by_process_value_id(
     };
 
     let process_value_id = parse_process_value_tree_query(query)?;
-    let result = get_process_tree_with(
+    let trees = get_process_tree_with(
         &MolgenProcessSource,
         &(GetProcessTreeRequest {
             target: ProcessTreeTarget::ProcessValue { process_value_id },
@@ -684,8 +736,12 @@ fn get_tree_by_process_value_id(
             GetProcessTreeError::Source(details) =>
                 operation_error("Failed to load process-value tree", details),
         }
-    });
-    json_result(result)
+    })?;
+
+    // A process-value UUID identifies exactly one instance. Return the JSON object
+    // directly, matching the process-template tree endpoint's response shape.
+    let tree = require_single_process_value_tree(trees, process_value_id)?;
+    json_result(Ok(tree))
 }
 
 fn parse_process_tree_query(query: &str) -> Result<(Uuid, bool), PluginEndpointError> {
@@ -1511,6 +1567,47 @@ fn persist_recursive_process_form(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn process_template_tree_is_returned_as_one_json_object() {
+        let process_id = Uuid::from_u128(1);
+        let expected = json!({"process_id": process_id.to_string(), "forms": []});
+        let result = require_single_process_template_tree(
+            vec![expected.clone()],
+            process_id
+        ).expect("a process ID must resolve to one template object");
+        assert_eq!(result, expected);
+        assert!(result.is_object());
+    }
+
+    #[test]
+    fn missing_process_template_is_reported_as_not_found() {
+        let result = require_single_process_template_tree(Vec::new(), Uuid::from_u128(1));
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn process_value_tree_is_returned_as_one_json_object() {
+        let process_value_id = Uuid::from_u128(2);
+        let expected =
+            json!({
+            "process_value_id": process_value_id.to_string(),
+            "current_step": 1,
+            "forms": []
+        });
+        let result = require_single_process_value_tree(
+            vec![expected.clone()],
+            process_value_id
+        ).expect("a process-value ID must resolve to one instance object");
+        assert_eq!(result, expected);
+        assert!(result.is_object());
+    }
+
+    #[test]
+    fn missing_process_value_is_reported_as_not_found() {
+        let result = require_single_process_value_tree(Vec::new(), Uuid::from_u128(2));
+        assert!(result.is_err());
+    }
 
     #[test]
     fn manifest_exports_expected_routes() {
