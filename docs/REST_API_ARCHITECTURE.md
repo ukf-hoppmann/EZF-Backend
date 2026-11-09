@@ -1,9 +1,9 @@
 # REST API architecture
 
-> Source snapshot: 2 November 2026. This document describes the current Rocket API and dynamic plugin routing in this repository.
+> Source snapshot: 9 November 2026. This document describes the current Rocket API and dynamic plugin routing in this repository.
 
 
-> **Dependency alignment note:** The checked-in tree currently has different SDK revisions for the parent `Plugin-SDK` submodule (`2e6567790da42378b5a104d9fa2c334282249f2e`) and the Git dependency pinned by `Plugins/VariantFilter` (`adb73f66a562ff29152e393a9fa4f4823fd0b740`). `Cargo.lock` therefore contains path and Git identities of the SDK crates. This is an outstanding source-sync issue; the logical contract and ABI numbers below describe the checked-in SDK source at the parent submodule path, not a claim that every plugin resolves to that same crate source.
+> **Dependency source policy:** The nested `Plugin-Platform/Plugin-SDK` submodule and the immutable Git revision pinned by `Plugins/VariantFilter` both point to `f7ba132b2da273675d695984d947644cbb5a1d96`. The root `Cargo.toml` patches the SDK Git URL to the local `PluginContracts` package. Its `DatabaseContracts` and `PluginAbi` dependencies are local sibling paths, so the backend root dependency graph resolves one source identity per SDK crate. The root `Cargo.lock` is the single authoritative lockfile for the backend workspace.
 
 ## 1. Architectural boundary
 
@@ -13,12 +13,12 @@ The REST API is split into a static application/API layer and manifest-driven pl
 - `PluginHostInstance` owns plugin loading, registry/catalog, execution admission, plugin lifecycle and per-host capabilities.
 - Domain plugins own business behavior and describe their HTTP surface through `PluginManifest` / `PluginEndpointDescriptor`.
 - DataSource plugins own database-driver behavior and do not publish REST endpoints.
-- `Plugin-SDK/PluginContracts` defines the logical API and plugin contract; `PluginAbi` defines the binary boundary.
+- `Plugin-Platform/Plugin-SDK/PluginContracts` defines the logical API and plugin contract; `PluginAbi` defines the binary boundary.
 
 The runtime receives a fully constructed `PluginHostConfig`. It does not read `ApplicationConfig`, environment variables or a global Factory. Backend-specific environment translation is in `BackendSrv/src/plugin_host_config.rs`; `AppState` receives the resulting host instance and application services explicitly.
 
 
-The source/package boundary is not yet a separate platform repository: `PluginHost`, `PluginExecutionCore`, `PluginIpc`, `PluginWorker` and `PluginTestHost` are members of the root `EZF-Backend` Cargo workspace. `Plugin-SDK` is the Git submodule excluded from that root workspace. The explicit host-instance design is already in the source, but a proposed `EZF-Plugin-Platform` submodule is not part of this snapshot.
+`Plugin-Platform` is a Git submodule with its own Cargo workspace and contains the runtime crates plus the nested `Plugin-SDK` submodule. The SDK packages have their own Cargo workspace. The backend root resolves SDK dependencies through local paths, including the root-level patch for VariantFilter.
 
 ## 2. Route groups and mounting
 
@@ -98,7 +98,7 @@ The current `PLUGIN_CONTRACT_VERSION` is **8**. It is distinct from:
 
 - `PLUGIN_ABI_VERSION_V2 = 2` — binary dynamic-library ABI;
 - PluginIpc protocol version `1.0` — host/worker message framing;
-- SDK Cargo package version `1.0.0` — package release metadata.
+- SDK Cargo package version `1.0.2` — package release metadata.
 
 A manifest includes plugin name, plugin package version, `PluginKind` (`Domain` or `DataSource`) and endpoint descriptors. An endpoint descriptor declares at least a stable ID, HTTP method, path, response media type and metadata used for request-body/query handling and OpenAPI. The catalog validates contract version, normalized paths, duplicate plugin names, endpoint IDs and collisions by HTTP method plus path.
 
@@ -209,6 +209,6 @@ Primary source references:
 - `UserApi/src/RestApi/DynamicApi/mod.rs` — dynamic route adapter.
 - `UserApi/src/RestApi/StaticApi/mod.rs` — static routes and readiness.
 - `UserApi/src/ApiHelper/RequestGuards/` — authentication/session policy.
-- `Plugin-SDK/PluginContracts/src/ApiContract.rs` — manifest, endpoint request/response and errors.
-- `PluginHost/src/PluginHostInstance/` — explicit runtime instance, catalog and lifecycle.
+- `Plugin-Platform/Plugin-SDK/PluginContracts/src/ApiContract.rs` — manifest, endpoint request/response and errors.
+- `Plugin-Platform/PluginHost/src/PluginHostInstance/` — explicit runtime instance, catalog and lifecycle.
 - `Plugins/*/src/Api/` — current plugin manifests and endpoint handlers.

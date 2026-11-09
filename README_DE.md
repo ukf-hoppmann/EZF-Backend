@@ -2,7 +2,7 @@
 
 Das EZF-Backend ist ein Rust-Service mit einer Rocket-basierten REST-API und dynamisch geladenen Plugins. Der Backend-Prozess verantwortet HTTP, Authentifizierung und Sessions, die Anwendungskomposition sowie die Plugin-Host-Instanz. Domain-Plugins besitzen ihre fachlichen Use Cases. Ein `DataSource`-Plugin verantwortet den konkreten Datenbanktreiber und dessen Connection-Lifecycle.
 
-> **Quellcodeabgleich:** Diese README beschreibt den eingecheckten Quellstand. Ein zukünftiges Repository `EZF-Plugin-Platform` wird nicht so dargestellt, als existiere es bereits.
+> **Quellcodeabgleich:** Diese README beschreibt den eingecheckten Quellstand. Die Plugin-Runtime liegt im Git-Submodul `Plugin-Platform`; das SDK ist darin als verschachteltes Git-Submodul eingebunden.
 
 ## Aktueller Quellstand
 
@@ -10,7 +10,7 @@ Das EZF-Backend ist ein Rust-Service mit einer Rocket-basierten REST-API und dyn
 |---|---|
 | Root-Cargo-Workspace | `EZF-Backend` |
 | Rust-Edition | 2024 |
-| Workspace-/Backend-Paketversion | `3.5.4` |
+| Workspace-/Backend-Paketversion | `3.5.5` |
 | Plugin-ABI | ABI V2 (`PLUGIN_ABI_VERSION_V2 = 2`) |
 | Logischer Plugin-Vertrag | `PLUGIN_CONTRACT_VERSION = 9` (Host akzeptiert ältere v8-Manifeste ohne `description`) |
 | Host/Worker-IPC | Protokoll `1.0` |
@@ -64,7 +64,7 @@ flowchart TB
   INF --> PH
   PTH --> PH
 
-  subgraph SDK[Plugin-SDK Git-Submodul; eigener Cargo-Workspace]
+  subgraph SDK[Plugin-SDK verschachteltes Git-Submodul; eigener Cargo-Workspace]
     PC["PluginContracts<br/>Manifest-, Endpoint- und Host-Service-Verträge"]
     ABI["PluginAbi<br/>C-kompatible ABI V2"]
     DC["DatabaseContracts<br/>typisierte Datenbank-Requests/Responses"]
@@ -117,11 +117,11 @@ flowchart TB
 | `PluginIpc` | Protokolltypen und begrenzte Framing-Helfer; startet keine Prozesse und lädt keine Plugins. |
 | `PluginWorker` | Separates ausführbares Programm `ezf-plugin-worker` für den Process-Executor. |
 | `PluginTestHost` | Eigenständiges CLI zum Inspizieren und Testen eines Plugins ohne Start von `BackendSrv`. |
-| `Plugin-SDK` | Öffentliche Plugin-Verträge und ABI-Definitionen. Es ist ein Git-Submodul mit eigenem Cargo-Workspace. |
+| `Plugin-SDK` | Öffentliche Plugin-Verträge und ABI-Definitionen im verschachtelten Git-Submodul `Plugin-Platform/Plugin-SDK` mit eigenem Cargo-Workspace. |
 
-Die SDK-Crates sind aus dem Root-Cargo-Workspace ausgeschlossen (`exclude = ["Plugin-SDK"]`) und werden über Path-Dependencies verwendet. `PluginHost`, `PluginExecutionCore`, `PluginIpc`, `PluginWorker` und `PluginTestHost` sind weiterhin Packages des Root-Workspaces `EZF-Backend`. Ein separates Repository/Submodul `EZF-Plugin-Platform` ist eine mögliche zukünftige Repository-Grenze, aber nicht Bestandteil dieses Checkouts.
+Das SDK liegt im verschachtelten Git-Submodul `Plugin-Platform/Plugin-SDK` und besitzt einen eigenen Cargo-Workspace. Das Backend verwendet die SDK-Crates über lokale Path-Dependencies. `Plugin-Platform` ist selbst ein Git-Submodul mit eigenem Cargo-Workspace; das Root-Manifest schließt das Plattformverzeichnis von der automatischen Workspace-Erkennung aus. Ein Root-`[patch]` leitet die SDK-Git-Abhängigkeit von `VariantFilter` auf denselben lokalen SDK-Checkout um.
 
-Die eingecheckten Git-Submodule sind `Plugin-SDK` und `Plugins/VariantFilter`. `VariantFilter/Cargo.toml` bindet `PluginContracts` derzeit über eine Git-Revision ein, während die meisten Plugins des Root-Workspaces den lokalen Pfad `Plugin-SDK` verwenden. Diese Revision muss für ein Release mit dem vorgesehenen SDK-Stand abgeglichen werden; `Cargo.lock` enthält gegenwärtig sowohl Path- als auch Git-Quellidentitäten der SDK-Crates.
+Die Root-Git-Submodule sind `Plugin-Platform` und `Plugins/VariantFilter`; `Plugin-Platform` enthält das verschachtelte `Plugin-SDK`-Submodul auf Commit `f7ba132b2da273675d695984d947644cbb5a1d96`. `VariantFilter/Cargo.toml` pinnt seine eigenständige SDK-Abhängigkeit auf denselben Commit. Im Root-Workspace leitet der `[patch]`-Eintrag in `Cargo.toml` diese Git-Abhängigkeit auf `Plugin-Platform/Plugin-SDK/PluginContracts` um; dieses Crate verwendet wiederum die lokalen Pfadabhängigkeiten zu `DatabaseContracts` und `PluginAbi`. Damit besitzt jedes SDK-Crate im Root-Dependency-Graph nur eine Quellidentität.
 
 ## Anwendungskomposition und Startup
 
@@ -273,6 +273,8 @@ git submodule update --init --recursive
 
 Nützliche paketbezogene Befehle:
 
+Die Root-`Cargo.lock` ist die einzige Lockdatei des Backend-Root-Workspaces. Nach Änderungen an Dependencies oder SDK-Quellpins `cargo generate-lockfile` ausführen, `cargo tree -d` prüfen und die geprüfte Lockdatei committen. CI- und Release-Builds sollen `--locked` verwenden; Docker-Builds führen bewusst kein `cargo update` aus.
+
 ```bash
 # Backend-Binary und Abhängigkeiten
 cargo build -p BackendSrv --locked
@@ -297,7 +299,7 @@ Die folgenden Punkte beschreiben den Ist-Zustand im Quellcode und sind nicht als
 
 1. **Abweichender PatientMaster-Request-Body-Vertrag:** `Plugins/PatientMaster/src/Api/mod.rs` beschreibt und zeigt für `POST /persistPatient` derzeit ein Payload vom Typ `LoadRequest { patient_ids }`; der Handler deserialisiert dagegen `WrapupPatient` mit `is_new` und `patient_core`. Das Deserialisierungsverhalten des Handlers ist die tatsächlich ausgeführte Implementierung; sowohl Body-Beschreibung als auch Beispiel im Manifest müssen im Quellcode korrigiert werden.
 2. **ProcessTracker-Export-/Import-Query-Verarbeitung:** `GET /exportDataset` ist mit dem GET-Deskriptor und `POST /importDataset` mit dem POST-Helper registriert. Beide Handler beziehen `path` bzw. `data` aktuell aus dem `query`-Vertrag und deserialisieren `request.body` nicht; Aufrufer müssen daher den Query-basierten Handler-Vertrag verwenden.
-3. **SDK-Quellabgleich:** Die Plugins des Root-Workspaces verwenden überwiegend lokale Path-Dependencies auf `Plugin-SDK`; `VariantFilter` pinnt `PluginContracts` über eine Git-Revision. Diese Revision und die Quellidentitäten in `Cargo.lock` müssen bei SDK-/Plugin-Upgrades geprüft werden.
+3. **SDK-Quellidentität:** Der Root-Workspace leitet die gepinnte Git-Abhängigkeit von `VariantFilter` auf das ausgecheckte SDK-Submodul um. Bei SDK-Updates müssen das verschachtelte SDK-Submodul und der unveränderliche `VariantFilter`-Pin gemeinsam aktualisiert und anschließend die zentrale Root-`Cargo.lock` neu erzeugt und geprüft werden.
 4. **Datenbank-Konfigurationsfelder:** `MolgenDB` deserialisiert mehrere Kompatibilitäts-/Konfigurationsfelder, die im aktuellen Connector-Pfad nicht verwendet werden. Eine feldgenaue Beschreibung steht in [`Plugins/Database/MolgenDB/README.md`](Plugins/Database/MolgenDB/README.md).
 
 ## Weiterführende Dokumentation
@@ -309,5 +311,5 @@ Die folgenden Punkte beschreiben den Ist-Zustand im Quellcode und sind nicht als
 - [ProcessTracker-Plugin](Plugins/ProcessTracker/README_DE.md)
 - [PatientMaster-Plugin](Plugins/PatientMaster/README_DE.md)
 - [MolgenDB-DataSource-Plugin](Plugins/Database/MolgenDB/README_DE.md)
-- [Plugin-SDK](Plugin-SDK/README_DE.md)
-- [Eigenständiger PluginTestHost](PluginTestHost/README.md)
+- [Plugin-SDK](Plugin-Platform/Plugin-SDK/README_DE.md)
+- [Eigenständiger PluginTestHost](Plugin-Platform/PluginTestHost/README.md)

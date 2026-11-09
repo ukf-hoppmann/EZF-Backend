@@ -16,14 +16,13 @@ component-test-auth = []
 
 [dependencies]
 PluginHost = {path = "../Plugin-Platform/PluginHost"}
-FilterContracts = {path = "../Plugin-Platform/FilterContracts"}
 PluginContracts = {path = "../Plugin-Platform/Plugin-SDK/PluginContracts"}
 ApplicationConfig = { path = "../ApplicationConfig" }
 Infrastructure = {path = "../Infrastructure"}
 UseCases = {path = "../UseCases"}
 function_name = "0.3.0"
-serde = "*"
-serde_json = "*"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 rand = "^0.9.1"
 log = "0.4.20"
 dyn-fmt = "0.4.0"
@@ -31,23 +30,15 @@ enum_derive = "0.1.7"
 custom_derive = "0.1.7"
 urlencoding = "2.1.3"
 schemars = {version = "0.8.21"}
-uuid = { version = "*", features = ["v4", "serde"] }
+uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4.38", features = ["serde"] }
 rocket = { version = "0.5.1", features = ["secrets", "tls", "json"] }
 rocket_okapi = {version = "0.9.0", features = ["swagger"]}
-anyhow = "1.0.80"
 base64 = "0.22.0"
-reqwest = { version = "*", features = ["json", "native-tls-vendored"] }
+reqwest = { version = "0.13", features = ["json", "native-tls-vendored"] }
 jsonwebtoken = "9.3.1"
 http = "1.1.0"
 form_urlencoded = "1.2.2"
 openssl = { version = "0.10.68", features = ["vendored"] }
 tokio = { version = "1", features = ["fs", "rt"] }
 sha2 = "0.10"
-
-
-
-
-
-[dev-dependencies]
-Infrastructure = { path = "../Infrastructure" }

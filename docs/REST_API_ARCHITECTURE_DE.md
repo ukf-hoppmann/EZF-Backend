@@ -1,9 +1,9 @@
 # REST-API-Architektur
 
-> Quellstand: 2. November 2026. Dieses Dokument beschreibt die aktuelle Rocket-API und das dynamische Plugin-Routing im Repository.
+> Quellstand: 9. November 2026. Dieses Dokument beschreibt die aktuelle Rocket-API und das dynamische Plugin-Routing im Repository.
 
 
-> **Hinweis zur Dependency-Synchronisierung:** Im eingecheckten Baum unterscheiden sich die Revisionen des Parent-Submoduls `Plugin-SDK` (`2e6567790da42378b5a104d9fa2c334282249f2e`) und der Git-Abhängigkeit in `Plugins/VariantFilter` (`adb73f66a562ff29152e393a9fa4f4823fd0b740`). Die `Cargo.lock` enthält deshalb lokale Pfad- und Git-Identitäten der SDK-Crates. Das ist eine offene Quell-Synchronisationsabweichung. Die folgenden logischen Vertrags- und ABI-Versionen beschreiben die SDK-Quelle am Parent-Submodulpfad und behaupten nicht, dass jedes Plugin dieselbe Crate-Quelle auflöst.
+> **Dependency-Quellstrategie:** Das verschachtelte Submodul `Plugin-Platform/Plugin-SDK` und die unveränderliche Git-Revision in `Plugins/VariantFilter` zeigen beide auf `f7ba132b2da273675d695984d947644cbb5a1d96`. Das Root-`Cargo.toml` patcht die SDK-Git-URL auf das lokale `PluginContracts`-Crate. Dessen Abhängigkeiten `DatabaseContracts` und `PluginAbi` sind lokale Geschwisterpfade; damit löst der Backend-Root-Dependency-Graph jedes SDK-Crate nur einmal auf. Die Root-`Cargo.lock` ist die einzige maßgebliche Lockdatei des Backend-Workspaces.
 
 ## 1. Architekturgrenze
 
@@ -13,12 +13,12 @@ Die REST-API besteht aus einer statischen Anwendungs-/API-Schicht und manifestge
 - `PluginHostInstance` besitzt Plugin-Laden, Registry/Katalog, Execution Admission, Plugin-Lifecycle und hostbezogene Capabilities.
 - Domain-Plugins besitzen fachliches Verhalten und beschreiben ihre HTTP-Oberfläche über `PluginManifest` / `PluginEndpointDescriptor`.
 - DataSource-Plugins besitzen Datenbanktreiber-Verhalten und veröffentlichen keine REST-Endpoints.
-- `Plugin-SDK/PluginContracts` definiert den logischen Plugin-/API-Vertrag; `PluginAbi` definiert die binäre Grenze.
+- `Plugin-Platform/Plugin-SDK/PluginContracts` definiert den logischen Plugin-/API-Vertrag; `PluginAbi` definiert die binäre Grenze.
 
 Die Runtime erhält eine vollständig aufgebaute `PluginHostConfig`. Sie liest weder `ApplicationConfig` noch Umgebungsvariablen oder eine globale Factory. Die Backend-spezifische Übersetzung der Umgebungsvariablen liegt in `BackendSrv/src/plugin_host_config.rs`; `AppState` erhält die Host-Instanz und Anwendungsdienste explizit.
 
 
-Die Quell-/Paketgrenze ist noch kein separates Plattform-Repository: `PluginHost`, `PluginExecutionCore`, `PluginIpc`, `PluginWorker` und `PluginTestHost` sind Mitglieder des Cargo-Workspaces im Root von `EZF-Backend`. `Plugin-SDK` ist das von diesem Root-Workspace ausgeschlossene Git-Submodul. Das Design mit expliziter Host-Instanz ist bereits im Quellcode vorhanden; ein vorgeschlagenes Submodul `EZF-Plugin-Platform` gehört jedoch nicht zu diesem Snapshot.
+`Plugin-Platform` ist ein Git-Submodul mit eigenem Cargo-Workspace und enthält die Runtime-Crates sowie das verschachtelte `Plugin-SDK`-Submodul. Die SDK-Packages besitzen einen eigenen Cargo-Workspace. Das Backend-Root löst SDK-Abhängigkeiten über lokale Pfade auf, einschließlich des Root-Patches für VariantFilter.
 
 ## 2. Route-Gruppen und Mounting
 
@@ -98,7 +98,7 @@ Die aktuelle `PLUGIN_CONTRACT_VERSION` ist **8**. Davon unabhängig sind:
 
 - `PLUGIN_ABI_VERSION_V2 = 2` – binäre Dynamic-Library-ABI;
 - PluginIpc-Protokollversion `1.0` – Nachrichtenframing zwischen Host und Worker;
-- SDK-Cargo-Paketversion `1.0.0` – Paketmetadaten.
+- SDK-Cargo-Paketversion `1.0.2` – Paketmetadaten.
 
 Ein Manifest enthält Plugin-Namen, Plugin-Paketversion, `PluginKind` (`Domain` oder `DataSource`) und Endpoint-Descriptors. Ein Descriptor enthält mindestens eine stabile ID, HTTP-Methode, Pfad, Response-Medientyp und Metadaten zur Verarbeitung von Request-Body/Query sowie zur OpenAPI-Erzeugung. Der Katalog validiert Contract-Version, normalisierte Pfade, doppelte Plugin-Namen, Endpoint-IDs und Kollisionen aus HTTP-Methode plus Pfad.
 
@@ -209,6 +209,6 @@ Primäre Quellcode-Referenzen:
 - `UserApi/src/RestApi/DynamicApi/mod.rs` – dynamischer Routenadapter.
 - `UserApi/src/RestApi/StaticApi/mod.rs` – statische Routen und Readiness.
 - `UserApi/src/ApiHelper/RequestGuards/` – Authentifizierungs-/Session-Policy.
-- `Plugin-SDK/PluginContracts/src/ApiContract.rs` – Manifest, Endpoint-Request/Response und Fehler.
-- `PluginHost/src/PluginHostInstance/` – explizite Runtime-Instanz, Katalog und Lifecycle.
+- `Plugin-Platform/Plugin-SDK/PluginContracts/src/ApiContract.rs` – Manifest, Endpoint-Request/Response und Fehler.
+- `Plugin-Platform/PluginHost/src/PluginHostInstance/` – explizite Runtime-Instanz, Katalog und Lifecycle.
 - `Plugins/*/src/Api/` – aktuelle Plugin-Manifeste und Endpoint-Handler.

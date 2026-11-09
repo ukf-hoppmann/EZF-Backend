@@ -2,7 +2,7 @@
 
 The EZF backend is a Rust service that exposes a Rocket-based REST API and loads application functionality from dynamic plugins. The backend process owns HTTP, authentication/session handling, application composition and the plugin-host instance. Domain plugins own their business use cases. A `DataSource` plugin owns the concrete database driver and connection lifecycle.
 
-> **Source alignment:** This README describes the checked-in source tree. It does not describe a future `EZF-Plugin-Platform` repository as if it already existed.
+> **Source alignment:** This README describes the checked-in source tree. The plugin runtime is maintained in the `Plugin-Platform` Git submodule; the SDK is a nested Git submodule within it.
 
 ## Current source baseline
 
@@ -10,7 +10,7 @@ The EZF backend is a Rust service that exposes a Rocket-based REST API and loads
 |---|---|
 | Root Cargo workspace | `EZF-Backend` |
 | Rust edition | 2024 |
-| Workspace/backend package version | `3.5.4` |
+| Workspace/backend package version | `3.5.5` |
 | Plugin ABI | ABI V2 (`PLUGIN_ABI_VERSION_V2 = 2`) |
 | Logical plugin contract | `PLUGIN_CONTRACT_VERSION = 9` (host accepts legacy v8 manifests without `description`) |
 | Host/worker IPC | protocol `1.0` |
@@ -64,7 +64,7 @@ flowchart TB
   INF --> PH
   PTH --> PH
 
-  subgraph SDK[Plugin-SDK Git submodule; separate Cargo workspace]
+  subgraph SDK[Plugin-SDK nested Git submodule; separate Cargo workspace]
     PC["PluginContracts<br/>manifest, endpoint and host-service contracts"]
     ABI["PluginAbi<br/>C-compatible ABI V2"]
     DC["DatabaseContracts<br/>typed database request/response"]
@@ -117,11 +117,11 @@ flowchart TB
 | `PluginIpc` | Protocol types and bounded framing helpers; it does not spawn processes or load plugins. |
 | `PluginWorker` | Separate `ezf-plugin-worker` executable used by the process executor. |
 | `PluginTestHost` | Separate CLI binary for inspecting and exercising one plugin without starting `BackendSrv`. |
-| `Plugin-SDK` | Public plugin-facing contracts and ABI definitions. It is a Git submodule and its own Cargo workspace. |
+| `Plugin-SDK` | Public plugin-facing contracts and ABI definitions in the nested `Plugin-Platform/Plugin-SDK` Git submodule and its own Cargo workspace. |
 
-The SDK crates are kept outside the root Cargo workspace (`exclude = ["Plugin-SDK"]`) and are consumed through path dependencies. `PluginHost`, `PluginExecutionCore`, `PluginIpc`, `PluginWorker` and `PluginTestHost` are still packages in the `EZF-Backend` root workspace. A separate `EZF-Plugin-Platform` repository/submodule is a possible next repository boundary, not part of this checkout.
+The SDK is stored in the nested Git submodule `Plugin-Platform/Plugin-SDK` and has its own Cargo workspace. The backend consumes the SDK through local path dependencies. `Plugin-Platform` is itself a Git submodule with its own Cargo workspace; the backend root excludes the platform directory from automatic workspace discovery. The root workspace applies a `[patch]` override for the SDK Git URL so that `VariantFilter` resolves `PluginContracts` to this same local checkout.
 
-The checked-in Git submodules are `Plugin-SDK` and `Plugins/VariantFilter`. `VariantFilter/Cargo.toml` currently pins `PluginContracts` through a Git revision, while most root-workspace plugins use the local `Plugin-SDK` path. Keep that revision aligned with the SDK source intended for the release; `Cargo.lock` currently records both path- and Git-sourced SDK crate identities.
+The checked-in root Git submodules are `Plugin-Platform` and `Plugins/VariantFilter`; `Plugin-Platform` contains the nested `Plugin-SDK` submodule at commit `f7ba132b2da273675d695984d947644cbb5a1d96`. `VariantFilter/Cargo.toml` pins its standalone SDK dependency to that same commit. In the backend root workspace, the `[patch]` entry in `Cargo.toml` redirects that Git dependency to `Plugin-Platform/Plugin-SDK/PluginContracts`; the redirected crate then uses its sibling path dependencies for `DatabaseContracts` and `PluginAbi`. Thus each SDK crate has one source identity in the root dependency graph.
 
 ## Application composition and startup
 
@@ -273,6 +273,8 @@ git submodule update --init --recursive
 
 Useful package-level commands:
 
+The root `Cargo.lock` is the single lockfile for the backend root workspace. After changing dependencies or SDK source pins, run `cargo generate-lockfile`, inspect `cargo tree -d` and commit the reviewed lockfile. CI and release builds should use `--locked`; Docker builds deliberately do not run `cargo update`.
+
 ```bash
 # Backend binary and its dependencies
 cargo build -p BackendSrv --locked
@@ -297,7 +299,7 @@ These are documented as they exist in the source and should not be mistaken for 
 
 1. **PatientMaster request-body drift:** `Plugins/PatientMaster/src/Api/mod.rs` currently documents and shows a `LoadRequest { patient_ids }` payload for `POST /persistPatient`, while the handler deserializes `WrapupPatient` with `is_new` and `patient_core`. The handler's deserialization is the executed behavior; both manifest body description and example need a source correction.
 2. **ProcessTracker export/import query handling:** `GET /exportDataset` is registered with the GET descriptor and `POST /importDataset` with the POST helper. Both handlers currently obtain `path`/`data` from the `query` contract and do not deserialize `request.body`; callers must follow the query-based handler behavior.
-3. **SDK source alignment:** root-workspace plugins generally use local path dependencies into `Plugin-SDK`; `VariantFilter` pins `PluginContracts` by Git revision. Confirm the pin and lockfile source identities during SDK/plugin upgrades.
+3. **SDK source identity:** the root workspace redirects `VariantFilter`’s pinned Git dependency to the checked-out SDK submodule. When updating the SDK, advance the nested SDK submodule and the immutable `VariantFilter` pin together, then regenerate and review the single root `Cargo.lock`.
 4. **Database config fields:** `MolgenDB` deserializes several compatibility/configuration fields that are not consumed by the current connector path. See [`Plugins/Database/MolgenDB/README.md`](Plugins/Database/MolgenDB/README.md) for the field-by-field behavior.
 
 ## Further documentation
@@ -309,5 +311,5 @@ These are documented as they exist in the source and should not be mistaken for 
 - [ProcessTracker plugin](Plugins/ProcessTracker/README.md)
 - [PatientMaster plugin](Plugins/PatientMaster/README.md)
 - [MolgenDB DataSource plugin](Plugins/Database/MolgenDB/README.md)
-- [Plugin SDK](Plugin-SDK/README.md)
-- [Standalone PluginTestHost](PluginTestHost/README.md)
+- [Plugin SDK](Plugin-Platform/Plugin-SDK/README.md)
+- [Standalone PluginTestHost](Plugin-Platform/PluginTestHost/README.md)

@@ -14,7 +14,8 @@ RUN apt -y install libclang-dev
 WORKDIR /opt/ezf-backend
 COPY . .
 RUN cp Config/config_dev.json Config/config.json
-RUN cargo update
+# Cargo reuses the reviewed root Cargo.lock when present. If absent, the build creates it
+# after run_make.sh has initialized the nested SDK and plugin submodules.
 RUN /bin/sh run_make.sh
 RUN /bin/sh Docker/Clean_container.sh
 CMD ["tail", "-f",  "/dev/null"]

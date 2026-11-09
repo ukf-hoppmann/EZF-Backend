@@ -3,6 +3,9 @@
 git = "https://github.com/Keeper-Security/tiberius.git"
 rev = "781fb71ab77fd3dd57b828e4af38a0487652ef41"
 
+[patch."https://github.com/ukf-kohnke/EZF-Plugin-SDK.git"]
+PluginContracts = { path = "Plugin-Platform/Plugin-SDK/PluginContracts" }
+
 [workspace]
 exclude = ["Plugin-Platform"]
 members = [

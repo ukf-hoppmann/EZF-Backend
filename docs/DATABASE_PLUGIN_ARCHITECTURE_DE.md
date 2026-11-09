@@ -1,6 +1,6 @@
 # Datenbank-Plugin-Architektur
 
-> Quellstand: 2. November 2026. Dieses Dokument beschreibt die eingecheckte Implementierung. Ein vorgeschlagenes Repository `EZF-Plugin-Platform` wird hier nicht als bereits vorhanden dargestellt.
+> Quellstand: 9. November 2026. Dieses Dokument beschreibt die eingecheckte Implementierung und die aktuelle Submodul-Struktur aus `Plugin-Platform` und dem darin verschachtelten `Plugin-SDK`.
 
 ## 1. Zweck und Zuständigkeiten
 
@@ -39,7 +39,7 @@ Die Backend-Composition-Root registriert den Datenbank-Executor vor dem Laden de
 
 ## 3. DatabaseContracts
 
-Die Verträge liegen unter `Plugin-SDK/DatabaseContracts` und definieren Datenstrukturen, keinen Treiber:
+Die Verträge liegen unter `Plugin-Platform/Plugin-SDK/DatabaseContracts` und definieren Datenstrukturen, keinen Treiber:
 
 - `DatabaseRequest::Query(QueryRequest)` – SQL-Statement, typisierte Parameter und deklarierte Ergebnisspalten.
 - `DatabaseRequest::Execute(ExecuteRequest)` – SQL-Statement und typisierte Parameter.
@@ -124,23 +124,17 @@ Der Host muss die Capability vor dem Plugin-Laden bereitstellen. Fehlt sie, muss
 - `/readyz` prüft eine echte Datenbankabfrage und nicht nur, ob ein DataSource-Manifest geladen wurde.
 - Bei Prozessausführung läuft der Datenbankzugriff über den Host-Broker. Domain-Plugins erhalten keine direkte SQL-Verbindung.
 
-## 8. Aktueller SDK-Quellstand und Synchronisationsabweichung
+## 8. SDK-Quellidentität im Backend-Workspace
 
-Der eingecheckte Dependency-Graph enthält aktuell eine konkrete Synchronisationsabweichung:
-
-- Das `Plugin-SDK`-Submodul des Parent-Repositories steht auf Commit `2e6567790da42378b5a104d9fa2c334282249f2e`.
-- `Plugins/VariantFilter/Cargo.toml` pinnt `PluginContracts` auf SDK-Commit `adb73f66a562ff29152e393a9fa4f4823fd0b740`.
-- Die Root-`Cargo.lock` enthält dadurch sowohl lokale Pfad- als auch Git-Identitäten der Packages `PluginContracts`, `DatabaseContracts` und `PluginAbi`.
-
-Das beweist für sich allein noch keine ABI-Inkompatibilität: Die Dynamic-Library-Grenze verwendet die versionierte ABI und serialisierte Vertrags-Payloads. Es bedeutet aber, dass Rust-Crate-Identitäten und Quellrevisionen im aktuellen Workspace nicht vereinheitlicht sind. Dies ist als offene Dependency-Synchronisationsaufgabe zu behandeln. VariantFilter-Pin und Parent-SDK-Submodul sollten in einer separaten Quellcodeänderung gemeinsam angeglichen werden; anschließend sind Lockfile und vollständige Workspace-/Plugin-Tests zu aktualisieren. Diese Dokumentationsänderung verändert die Abhängigkeiten bewusst nicht.
+Der Backend-Root-Workspace verwendet für jedes SDK-Crate nur eine aufgelöste Quelle. Das verschachtelte Submodul `Plugin-Platform/Plugin-SDK` und die unveränderliche Git-Revision in `Plugins/VariantFilter/Cargo.toml` zeigen beide auf `f7ba132b2da273675d695984d947644cbb5a1d96`. Der Root-`[patch]`-Eintrag leitet die Git-Abhängigkeit von VariantFilter auf das lokale `PluginContracts`-Crate um; dessen Abhängigkeiten `DatabaseContracts` und `PluginAbi` werden über Geschwisterpfade aufgelöst. So entstehen im integrierten Backend-Build keine doppelten Rust-Crate-Identitäten. Eigenständige Builds des VariantFilter-Repositories verwenden weiterhin den unveränderlichen Git-Pin. Die Root-`Cargo.lock` ist die einzige Lockdatei für den kombinierten Backend-Root-Workspace.
 
 ## 9. Quellcode-Referenzen
 
 
-- `Plugin-SDK/DatabaseContracts/src/lib.rs` – typisierter Datenbankvertrag.
-- `Plugin-SDK/PluginContracts/src/ApiContract.rs` – vom Host bereitgestellte Datenbank-Capability.
-- `PluginHost/src/PluginHostInstance/database.rs` – DataSource-Auswahl, Laden und `SELECT 1`.
-- `PluginHost/src/PluginHostInstance/mod.rs` – hosteigener Datenbank-Dispatcher.
+- `Plugin-Platform/Plugin-SDK/DatabaseContracts/src/lib.rs` – typisierter Datenbankvertrag.
+- `Plugin-Platform/Plugin-SDK/PluginContracts/src/ApiContract.rs` – vom Host bereitgestellte Datenbank-Capability.
+- `Plugin-Platform/PluginHost/src/PluginHostInstance/database.rs` – DataSource-Auswahl, Laden und `SELECT 1`.
+- `Plugin-Platform/PluginHost/src/PluginHostInstance/mod.rs` – hosteigener Datenbank-Dispatcher.
 - `Infrastructure/src/Datasource/DatabaseExecutor.rs` – Integration des Backend-Datenbank-Executors.
 - `Infrastructure/src/MainSetup.rs` – Registrierung des Callbacks beim Start.
 - `Plugins/Database/MolgenDB/src/` – MSSQL-DataSource.

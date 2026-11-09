@@ -1,6 +1,6 @@
 # Cookbook: Domain-Plugins entwickeln
 
-> Quellstand: 2. November 2026. Diese Anleitung folgt der aktuellen SDK- und Host-Implementierung. Der logische Plugin-Vertrag hat aktuell Version 8; die binäre ABI ist V2.
+> Quellstand: 9. November 2026. Diese Anleitung folgt der aktuellen SDK- und Host-Implementierung. Der logische Plugin-Vertrag hat aktuell Version 9; die binäre ABI ist V2.
 
 ## 1. Was ist ein Domain-Plugin?
 
@@ -34,13 +34,13 @@ MyDomainPlugin/
 
 Die konkreten Layer-Verzeichnisse hängen vom Fachgebiet ab. Entscheidend ist die Abhängigkeitsrichtung: Endpoint-/Adapter-Code ruft Application Use Cases und Domänenregeln auf. Die Domänenlogik hängt nicht von Rocket, `ApplicationConfig` oder einem konkreten Datenbanktreiber ab.
 
-Die `Cargo.toml` des Plugins muss dieselbe aufgelöste `PluginContracts`-Vertragsquelle verwenden wie der Host. Das Backend bindet `Plugin-SDK` aktuell als Git-Submodul ein und verwendet im integrierten Workspace lokale Pfadabhängigkeiten. Eigenständige Plugin-Repositories sollten einen unveränderlichen, geprüften SDK-Commit pinnen. Zwei unabhängig aufgelöste Kopien von `PluginContracts`/`DatabaseContracts` im selben Build-Graph sind zu vermeiden.
+Die `Cargo.toml` eines Plugins muss `PluginContracts` aus derselben aufgelösten SDK-Quelle wie der Host verwenden. In diesem Checkout ist `Plugin-Platform` ein Git-Submodul und enthält das verschachtelte `Plugin-SDK`-Submodul. Integrierte Backend-Crates verwenden lokale SDK-Pfadabhängigkeiten; der Root-Workspace patcht die unveränderliche Git-Abhängigkeit von `VariantFilter` auf dasselbe lokale `PluginContracts`-Crate. Eigenständige Plugin-Repositories sollen weiterhin einen geprüften, unveränderlichen SDK-Commit pinnen. Zwei unabhängige Kopien von `PluginContracts`, `DatabaseContracts` oder `PluginAbi` im selben Build-Graph sind zu vermeiden.
 
 ### Aktuelle Repository-Grenze und SDK-Abgleich
 
-`PluginHost`, `PluginExecutionCore`, `PluginIpc`, `PluginWorker` und `PluginTestHost` sind derzeit Mitglieder des Cargo-Workspaces im Root von `EZF-Backend`. `Plugin-SDK` ist von diesem Workspace ausgeschlossen und als Git-Submodul eingebunden. Der Testhost kann ohne Start von `BackendSrv` laufen; sein Quell-Crate ist aber noch kein eigenständiges Git-Repository und noch kein `EZF-Plugin-Platform`-Submodul. Die Plattform-Aufteilung ist weiterhin ein Vorschlag und nicht die aktuelle Repository-Struktur.
+`Plugin-Platform` ist bereits ein Git-Submodul mit eigenem Cargo-Workspace. Es enthält `PluginHost`, `PluginExecutionCore`, `PluginIpc`, `PluginWorker`, `PluginTestHost` sowie das verschachtelte `Plugin-SDK`-Submodul. Die SDK-Packages bilden einen eigenen Cargo-Workspace. `PluginTestHost` kann Plugins ohne Start von `BackendSrv` inspizieren und ausführen.
 
-Im eingecheckten Dependency-Graph gibt es außerdem einen konkreten SDK-Pin-Konflikt: Das Parent-Submodul `Plugin-SDK` steht auf `2e6567790da42378b5a104d9fa2c334282249f2e`, während `Plugins/VariantFilter/Cargo.toml` die Git-Abhängigkeit auf `adb73f66a562ff29152e393a9fa4f4823fd0b740` pinnt. Die Root-`Cargo.lock` löst daher sowohl lokale Pfad- als auch Git-Kopien von `PluginContracts`, `DatabaseContracts` und `PluginAbi` auf. Das ist eine tatsächliche Quell-Synchronisationsabweichung und keine bloße Dokumentationsunklarheit. Daraus folgt nicht automatisch ein binärer ABI-Bruch; die Crate-Identitäten sind aber verschieden und ihre Rust-Typen nicht austauschbar. Vor der Annahme einer einheitlichen SDK-Quelle müssen diese Pins in einer separaten Quellcodeänderung angeglichen und der gesamte Workspace erneut getestet werden.
+Das verschachtelte SDK-Submodul und die in `Plugins/VariantFilter/Cargo.toml` gepinnte Git-Revision stehen beide auf `f7ba132b2da273675d695984d947644cbb5a1d96`. Das Backend-Root-`Cargo.toml` patcht diese Git-Quelle auf das lokale `PluginContracts`-Crate; dessen Geschwisterpfadabhängigkeiten sorgen dafür, dass auch `DatabaseContracts` und `PluginAbi` lokal aufgelöst werden. Damit entfallen doppelte SDK-Paketidentitäten im integrierten Backend-Build, während VariantFilter weiterhin eigenständig gegen den unveränderlichen Git-Pin gebaut werden kann. Bei SDK-Änderungen müssen das verschachtelte Submodul und der VariantFilter-Pin gemeinsam fortgeschrieben, die Root-Lockdatei neu erzeugt und `cargo tree -d` geprüft werden.
 
 ## 3. Wesentliche Cargo-Einstellungen
 
@@ -51,10 +51,10 @@ Das Library-Target muss eine dynamische Bibliothek sein, beispielsweise:
 crate-type = ["cdylib"]
 
 [dependencies]
-PluginContracts = { path = "../../Plugin-SDK/PluginContracts" }
+PluginContracts = { path = "../../Plugin-Platform/Plugin-SDK/PluginContracts" }
 ```
 
-Der Pfad ist beispielhaft für ein Plugin innerhalb dieses Repositories. Für ein unabhängiges Repository wird das SDK entsprechend `Plugin-SDK/README_DE.md` als gepinnte Git-Abhängigkeit eingebunden.
+Der Pfad ist beispielhaft für ein Plugin innerhalb dieses Repositories. Für ein unabhängiges Repository wird das SDK entsprechend `Plugin-Platform/Plugin-SDK/README_DE.md` als gepinnte Git-Abhängigkeit eingebunden.
 
 ABI-Strukturen dürfen nicht kopiert oder als zweiter Vertrag nachgebaut werden. `PluginContracts` stellt die benötigten `PluginAbi`- und `DatabaseContracts`-Typen bereit.
 
@@ -253,19 +253,19 @@ Für Prozessmodus müssen Worker-Binary und passendes Sandbox-Profil gebaut/konf
 
 | Versionskennung | Aktueller Wert | Ebene |
 |---|---:|---|
-| `PLUGIN_CONTRACT_VERSION` | 8 | Logischer Manifest-/API-Vertrag |
+| `PLUGIN_CONTRACT_VERSION` | 9 | Logischer Manifest-/API-Vertrag |
 | `PLUGIN_ABI_VERSION_V2` | 2 | Binäre Plugin-ABI |
 | PluginIpc-Protokoll | 1.0 | Wire-Protokoll zwischen Host und Worker |
 
-Diese Versionsnummern sind unabhängig. Sie dürfen nicht gleichgesetzt oder als austauschbar beschrieben werden. Die SDK-Paketversion `1.0.0` ist die Cargo-Paketversion und nicht die logische Vertragsversion.
+Diese Versionsnummern sind unabhängig. Sie dürfen nicht gleichgesetzt oder als austauschbar beschrieben werden. Die SDK-Paketversion `1.0.2` ist die Cargo-Paketversion und nicht die logische Vertragsversion.
 
 Primäre Referenzen:
 
-- `Plugin-SDK/PluginContracts/src/IPlugin.rs`
-- `Plugin-SDK/PluginContracts/src/ApiContract.rs`
-- `Plugin-SDK/PluginAbi/src/lib.rs`
-- `Plugin-SDK/DatabaseContracts/src/lib.rs`
-- `PluginHost/src/PluginHostInstance/`
-- `PluginHost/src/PluginManager/`
-- `PluginTestHost/README.md` und `PluginTestHost/examples/`
+- `Plugin-Platform/Plugin-SDK/PluginContracts/src/IPlugin.rs`
+- `Plugin-Platform/Plugin-SDK/PluginContracts/src/ApiContract.rs`
+- `Plugin-Platform/Plugin-SDK/PluginAbi/src/lib.rs`
+- `Plugin-Platform/Plugin-SDK/DatabaseContracts/src/lib.rs`
+- `Plugin-Platform/PluginHost/src/PluginHostInstance/`
+- `Plugin-Platform/PluginHost/src/PluginManager/`
+- `Plugin-Platform/PluginTestHost/README.md` und `Plugin-Platform/PluginTestHost/examples/`
 - `Plugins/PatientMaster/src/`, `Plugins/ProcessTracker/src/`, `Plugins/VariantFilter/src/`

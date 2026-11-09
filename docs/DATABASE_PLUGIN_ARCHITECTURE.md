@@ -1,6 +1,6 @@
 # Database plugin architecture
 
-> Source snapshot: 2 November 2026. This document describes the checked-in implementation. It does not imply that a proposed `EZF-Plugin-Platform` repository already exists.
+> Source snapshot: 9 November 2026. This document describes the checked-in implementation and the current `Plugin-Platform` / nested `Plugin-SDK` submodule layout.
 
 ## 1. Purpose and ownership
 
@@ -39,7 +39,7 @@ The backend composition root registers the database executor callback before plu
 
 ## 3. DatabaseContracts
 
-The contracts are in `Plugin-SDK/DatabaseContracts` and define data, not a driver:
+The contracts are in `Plugin-Platform/Plugin-SDK/DatabaseContracts` and define data, not a driver:
 
 - `DatabaseRequest::Query(QueryRequest)` — SQL statement, typed parameters and declared result columns.
 - `DatabaseRequest::Execute(ExecuteRequest)` — SQL statement and typed parameters.
@@ -124,23 +124,17 @@ The host must provide the capability before plugin load. Plugin implementations 
 - The host's `/readyz` database check verifies a real query, not merely that a DataSource manifest is loaded.
 - Process execution uses a brokered database capability. It does not give Domain plugins a direct SQL connection.
 
-## 8. Current SDK source alignment
+## 8. SDK source identity in the backend workspace
 
-The checked-in dependency graph currently contains a concrete synchronization discrepancy:
-
-- The parent repository's `Plugin-SDK` submodule is at commit `2e6567790da42378b5a104d9fa2c334282249f2e`.
-- `Plugins/VariantFilter/Cargo.toml` pins `PluginContracts` to SDK commit `adb73f66a562ff29152e393a9fa4f4823fd0b740`.
-- The root `Cargo.lock` consequently contains both path-sourced and Git-sourced package identities for `PluginContracts`, `DatabaseContracts` and `PluginAbi`.
-
-This does not by itself prove an ABI incompatibility: the dynamic-library boundary uses the versioned ABI and serialized contract payloads. It does mean that Rust crate identities and source revisions are not unified in the current workspace. Treat this as an outstanding dependency synchronization issue; align the VariantFilter pin and the parent SDK submodule together in a separate source change, then regenerate the lockfile and run the complete workspace/plugin tests. This documentation update intentionally does not modify those dependencies.
+The backend root workspace uses one resolved source for each SDK crate. The nested `Plugin-Platform/Plugin-SDK` submodule and the immutable Git revision in `Plugins/VariantFilter/Cargo.toml` both point to `f7ba132b2da273675d695984d947644cbb5a1d96`. The root `[patch]` entry redirects the VariantFilter Git dependency to the local `PluginContracts` package; its `DatabaseContracts` and `PluginAbi` dependencies resolve through sibling paths. This prevents duplicate Rust crate identities in the integrated backend build. Independent builds of the VariantFilter repository still use the immutable Git pin. The backend root `Cargo.lock` is the single lockfile for the combined root workspace.
 
 ## 9. Source references
 
 
-- `Plugin-SDK/DatabaseContracts/src/lib.rs` — typed database contract.
-- `Plugin-SDK/PluginContracts/src/ApiContract.rs` — host-provided database capability.
-- `PluginHost/src/PluginHostInstance/database.rs` — DataSource selection, loading and `SELECT 1` readiness check.
-- `PluginHost/src/PluginHostInstance/mod.rs` — per-host database dispatcher.
+- `Plugin-Platform/Plugin-SDK/DatabaseContracts/src/lib.rs` — typed database contract.
+- `Plugin-Platform/Plugin-SDK/PluginContracts/src/ApiContract.rs` — host-provided database capability.
+- `Plugin-Platform/PluginHost/src/PluginHostInstance/database.rs` — DataSource selection, loading and `SELECT 1` readiness check.
+- `Plugin-Platform/PluginHost/src/PluginHostInstance/mod.rs` — per-host database dispatcher.
 - `Infrastructure/src/Datasource/DatabaseExecutor.rs` — backend database executor integration.
 - `Infrastructure/src/MainSetup.rs` — startup callback registration.
 - `Plugins/Database/MolgenDB/src/` — MSSQL DataSource implementation.

@@ -15,14 +15,13 @@ DatabaseContracts = {path = "../Plugin-Platform/Plugin-SDK/DatabaseContracts"}
 ApplicationConfig = { path = "../ApplicationConfig" }
 UseCases = {path = "../UseCases"}
 anyhow = "1.0.80"
-chrono = { version = "0.4.38", features = ["serde"] }
 base64 = "0.22.0"
-serde_json = "*"
-serde = "*"
+serde_json = "1.0"
+serde = { version = "1.0", features = ["derive"] }
 log = "0.4.21"
 log4rs = { version = "1.3.0", features = ["gzip"] }
 rust-embed = "8.3.0"
-uuid = { version = "*", features = ["v4", "serde"] }
+uuid = { version = "1", features = ["v4", "serde"] }
 urlencoding = "2.1.3"
 
 [dev-dependencies]
