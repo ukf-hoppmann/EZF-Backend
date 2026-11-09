@@ -122,7 +122,7 @@ async fn get_process_id(
         method: PluginHttpMethod::Get,
         raw_path: "/getProcessById".to_owned(),
         base_path: "/".to_owned(),
-        raw_query: Some(format!("query={}", urlencoding::encode(&inner_query))),
+        raw_query: Some(inner_query),
         content_type: None,
         body: Vec::new(),
         principal: PluginPrincipal {

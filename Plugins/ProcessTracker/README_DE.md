@@ -3,12 +3,12 @@
 | Eigenschaft | Aktueller Quellstand |
 |---|---|
 | Cargo-Package | `ProcessTracker` |
-| Paketversion | `2.0.1` |
+| Paketversion | `2.0.4` |
 | Plugin-Typ | `Domain` |
 | Bibliothekstyp | `cdylib` |
 | ABI | Plugin ABI V2 (`2`) |
 | Manifest-Vertrag | Version `8` |
-| Manifest-Endpunkte | 13 (12 stehen derzeit in der API-Startup-Required-Liste) |
+| Manifest-Endpunkte | 14 (alle 14 stehen derzeit in der API-Startup-Required-Liste) |
 
 `ProcessTracker` besitzt die fachliche Prozess-/Formularfunktionalität: Prozessvorlagen, Patientenprozessinstanzen, Formularbäume und -felder, prozessorientierte Patienten-Views, Dataset-Import/-Export sowie Formularpersistierung. Es ist ein Domain-Plugin, kein Rocket-Service und kein Datenbanktreiber-Plugin.
 
@@ -49,20 +49,20 @@ Das Manifest wird in `src/Api/mod.rs` durch `manifest()` erzeugt. `PluginHost` u
 |---|---|---|
 | GET | `/getTreeByProcessId` | Liefert anhand der Prozessdefinitions-UUID (`pid`) genau ein rekursives JSON-Objekt der Prozessvorlage mit `current_step`, Aktiv-Flags für Prozess/Formular/Feld, Formular- und Feldreihenfolge, skalaren Feldtypen, `field_options`, `enum_options` (einschließlich Options-IDs, Bezeichnungen, Positionen und Aktiv-Flags) sowie verschachtelten Unterformular-Definitionen. Bei Feldern vom Typ `form` wird `field_type` weggelassen; die Beziehung wird durch `child_form_id` und `child_forms` dargestellt. Die patientenbezogenen Schlüssel `form_value_id` und `parent_form_value_id` werden vollständig weggelassen. Es enthält keine patientenbezogenen Prozesswert- oder Feldwertdaten. Der optionale Parameter `includeInactives` (Standard `false`) berücksichtigt den jeweils neuesten Stand der Prozess-, Formular-, Feld- und Beziehungsdefinitionen, auch wenn diese inaktiv sind. |
 | GET | `/getTreeByProcessValueId` | Liefert anhand der Prozesswert-UUID (`pid`) ein einzelnes JSON-Objekt für genau eine Prozessinstanz mit `process_value_id`, `process_name`, `current_step` und den Wurzelformularen (`form_id`, `form_label`, `form_position`, `form_value_id`). Ein Formular enthält `form_fields` nur dann, wenn es mindestens ein tatsächlich instanziiertes Unterformular besitzt. Diese Unterformulare werden dem zugehörigen Feld zugeordnet und nach derselben Regel rekursiv aufgebaut. Unterformulare enthalten ihre eigene `form_value_id` und die direkte `parent_form_value_id`; bei Wurzelformularen entfällt der Parent-Schlüssel. Formulare ohne Unterformularinstanzen bleiben flach. `process_id`, `form_name` und `field_name` gehören nicht zu dieser Response. |
-| GET | `/getProcessListById` | Listet Prozessvorlagen oder Patientenprozesse. `template` ist erforderlich; `pid` ist bei `template=false` erforderlich, während `includeInactives` für Vorlagenlisten verwendet wird. |
+| GET | `/getProcessListById` | Listet Prozessvorlagen oder Patientenprozesse. `template` ist erforderlich; `pid` ist bei `template=false` erforderlich; das optionale `includeInactives` gilt für Vorlagenlisten. |
 | GET | `/getProcessById` | Liest eine Prozessvorlage oder Prozessinstanz. `template` und `pid` sind erforderlich; `includeInactives` gilt für Vorlagenabfragen. |
-| GET | `/getFormById` | Liest eine Vorlagen- oder Prozessform. `template`, `pid` und `fid` sind erforderlich; `includeInactives` gilt für Vorlagenabfragen. |
-| GET | `/getRecursiveFormById` | Liest rekursive Unterformulare. Erfordert `pid`, `fid` und `pfvid`; `cfvid` ist optional. |
+| GET | `/getFormById` | Liest eine Vorlagen- oder Prozessform. `template`, `pid` und `fid` sind erforderlich; das optionale `includeInactives` gilt für Vorlagenabfragen. |
+| GET | `/getRecursiveFormById` | Liest rekursive Unterformulare anhand der Prozesswert-UUID `pid`. Erfordert `pid`, `fid` und `pfvid`; das optionale `cfvid` schränkt den Child-Form-Wert ein. |
 | GET | `/getFieldExtension` | Liest dynamische Feld-Erweiterungswerte. Query-Felder: `formid`, `fieldid`, `optionnames` und optional `formvalueid`. |
 | GET | `/getViewByProcessIdRowCount` | Zählt Zeilen der prozessorientierten View. Query-Felder: `table`, `pid` und optional Base64-kodiertes Filter-JSON. |
 | GET | `/getViewByProcessId` | Liest die prozessorientierte Patienten-View. Query-Felder: `table`, `pid` und optional Base64-kodiertes Filter-JSON. |
 | POST | `/persistProcessTemplate` | Deserialisiert ein JSON-Array von Prozessvorlagen und persistiert es. Erfolg: `204 No Content`. |
 | POST | `/persistProcessForm` | Deserialisiert Prozess-/Patienten-IDs und ein Formular-Payload und persistiert es. Erfolg: `204 No Content`. |
 | POST | `/persistRecursiveProcessForm` | Deserialisiert Prozess-/Patienten-IDs und ein rekursives Unterformular und persistiert es. Erfolg: `204 No Content`. |
-| GET | `/exportDataset` | Exportiert ein Prozess-Dataset; Query-Felder des Handlers: `path` und optional `template`. |
-| POST | `/importDataset` | Importiert Base64-kodierte JSON-Dataset-Daten; Query-Felder des Handlers: `data` und optional `template`. |
+| GET | `/exportDataset` | Exportiert ein Prozess-Dataset; `path` ist verpflichtend, das optionale `template` hat den Default `false`. |
+| POST | `/importDataset` | Importiert Base64-kodierte JSON-Dataset-Daten; `data` ist verpflichtend, das optionale `template` hat den Default `false`. Die Nutzdaten werden als Query-Parameter und nicht als JSON-Request-Body übertragen. |
 
-Beim Manifest-Helper `get(...)` wird die Business-Query als verpflichtender mehrzeiliger Query-Parameter `query` exponiert (Ausnahme: `getTreeByProcessId` und `getTreeByProcessValueId`, die `pid` direkt deklarieren; nur die Prozessdefinitionsroute deklariert zusätzlich `includeInactives` optional). Der Handler entpackt/dekodiert den Query-Wert und parst anschließend die oben gezeigten Felder. Handler, die `business_query_lower` aufrufen, wandeln den gesamten dekodierten Business-Query-String (einschließlich der Werte) vor dem Parsing in Kleinschreibung um; View-/Filter- sowie Dataset-Handler verwenden den schreibungsbewahrenden Pfad `business_query`. Bei `getProcessListById` ist `pid` bedingt: Für Patientenprozesslisten (`template=false`) ist es erforderlich, für Prozessvorlagenlisten (`template=true`) nicht.
+Das Manifest stellt die Business-Felder als direkte URL-Query-Parameter bereit und entspricht damit dem Handler-Verhalten. Auch die beiden Tree-Endpunkte verwenden direkte Query-Parameter (`pid` sowie beim Prozessdefinitionsbaum das optionale `includeInactives`). Bei `getProcessListById` ist `pid` nur für Patientenprozesslisten (`template=false`) erforderlich; bei Vorlagenlisten (`template=true`) wird es weggelassen. Aus Gründen der Rückwärtskompatibilität akzeptieren die Handler weiterhin das frühere Format `query=<kodierte Business-Query>`. Query-Werte behalten ihre ursprüngliche Groß-/Kleinschreibung (insbesondere Dateisystempfade und Feld-Optionsnamen); Parameternamen werden ohne Beachtung der Groß-/Kleinschreibung erkannt. `importDataset` verwendet Query-Parameter und liest keinen Request-Body.
 
 ### Beim Startup erforderliche Routen
 
@@ -136,6 +136,6 @@ Die Bibliothekserweiterung ist plattformabhängig (`.so`, `.dylib` oder `.dll`).
 ## Vertragsdetails, die synchron bleiben müssen
 
 - Die aktuelle Paketversion ist `2.0.1`; der logische Manifest-Vertrag hat SDK-Version `8`; die binäre ABI bleibt Version `2`.
-- `GET /exportDataset` ist über den GET-Deskriptor und `POST /importDataset` über den POST-Helper registriert. Beide Handler lesen `path` bzw. `data` aktuell aus dem `query`-Parameter und deserialisieren `request.body` nicht; Aufrufer müssen diesen Query-basierten Handler-Vertrag verwenden.
+- `GET /exportDataset` deklariert `path` verpflichtend und `template` optional. `POST /importDataset` deklariert `data` verpflichtend und `template` optional; ein Request-Body wird nicht verarbeitet.
 - `GET /getTreeByProcessId` und `GET /getTreeByProcessValueId` sind als getrennte Manifest-Routen registriert und werden beide vom Startup-Readiness-Gate verlangt.
 - ProcessTracker ist der fachliche Eigentümer des Prozess-/Formular-Trackings. Er verwendet Patientenidentität über IDs/Principal-Daten, übernimmt aber nicht die fachliche Ownership der Patientenstammdaten.

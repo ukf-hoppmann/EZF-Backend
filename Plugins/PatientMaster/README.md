@@ -3,7 +3,7 @@
 | Property | Current source value |
 |---|---|
 | Cargo package | `PatientMaster` |
-| Package version | `0.5.3` |
+| Package version | `0.5.4` |
 | Plugin kind | `Domain` |
 | Library type | `cdylib` |
 | ABI | Plugin ABI V2 (`2`) |
@@ -49,11 +49,11 @@ This is the source-level call direction. The `Molgen*` adapter name identifies t
 
 | Method | Path | Behavior | Input contract |
 |---|---|---|---|
-| GET | `/getTableRowCount` | Returns the filtered patient count. | Required `query` parameter containing `table=PATIENTS` and optional `filter`. |
-| GET | `/getPatientList` | Returns patient records and their identifiers. | Required `query` parameter containing `table=PATIENTS` and optional `filter`. |
+| GET | `/getTableRowCount` | Returns the filtered patient count. | Required `table=PATIENTS`; optional Base64-encoded `filter`. |
+| GET | `/getPatientList` | Returns patient records and their identifiers. | Required `table=PATIENTS`; optional Base64-encoded `filter`. |
 | POST | `/persistPatient` | Persists one patient and returns `204 No Content`. | JSON body deserialized by the handler as `WrapupPatient`. |
 
-The GET query is parsed as an encoded business query. `table` is mandatory and the current implementation accepts only `PATIENTS` (case-insensitive). A supplied `filter` is Base64-decoded and deserialized as `FilterContracts::FilterRoot`; a missing filter means the default/empty filter.
+The GET contract exposes `table` and `filter` as direct URL query parameters (for example `?table=PATIENTS&filter=<base64>`). `table` is mandatory and the current implementation accepts only `PATIENTS` (case-insensitive). A supplied `filter` is Base64-decoded and deserialized as `FilterContracts::FilterRoot`; a missing filter means the default/empty filter. For compatibility, the handler also accepts the former `?query=table%3DPATIENTS%26filter%3D...` wrapper form.
 
 The actual `persistPatient` handler expects the following shape:
 

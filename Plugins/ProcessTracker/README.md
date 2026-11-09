@@ -3,7 +3,7 @@
 | Property | Current source value |
 |---|---|
 | Cargo package | `ProcessTracker` |
-| Package version | `2.0.1` |
+| Package version | `2.0.4` |
 | Plugin kind | `Domain` |
 | Library type | `cdylib` |
 | ABI | Plugin ABI V2 (`2`) |
@@ -49,20 +49,20 @@ The manifest is built in `src/Api/mod.rs` by `manifest()` and consumed by `Plugi
 |---|---|---|
 | GET | `/getTreeByProcessId` | Returns one recursive process-template JSON object by process-definition UUID (`pid`), with `current_step`, process/form/field activation flags, form and field ordering, scalar field types, `field_options`, `enum_options` (including option IDs, labels, positions and activation flags), and nested child-form definitions. A field whose type is `form` omits `field_type`; its relationship is represented by `child_form_id` and `child_forms`. Patient-specific `form_value_id` and `parent_form_value_id` keys are omitted entirely. Optional `includeInactives` (default `false`) includes the latest process, form, field and relationship definitions even when inactive. |
 | GET | `/getTreeByProcessValueId` | Returns one JSON object for exactly one process instance identified by process-value UUID (`pid`), with `process_value_id`, `process_name`, `current_step` and root forms (`form_id`, `form_label`, `form_position`, `form_value_id`). A form includes `form_fields` only when it has at least one instantiated child form; those child forms are nested under the corresponding field and recursively follow the same rule. Child forms expose their own `form_value_id` and direct `parent_form_value_id`; root forms omit the parent key. Forms without child instances stay flat. `process_id`, `form_name` and `field_name` are not part of this response. |
-| GET | `/getProcessListById` | Lists process templates or patient processes. `template` is required; `pid` is required when `template=false`, while `includeInactives` is used for template lists. |
+| GET | `/getProcessListById` | Lists process templates or patient processes. `template` is required; `pid` is required when `template=false`; optional `includeInactives` applies to template lists. |
 | GET | `/getProcessById` | Reads one process template or process instance. `template` and `pid` are required; `includeInactives` applies to template reads. |
-| GET | `/getFormById` | Reads one template or process form. `template`, `pid` and `fid` are required; `includeInactives` applies to template reads. |
-| GET | `/getRecursiveFormById` | Reads recursive child forms. Requires `pid`, `fid` and `pfvid`; `cfvid` is optional. |
+| GET | `/getFormById` | Reads one template or process form. `template`, `pid` and `fid` are required; optional `includeInactives` applies to template reads. |
+| GET | `/getRecursiveFormById` | Reads recursive child forms for the process-value UUID `pid`. Requires `pid`, `fid` and `pfvid`; optional `cfvid` narrows the child form value. |
 | GET | `/getFieldExtension` | Reads dynamic field-extension values. Query fields include `formid`, `fieldid`, `optionnames` and optional `formvalueid`. |
 | GET | `/getViewByProcessIdRowCount` | Counts rows in the process-oriented view. Query fields include `table`, `pid` and optional Base64-encoded filter JSON. |
 | GET | `/getViewByProcessId` | Reads the process-oriented patient view. Query fields include `table`, `pid` and optional Base64-encoded filter JSON. |
 | POST | `/persistProcessTemplate` | Deserializes a JSON array of process templates and persists it. Success is `204 No Content`. |
 | POST | `/persistProcessForm` | Deserializes process/patient identifiers and a form payload, then persists it. Success is `204 No Content`. |
 | POST | `/persistRecursiveProcessForm` | Deserializes process/patient identifiers and a recursive child form, then persists it. Success is `204 No Content`. |
-| GET | `/exportDataset` | Exports a process dataset; handler query fields are `path` and optional `template`. |
-| POST | `/importDataset` | Imports Base64-encoded JSON dataset data; handler query fields are `data` and optional `template`. |
+| GET | `/exportDataset` | Exports a process dataset; `path` is required and optional `template` defaults to `false`. |
+| POST | `/importDataset` | Imports Base64-encoded JSON dataset data; `data` is required and optional `template` defaults to `false`. The payload is supplied as query parameters, not a JSON request body. |
 
-For the manifest helper `get(...)`, the business query is exposed as the required multiline query parameter named `query` (except `getTreeByProcessId` and `getTreeByProcessValueId`, which declare their `pid` parameter directly; only the process-definition route additionally declares optional `includeInactives`). The handler unwraps/decodes the query value and parses the fields shown above. Handlers that call `business_query_lower` lowercase the entire decoded business-query string (including values) before parsing; view/filter and dataset handlers use the case-preserving `business_query` path. For `getProcessListById`, `pid` is conditional: it is required for patient-process lists (`template=false`), not for process-template lists (`template=true`).
+The manifest exposes the business fields as direct URL query parameters, matching the handler behavior. The two tree endpoints also use direct query parameters (`pid`, and optional `includeInactives` for the process-definition tree). `getProcessListById` requires `pid` only for patient-process lists (`template=false`); it is omitted for template lists. For backwards compatibility, handlers that previously accepted `query=<encoded business query>` continue to accept that wrapper format as well. Query values retain their original case (notably file-system paths and field option names); parameter names are matched case-insensitively. `importDataset` is query-based and does not consume a request body.
 
 ### Startup-required routes
 
@@ -136,6 +136,6 @@ Use the platform-specific library suffix (`.so`, `.dylib` or `.dll`). Scenario a
 ## Contract details to keep aligned
 
 - The current plugin package version is `2.0.1`; the logical manifest contract is SDK contract version `8`; the binary ABI remains version `2`.
-- `GET /exportDataset` is registered through the GET descriptor and `POST /importDataset` through the POST helper. Both handlers currently read `path`/`data` from the `query` parameter and do not deserialize `request.body`; clients must follow this query-based handler contract.
+- `GET /exportDataset` declares required `path` and optional `template`. `POST /importDataset` declares required `data` and optional `template`; it does not consume or deserialize a request body.
 - `GET /getTreeByProcessId` and `GET /getTreeByProcessValueId` are registered as separate manifest routes and both are required by the startup-readiness gate.
 - ProcessTracker is the fachliche Eigentümer of process/form tracking behavior; it consumes patient identity through identifiers/principal data but does not become the owner of patient master data.

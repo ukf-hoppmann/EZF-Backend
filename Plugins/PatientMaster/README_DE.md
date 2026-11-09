@@ -3,7 +3,7 @@
 | Eigenschaft | Aktueller Quellstand |
 |---|---|
 | Cargo-Package | `PatientMaster` |
-| Paketversion | `0.5.3` |
+| Paketversion | `0.5.4` |
 | Plugin-Typ | `Domain` |
 | Bibliothekstyp | `cdylib` |
 | ABI | Plugin ABI V2 (`2`) |
@@ -49,11 +49,11 @@ Dies ist die Aufrufrichtung aus dem Quellcode. Der `Molgen*`-Adaptername identif
 
 | Methode | Pfad | Verhalten | Eingabevertrag |
 |---|---|---|---|
-| GET | `/getTableRowCount` | Liefert die gefilterte Anzahl der Patienten. | Verpflichtender Parameter `query` mit `table=PATIENTS` und optional `filter`. |
-| GET | `/getPatientList` | Liefert Patientendatensätze und ihre Identifier. | Verpflichtender Parameter `query` mit `table=PATIENTS` und optional `filter`. |
+| GET | `/getTableRowCount` | Liefert die gefilterte Anzahl der Patienten. | Verpflichtend `table=PATIENTS`; optionaler Base64-kodierter Parameter `filter`. |
+| GET | `/getPatientList` | Liefert Patientendatensätze und ihre Identifier. | Verpflichtend `table=PATIENTS`; optionaler Base64-kodierter Parameter `filter`. |
 | POST | `/persistPatient` | Persistiert einen Patienten und liefert `204 No Content`. | JSON-Body, den der Handler als `WrapupPatient` deserialisiert. |
 
-Die GET-Query wird als kodierte Business-Query geparst. `table` ist verpflichtend und die aktuelle Implementierung akzeptiert ausschließlich `PATIENTS` (ohne Beachtung der Groß-/Kleinschreibung). Ein übergebener `filter` wird Base64-dekodiert und als `FilterContracts::FilterRoot` deserialisiert; ohne Filter wird der Default-/Leerfilter verwendet.
+Der GET-Vertrag stellt `table` und `filter` als direkte URL-Query-Parameter bereit (z. B. `?table=PATIENTS&filter=<base64>`). `table` ist verpflichtend und die aktuelle Implementierung akzeptiert ausschließlich `PATIENTS` (ohne Beachtung der Groß-/Kleinschreibung). Ein übergebener `filter` wird Base64-dekodiert und als `FilterContracts::FilterRoot` deserialisiert; ohne Filter wird der Default-/Leerfilter verwendet. Aus Kompatibilitätsgründen akzeptiert der Handler weiterhin das bisherige Wrapper-Format `?query=table%3DPATIENTS%26filter%3D...`.
 
 Der tatsächliche `persistPatient`-Handler erwartet folgende Struktur:
 

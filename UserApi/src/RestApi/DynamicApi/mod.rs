@@ -460,12 +460,8 @@ fn openapi_operation(
     }
 
     let mut operation = Operation {
-        operation_id: Some(
-            format!("{}_{}", plugin_manifest.name, endpoint.id.replace('-', "_"))
-        ),
-        tags: vec![
-            endpoint.tag.clone().unwrap_or_else(|| plugin_manifest.name.clone()),
-        ],
+        operation_id: Some(format!("{}_{}", plugin_manifest.name, endpoint.id.replace('-', "_"))),
+        tags: vec![endpoint.tag.clone().unwrap_or_else(|| plugin_manifest.name.clone())],
         summary: endpoint.summary.clone(),
         description: endpoint.description.clone(),
         parameters: endpoint.query_parameters.iter().map(openapi_query_parameter).collect(),
@@ -483,7 +479,8 @@ fn openapi_operation(
         );
         // Deliberately expose only the small, presentation-safe subset needed by Swagger UI.
         // The complete manifest remains behind the existing authenticated catalog endpoint.
-        let mut plugin_info = json!({
+        let mut plugin_info =
+            json!({
             "name": plugin_manifest.name,
             "version": plugin_manifest.version,
             "endpointCount": plugin_manifest.endpoints.len(),
@@ -493,10 +490,7 @@ fn openapi_operation(
             // textContent, never as HTML or Markdown.
             plugin_info["description"] = Value::String(description.to_owned());
         }
-        operation.extensions.insert(
-            "x-ezf-plugin-info".to_owned(),
-            plugin_info
-        );
+        operation.extensions.insert("x-ezf-plugin-info".to_owned(), plugin_info);
     }
 
     operation
@@ -723,6 +717,14 @@ impl Handler for PluginEndpointHandler {
                     }
                     Err(error) => {
                         timing.outcome = "plugin_host_error";
+                        log::warn!(
+                            target: crate::LOGGER_TARGET,
+                            "Plugin endpoint '{}' returned HTTP {} ({}): {}",
+                            self.endpoint.id,
+                            error.status,
+                            error.code.as_str(),
+                            error.user_message.as_str()
+                        );
                         plugin_error_outcome(error)
                     }
                 }
@@ -748,8 +750,11 @@ mod tests {
     fn domain_plugin_openapi_operation_is_marked_without_changing_its_tag() {
         let mut manifest = PluginManifest::new("PatientMaster", "1.0.0", PluginKind::Domain);
         manifest.endpoints.push(
-            PluginEndpointDescriptor::get("get-patients", "/getPatients")
-                .documented("Patient master data", "Returns patients", None::<String>)
+            PluginEndpointDescriptor::get("get-patients", "/getPatients").documented(
+                "Patient master data",
+                "Returns patients",
+                None::<String>
+            )
         );
 
         let catalog = PluginCatalog::from_manifests([manifest]).unwrap();
@@ -768,11 +773,17 @@ mod tests {
 
     #[test]
     fn domain_plugin_description_is_exposed_as_optional_swagger_metadata() {
-        let mut manifest = PluginManifest::new("PatientMaster", "1.0.0", PluginKind::Domain)
-            .with_description("Provides access to patient master data and patient records.");
+        let mut manifest = PluginManifest::new(
+            "PatientMaster",
+            "1.0.0",
+            PluginKind::Domain
+        ).with_description("Provides access to patient master data and patient records.");
         manifest.endpoints.push(
-            PluginEndpointDescriptor::get("get-patients", "/getPatients")
-                .documented("Patient master data", "Returns patients", None::<String>)
+            PluginEndpointDescriptor::get("get-patients", "/getPatients").documented(
+                "Patient master data",
+                "Returns patients",
+                None::<String>
+            )
         );
 
         let catalog = PluginCatalog::from_manifests([manifest]).unwrap();
@@ -781,7 +792,10 @@ mod tests {
 
         let value = serde_json::to_value(spec).unwrap();
         let info = &value["paths"]["/getPatients"]["get"]["x-ezf-plugin-info"];
-        assert_eq!(info["description"], "Provides access to patient master data and patient records.");
+        assert_eq!(
+            info["description"],
+            "Provides access to patient master data and patient records."
+        );
         assert_eq!(info["name"], "PatientMaster");
         assert_eq!(info["version"], "1.0.0");
         assert_eq!(info["endpointCount"], 1);
@@ -790,7 +804,11 @@ mod tests {
 
     #[test]
     fn data_source_plugin_openapi_operation_is_not_marked_as_domain() {
-        let mut manifest = PluginManifest::new("ExampleDataSource", "1.0.0", PluginKind::DataSource);
+        let mut manifest = PluginManifest::new(
+            "ExampleDataSource",
+            "1.0.0",
+            PluginKind::DataSource
+        );
         manifest.endpoints.push(PluginEndpointDescriptor::get("list", "/list"));
 
         let catalog = PluginCatalog::from_manifests([manifest]).unwrap();

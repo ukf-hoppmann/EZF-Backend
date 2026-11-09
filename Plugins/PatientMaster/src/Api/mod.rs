@@ -83,8 +83,8 @@ fn load_patient_data_request_example() -> Value {
 fn missing_query_error() -> PluginEndpointError {
     PluginEndpointError::bad_request(
         "missing_query_parameter",
-        "The query parameter is required",
-        "Provide the endpoint query using query=<parameters>"
+        "Required endpoint query parameters are missing",
+        "Provide direct endpoint parameters such as table=PATIENTS; the legacy query=<parameters> wrapper is also accepted"
     )
 }
 
@@ -94,44 +94,131 @@ fn query_value(query: &str, key: &str) -> Option<String> {
         .map(|(_, value)| value.into_owned())
 }
 
-fn business_query(request: &PluginEndpointRequest) -> Option<String> {
-    let raw = match request.raw_query.as_deref()?.split_once('=') {
-        Some((_, value)) => value.to_string(),
-        _ => request.raw_query.as_deref()?.to_string(),
-    };
+/// Parses a nested business-query wrapper. The outer HTTP query has already
+/// been decoded once by `form_urlencoded`; older clients may have encoded the
+/// inner separators one additional time. Only decode the wrapper while the
+/// expected business key is still not visible, so ordinary values (including
+/// Base64 and paths) are not decoded an extra time.
+fn parse_wrapped_query(value: &str, expected_keys: &[&str]) -> Vec<(String, String)> {
+    let mut candidate = value.to_owned();
+    for _ in 0..=2 {
+        let pairs: Vec<(String, String)> = parse_form_urlencoded(candidate.as_bytes())
+            .map(|(key, value)| (key.into_owned(), value.into_owned()))
+            .collect();
+        let contains_expected_key = pairs
+            .iter()
+            .any(|(key, _)|
+                expected_keys.iter().any(|expected| key.eq_ignore_ascii_case(expected))
+            );
+        let lower_candidate = candidate.to_ascii_lowercase();
+        let may_have_encoded_structure =
+            lower_candidate.contains("%3d") || lower_candidate.contains("%25");
+        if contains_expected_key || !may_have_encoded_structure {
+            return pairs;
+        }
 
-    let decoded_query = urlencoding::decode(&raw).ok()?.to_string();
-    query_value(&decoded_query, "query").or_else(|| Some(decoded_query))
+        let Ok(decoded) = urlencoding::decode(&candidate) else {
+            return pairs;
+        };
+        let decoded = decoded.into_owned();
+        if decoded == candidate {
+            return pairs;
+        }
+        candidate = decoded;
+    }
+
+    parse_form_urlencoded(candidate.as_bytes())
+        .map(|(key, value)| (key.into_owned(), value.into_owned()))
+        .collect()
 }
 
-fn required_query(
-    query: &str,
-    key: impl ToString,
-    message: &str
-) -> Result<String, PluginEndpointError> {
-    let decoded_query = urlencoding
-        ::decode(query)
-        .map_err(|error| {
-            PluginEndpointError::bad_request("invalid_query_parameter", message, error.to_string())
-        })?
-        .to_string();
+/// Normalizes the query string used by this plugin's business handlers.
+///
+/// The public contract exposes business fields directly (for example
+/// `?table=PATIENTS&filter=...`). Older callers may wrap those fields in a
+/// parameter such as `query=...`. The original parser did not constrain the
+/// wrapper's outer name, so retain that behavior for legacy callers while
+/// preferring the documented `query` name.
+fn business_query(request: &PluginEndpointRequest) -> Option<String> {
+    let raw_query = request.raw_query.as_deref()?;
+    let mut wrapped_query = None;
+    let mut direct_parameters = Vec::new();
+    let mut legacy_wrapper_candidates = Vec::new();
 
-    query_value(&decoded_query, &key.to_string().to_lowercase()).ok_or_else(|| {
-        PluginEndpointError::bad_request("missing_query_parameter", message, key.to_string())
-    })
+    for (key, value) in parse_form_urlencoded(raw_query.as_bytes()) {
+        if key.eq_ignore_ascii_case("query") {
+            if wrapped_query.is_some() {
+                return None;
+            }
+            wrapped_query = Some(value.into_owned());
+        } else if key.eq_ignore_ascii_case("table") || key.eq_ignore_ascii_case("filter") {
+            direct_parameters.push((key.into_owned(), value.into_owned()));
+        } else {
+            // The pre-refactor parser accepted any outer key because it
+            // discarded the key before parsing its value. Preserve that
+            // compatibility only when the value actually contains a known
+            // business-query field.
+            legacy_wrapper_candidates.push((key.into_owned(), value.into_owned()));
+        }
+    }
+
+    let inner_pairs = if let Some(wrapped_query) = wrapped_query {
+        parse_wrapped_query(&wrapped_query, &["table"])
+    } else {
+        let direct_has_table = direct_parameters
+            .iter()
+            .any(|(key, _)| key.eq_ignore_ascii_case("table"));
+        if direct_has_table {
+            return Some(raw_query.to_owned());
+        }
+
+        let mut matched = None;
+        for (index, (_, value)) in legacy_wrapper_candidates.iter().enumerate() {
+            let candidate_pairs = parse_wrapped_query(value, &["table"]);
+            if candidate_pairs.iter().any(|(key, _)| key.eq_ignore_ascii_case("table")) {
+                matched = Some((index, candidate_pairs));
+                break;
+            }
+        }
+        let Some((index, pairs)) = matched else {
+            return Some(raw_query.to_owned());
+        };
+        legacy_wrapper_candidates.remove(index);
+        pairs
+    };
+
+    // During migration, callers may combine the legacy wrapper with direct
+    // parameters. Preserve them and serialize one canonical query string.
+    direct_parameters.extend(legacy_wrapper_candidates);
+    let mut serializer = form_urlencoded::Serializer::new(String::new());
+    for (key, value) in inner_pairs {
+        serializer.append_pair(&key, &value);
+    }
+    for (key, value) in direct_parameters {
+        serializer.append_pair(&key, &value);
+    }
+
+    Some(serializer.finish())
 }
 
 fn optional_query(query: &str, key: impl ToString) -> Option<String> {
-    let decoded_query = urlencoding::decode(query).ok()?.to_string();
-    query_value(&decoded_query, &key.to_string().to_lowercase())
+    query_value(query, &key.to_string())
 }
 
 fn validate_patient_table(query: &str) -> Result<(), PluginEndpointError> {
-    let table = required_query(
-        query,
-        UriQueryKey::Table,
-        "Table name is missing for this operation"
-    )?;
+    let Some(table) = optional_query(query, UriQueryKey::Table) else {
+        let received_keys = parse_form_urlencoded(query.as_bytes())
+            .map(|(key, _)| key.into_owned())
+            .collect::<Vec<_>>();
+        let diagnostic = format!("received query parameter names: [{}]", received_keys.join(", "));
+        return Err(
+            PluginEndpointError::bad_request(
+                "missing_query_parameter",
+                format!("Table name is missing for this operation ({diagnostic})"),
+                "Provide the required table=PATIENTS parameter"
+            )
+        );
+    };
     if table.eq_ignore_ascii_case("PATIENTS") {
         return Ok(());
     }
@@ -160,7 +247,7 @@ pub(crate) fn manifest() -> PluginManifest {
             .documented(
                 TITLE,
                 "Returns the number of rows in the patient table",
-                Some("Query: table={tablename}&filter={expression}")
+                Some("Query: table=PATIENTS[&filter={Base64 encoded filter JSON}]")
             )
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
@@ -169,15 +256,15 @@ pub(crate) fn manifest() -> PluginManifest {
             )
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
-                    ::required("filter")
-                    .documented("Base64 encoded filter JSON")
+                    ::optional("filter")
+                    .documented("Base64 encoded filter JSON; omitted means an empty filter")
             ),
         PluginContracts::ApiContract::PluginEndpointDescriptor
             ::get("get-patient-list", "/getPatientList")
             .documented(
                 TITLE,
                 "Returns a list of all patients in the system",
-                Some("Query: table={tablename}&filter={expression}")
+                Some("Query: table=PATIENTS[&filter={Base64 encoded filter JSON}]")
             )
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
@@ -186,8 +273,8 @@ pub(crate) fn manifest() -> PluginManifest {
             )
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
-                    ::required("filter")
-                    .documented("Base64 encoded filter JSON")
+                    ::optional("filter")
+                    .documented("Base64 encoded filter JSON; omitted means an empty filter")
             ),
         post(
             TITLE,
@@ -351,6 +438,16 @@ mod response_contract_tests {
     use super::*;
     use PluginContracts::ApiContract::{ PluginHttpMethod, PluginPrincipal };
 
+    fn required_query(
+        query: &str,
+        key: impl ToString,
+        message: &str
+    ) -> Result<String, PluginEndpointError> {
+        query_value(query, &key.to_string()).ok_or_else(|| {
+            PluginEndpointError::bad_request("missing_query_parameter", message, key.to_string())
+        })
+    }
+
     fn request_without_query() -> PluginEndpointRequest {
         PluginEndpointRequest {
             endpoint_id: "get-table-row-count".to_owned(),
@@ -371,10 +468,128 @@ mod response_contract_tests {
         }
     }
 
+    fn request_with_query(raw_query: &str) -> PluginEndpointRequest {
+        let mut request = request_without_query();
+        request.raw_query = Some(raw_query.to_owned());
+        request
+    }
+
     #[test]
     fn missing_query_is_a_bad_request_not_a_200_null_response() {
         let error = handle(request_without_query()).expect_err("query is required");
         assert_eq!(error.status, 400);
         assert_eq!(error.code, "missing_query_parameter");
+    }
+
+    #[test]
+    fn missing_table_diagnostic_reports_parameter_names_without_values() {
+        let query = business_query(&request_with_query("parameters=not-a-business-query")).expect(
+            "raw query should be retained for a useful validation error"
+        );
+        let error = validate_patient_table(&query).expect_err("table parameter is missing");
+        assert_eq!(error.code, "missing_query_parameter");
+        assert!(error.user_message.contains("parameters"));
+        assert!(!error.user_message.contains("not-a-business-query"));
+    }
+
+    #[test]
+    fn direct_query_parameters_match_the_manifest_contract() {
+        let query = business_query(
+            &request_with_query("table=PATIENTS&filter=eyJ4IjoxfQ%3D%3D")
+        ).expect("direct parameters should be accepted");
+        assert_eq!(
+            required_query(&query, UriQueryKey::Table, "table is required").unwrap(),
+            "PATIENTS"
+        );
+        assert_eq!(optional_query(&query, UriQueryKey::Filter).as_deref(), Some("eyJ4IjoxfQ=="));
+    }
+
+    #[test]
+    fn legacy_wrapped_query_remains_compatible_without_double_decoding_values() {
+        let query = business_query(
+            &request_with_query("query=table%3DPATIENTS%26filter%3Dabc%252B123")
+        ).expect("legacy query wrapper should remain accepted");
+        assert_eq!(
+            required_query(&query, UriQueryKey::Table, "table is required").unwrap(),
+            "PATIENTS"
+        );
+        assert_eq!(optional_query(&query, UriQueryKey::Filter).as_deref(), Some("abc+123"));
+    }
+
+    #[test]
+    fn legacy_wrapper_keeps_compatibility_with_non_query_outer_parameter_names() {
+        for raw_query in [
+            "parameters=table%3DPATIENTS%26filter%3Dabc%252B123",
+            "testparams=table%3DPATIENTS%26filter%3Dabc%252B123",
+            "parameters=table=PATIENTS&filter=abc%2B123",
+        ] {
+            let query = business_query(&request_with_query(raw_query)).expect(
+                "legacy outer wrapper name should be accepted"
+            );
+            assert_eq!(
+                required_query(&query, UriQueryKey::Table, "table is required").unwrap(),
+                "PATIENTS"
+            );
+            assert_eq!(optional_query(&query, UriQueryKey::Filter).as_deref(), Some("abc+123"));
+        }
+    }
+
+    #[test]
+    fn unknown_wrapper_and_direct_parameters_are_merged() {
+        let query = business_query(
+            &request_with_query("parameters=table%3DPATIENTS&filter=abc%2B123")
+        ).expect("legacy wrapper and direct parameters should be accepted");
+        assert_eq!(
+            required_query(&query, UriQueryKey::Table, "table is required").unwrap(),
+            "PATIENTS"
+        );
+        assert_eq!(optional_query(&query, UriQueryKey::Filter).as_deref(), Some("abc+123"));
+    }
+
+    #[test]
+    fn double_encoded_legacy_wrapper_remains_compatible_without_changing_values() {
+        let query = business_query(
+            &request_with_query("query=table%253DPATIENTS%2526filter%253Dabc%25252B123")
+        ).expect("double-encoded legacy query wrapper should be accepted");
+        assert_eq!(
+            required_query(&query, UriQueryKey::Table, "table is required").unwrap(),
+            "PATIENTS"
+        );
+        assert_eq!(optional_query(&query, UriQueryKey::Filter).as_deref(), Some("abc+123"));
+    }
+
+    #[test]
+    fn legacy_wrapper_and_direct_parameters_are_merged() {
+        let query = business_query(
+            &request_with_query("query=table%3DPATIENTS&filter=abc%2B123")
+        ).expect("mixed legacy and direct parameters should be accepted");
+        assert_eq!(
+            required_query(&query, UriQueryKey::Table, "table is required").unwrap(),
+            "PATIENTS"
+        );
+        assert_eq!(optional_query(&query, UriQueryKey::Filter).as_deref(), Some("abc+123"));
+    }
+
+    #[test]
+    fn patient_query_contract_matches_the_handlers() {
+        let manifest = manifest();
+        assert_eq!(manifest.endpoints.len(), 3);
+        for path in ["/getPatientList", "/getTableRowCount"] {
+            let endpoint = manifest.endpoints
+                .iter()
+                .find(|endpoint| endpoint.path == path)
+                .expect("patient read endpoint must be declared");
+            let table = endpoint.query_parameters
+                .iter()
+                .find(|parameter| parameter.name == "table")
+                .expect("table parameter must be declared");
+            let filter = endpoint.query_parameters
+                .iter()
+                .find(|parameter| parameter.name == "filter")
+                .expect("filter parameter must be declared");
+            assert!(table.required, "table must be required for {path}");
+            assert!(!filter.required, "filter must be optional for {path}");
+            assert!(endpoint.query_parameters.iter().all(|parameter| parameter.name != "query"));
+        }
     }
 }

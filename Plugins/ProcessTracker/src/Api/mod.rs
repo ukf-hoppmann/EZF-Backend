@@ -267,7 +267,7 @@ pub(crate) fn manifest() -> PluginManifest {
             .documented(
                 TITLE,
                 "Returns process templates or patient processes",
-                Some("Query: template=(true/false)[&pid={None/patientId}]")
+                Some("Query: template=(true/false)[&pid={patientId}][&includeInactives=true/false]")
             )
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
@@ -279,8 +279,15 @@ pub(crate) fn manifest() -> PluginManifest {
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
                     ::optional("pid")
-                    .documented("Patient UUID")
-                    .example("None")
+                    .documented(
+                        "Patient UUID; required when template=false, omitted for template=true"
+                    )
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::optional("includeInactives")
+                    .documented("Include inactive templates; used when template=true")
+                    .example("false")
             ),
         PluginContracts::ApiContract::PluginEndpointDescriptor
             ::get("get-process-by-id", "/getProcessById")
@@ -295,7 +302,7 @@ pub(crate) fn manifest() -> PluginManifest {
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
                     ::required("template")
                     .documented(
-                        "When true, indicates that the request is for a template; defaults to false"
+                        "When true, indicates that the request is for a template; false selects a process instance"
                     )
             )
             .query_parameter(
@@ -306,7 +313,9 @@ pub(crate) fn manifest() -> PluginManifest {
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
                     ::optional("includeInactives")
-                    .documented("Include inactives")
+                    .documented(
+                        "Include inactive templates; used when template=true, defaults to false"
+                    )
                     .example("false")
             ),
         PluginContracts::ApiContract::PluginEndpointDescriptor
@@ -314,13 +323,15 @@ pub(crate) fn manifest() -> PluginManifest {
             .documented(
                 TITLE,
                 "Returns one template or process form",
-                Some("Query: template=(true/false)&pid={processId/processValueId}&fid={formId}")
+                Some(
+                    "Query: template=(true/false)&pid={processId/processValueId}&fid={formId}[&includeInactives=true/false]"
+                )
             )
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
                     ::required("template")
                     .documented(
-                        "When true, indicates that the request is for a template; defaults to false"
+                        "When true, indicates that the request is for a template; false selects a process instance"
                     )
             )
             .query_parameter(
@@ -332,6 +343,14 @@ pub(crate) fn manifest() -> PluginManifest {
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
                     ::required("fid")
                     .documented("Form UUID")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::optional("includeInactives")
+                    .documented(
+                        "Include inactive form/field definitions; used when template=true, defaults to false"
+                    )
+                    .example("false")
             ),
         PluginContracts::ApiContract::PluginEndpointDescriptor
             ::get("get-recursive-form-by-id", "/getRecursiveFormById")
@@ -339,13 +358,13 @@ pub(crate) fn manifest() -> PluginManifest {
                 TITLE,
                 "Returns recursive child forms",
                 Some(
-                    "Query: pid={processId/processValueId}&fid={formId}&pfvid={parentFormValueId}&cfvid={childFormValueId}"
+                    "Query: pid={processValueId}&fid={formId}&pfvid={parentFormValueId}[&cfvid={childFormValueId}]"
                 )
             )
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
                     ::required("pid")
-                    .documented("Process or process value UUID")
+                    .documented("Process-value UUID")
             )
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
@@ -359,8 +378,10 @@ pub(crate) fn manifest() -> PluginManifest {
             )
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
-                    ::required("cfvid")
-                    .documented("Child form value UUID")
+                    ::optional("cfvid")
+                    .documented(
+                        "Child form value UUID; omit to retrieve the matching child form values"
+                    )
             ),
         PluginContracts::ApiContract::PluginEndpointDescriptor
             ::get("get-field-extension", "/getFieldExtension")
@@ -388,8 +409,8 @@ pub(crate) fn manifest() -> PluginManifest {
             )
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
-                    ::required("formvalueid")
-                    .documented("Form value UUID")
+                    ::optional("formvalueid")
+                    .documented("Form-value UUID used to scope the extension values")
             ),
         PluginContracts::ApiContract::PluginEndpointDescriptor
             ::get("get-view-row-count", "/getViewByProcessIdRowCount")
@@ -453,10 +474,8 @@ pub(crate) fn manifest() -> PluginManifest {
             )
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
-                    ::required("template")
-                    .documented(
-                        "When true, indicates that the request is for a template; defaults to false"
-                    )
+                    ::optional("template")
+                    .documented("When true, exports a template; defaults to false")
                     .example("false")
             ),
         post(
@@ -486,18 +505,25 @@ pub(crate) fn manifest() -> PluginManifest {
                 "Process and patient identifiers together with the recursive child form values to persist"
             )
             .request_body_example(persist_recursive_process_form_request_example()),
-        post(
-            TITLE,
-            "import-dataset",
-            "/importDataset",
-            "Imports process datasets to database",
-            Some("Query: data={dbdata blob}[&template={true/false}]")
-        ).query_parameter(
-            PluginContracts::ApiContract::PluginQueryParameterDescriptor
-                ::required("query")
-                .documented("Import data and optional template flag")
-                .multiline()
-        )
+        PluginContracts::ApiContract::PluginEndpointDescriptor
+            ::post("import-dataset", "/importDataset")
+            .documented(
+                TITLE,
+                "Imports process datasets to database",
+                Some("Query: data={Base64-encoded dataset JSON}[&template={true/false}]")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::required("data")
+                    .documented("Base64-encoded dataset JSON")
+                    .multiline()
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::optional("template")
+                    .documented("Import as a process template; defaults to false")
+                    .example("false")
+            )
     ];
 
     manifest
@@ -531,18 +557,117 @@ fn query_value(query: &str, key: &str) -> Option<String> {
         .map(|(_, value)| value.into_owned())
 }
 
-fn business_query(request: &PluginEndpointRequest) -> Option<String> {
-    let raw = match request.raw_query.as_deref()?.split_once('=') {
-        Some((_, value)) => value.to_string(),
-        _ => request.raw_query.as_deref()?.to_string(),
-    };
+/// Parse a nested business-query wrapper. Only decode the wrapper again while
+/// the expected field names are not visible; this keeps normal business values
+/// (Base64, paths, option names) from being decoded an extra time.
+fn parse_wrapped_query(value: &str, expected_keys: &[&str]) -> Vec<(String, String)> {
+    let mut candidate = value.to_owned();
+    for _ in 0..=2 {
+        let pairs: Vec<(String, String)> = parse_form_urlencoded(candidate.as_bytes())
+            .map(|(key, value)| (key.into_owned(), value.into_owned()))
+            .collect();
+        let contains_expected_key = pairs
+            .iter()
+            .any(|(key, _)|
+                expected_keys.iter().any(|expected| key.eq_ignore_ascii_case(expected))
+            );
+        let lower_candidate = candidate.to_ascii_lowercase();
+        let may_have_encoded_structure =
+            lower_candidate.contains("%3d") || lower_candidate.contains("%25");
+        if contains_expected_key || !may_have_encoded_structure {
+            return pairs;
+        }
 
-    let decoded_query = urlencoding::decode(&raw).ok()?.to_string();
-    query_value(&decoded_query, "query").or_else(|| Some(decoded_query))
+        let Ok(decoded) = urlencoding::decode(&candidate) else {
+            return pairs;
+        };
+        let decoded = decoded.into_owned();
+        if decoded == candidate {
+            return pairs;
+        }
+        candidate = decoded;
+    }
+
+    parse_form_urlencoded(candidate.as_bytes())
+        .map(|(key, value)| (key.into_owned(), value.into_owned()))
+        .collect()
 }
 
-fn business_query_lower(request: &PluginEndpointRequest) -> Option<String> {
-    business_query(request).map(|query| query.to_lowercase())
+/// Accept direct query parameters as declared in the manifest, while retaining
+/// compatibility with legacy wrappers. The old parser discarded the outer
+/// parameter name, so historical callers were not limited to `query=`.
+fn business_query(request: &PluginEndpointRequest) -> Option<String> {
+    const BUSINESS_KEYS: &[&str] = &[
+        "pid",
+        "fid",
+        "table",
+        "filter",
+        "template",
+        "pfvid",
+        "cfvid",
+        "includeinactives",
+        "formid",
+        "fieldid",
+        "optionnames",
+        "formvalueid",
+        "path",
+        "data",
+    ];
+
+    let raw_query = request.raw_query.as_deref()?;
+    let mut wrapped_query = None;
+    let mut direct_parameters = Vec::new();
+    let mut legacy_wrapper_candidates = Vec::new();
+
+    for (key, value) in parse_form_urlencoded(raw_query.as_bytes()) {
+        if key.eq_ignore_ascii_case("query") {
+            if wrapped_query.is_some() {
+                return None;
+            }
+            wrapped_query = Some(value.into_owned());
+        } else if BUSINESS_KEYS.iter().any(|known| key.eq_ignore_ascii_case(known)) {
+            direct_parameters.push((key.into_owned(), value.into_owned()));
+        } else {
+            legacy_wrapper_candidates.push((key.into_owned(), value.into_owned()));
+        }
+    }
+
+    let inner_pairs = if let Some(wrapped_query) = wrapped_query {
+        parse_wrapped_query(&wrapped_query, BUSINESS_KEYS)
+    } else {
+        let mut matched = None;
+        for (index, (_, value)) in legacy_wrapper_candidates.iter().enumerate() {
+            let candidate_pairs = parse_wrapped_query(value, BUSINESS_KEYS);
+            if
+                candidate_pairs
+                    .iter()
+                    .any(|(key, _)|
+                        BUSINESS_KEYS.iter().any(|known| key.eq_ignore_ascii_case(known))
+                    )
+            {
+                matched = Some((index, candidate_pairs));
+                break;
+            }
+        }
+        let Some((index, pairs)) = matched else {
+            return Some(raw_query.to_owned());
+        };
+        legacy_wrapper_candidates.remove(index);
+        pairs
+    };
+
+    // A legacy wrapper may be combined with new direct parameters during the
+    // transition. Merge both representations into one canonical query string.
+    direct_parameters.extend(legacy_wrapper_candidates);
+    let mut serializer = form_urlencoded::Serializer::new(String::new());
+    for (key, value) in inner_pairs {
+        serializer.append_pair(&key, &value);
+    }
+    for (key, value) in direct_parameters {
+        serializer.append_pair(&key, &value);
+    }
+
+    Some(serializer.finish())
 }
 
 fn required_query(
@@ -550,21 +675,13 @@ fn required_query(
     key: impl ToString,
     message: &str
 ) -> Result<String, PluginEndpointError> {
-    let decoded_query = urlencoding
-        ::decode(query)
-        .map_err(|error| {
-            PluginEndpointError::bad_request("invalid_query_parameter", message, error.to_string())
-        })?
-        .to_string();
-
-    query_value(&decoded_query, &key.to_string().to_lowercase()).ok_or_else(|| {
+    query_value(query, &key.to_string()).ok_or_else(|| {
         PluginEndpointError::bad_request("missing_query_parameter", message, key.to_string())
     })
 }
 
 fn optional_query(query: &str, key: impl ToString) -> Option<String> {
-    let decoded_query = urlencoding::decode(query).ok()?.to_string();
-    query_value(&decoded_query, &key.to_string().to_lowercase())
+    query_value(query, &key.to_string())
 }
 
 fn required_bool(
@@ -574,11 +691,17 @@ fn required_bool(
     invalid: &str
 ) -> Result<bool, PluginEndpointError> {
     let value = required_query(query, key, missing)?;
-    value
-        .parse::<bool>()
-        .map_err(|error| {
-            PluginEndpointError::bad_request("invalid_query_parameter", invalid, error.to_string())
-        })
+    parse_query_bool(&value, "invalid_query_parameter", invalid)
+}
+
+fn parse_query_bool(value: &str, code: &str, message: &str) -> Result<bool, PluginEndpointError> {
+    if value.eq_ignore_ascii_case("true") {
+        Ok(true)
+    } else if value.eq_ignore_ascii_case("false") {
+        Ok(false)
+    } else {
+        Err(PluginEndpointError::bad_request(code, message, value.to_owned()))
+    }
 }
 
 fn optional_bool(
@@ -588,11 +711,7 @@ fn optional_bool(
     invalid: &str
 ) -> Result<bool, PluginEndpointError> {
     let value = optional_query(query, key).unwrap_or_else(|| default.to_string());
-    value
-        .parse::<bool>()
-        .map_err(|error| {
-            PluginEndpointError::bad_request("invalid_query_parameter", invalid, error.to_string())
-        })
+    parse_query_bool(&value, "invalid_query_parameter", invalid)
 }
 
 fn validate_patient_table(query: &str) -> Result<(), PluginEndpointError> {
@@ -617,8 +736,8 @@ fn validate_patient_table(query: &str) -> Result<(), PluginEndpointError> {
 fn missing_query_error() -> PluginEndpointError {
     PluginEndpointError::bad_request(
         "missing_query_parameter",
-        "The query parameter is required",
-        "Provide the endpoint query using query=<parameters>"
+        "Required endpoint query parameters are missing",
+        "Provide the endpoint parameters directly; the legacy query=<parameters> wrapper is also accepted"
     )
 }
 
@@ -861,7 +980,7 @@ fn parse_process_value_tree_query(query: &str) -> Result<Uuid, PluginEndpointErr
 fn get_process_list_by_id(
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
-    let Some(query) = business_query_lower(request) else {
+    let Some(query) = business_query(request) else {
         return Err(missing_query_error());
     };
 
@@ -914,7 +1033,7 @@ fn get_process_list_by_id(
 fn get_process_by_id(
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
-    let Some(query) = business_query_lower(request) else {
+    let Some(query) = business_query(request) else {
         return Err(missing_query_error());
     };
     let (target, include) = parse_get_process_by_id_request(&query)?;
@@ -983,7 +1102,7 @@ fn parse_get_process_by_id_request(
 fn get_form_by_id(
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
-    let Some(query) = business_query_lower(request) else {
+    let Some(query) = business_query(request) else {
         return Err(missing_query_error());
     };
     let is_template = required_bool(
@@ -1047,7 +1166,7 @@ fn get_form_by_id(
 fn get_recursive_form_by_id(
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
-    let Some(query) = business_query_lower(request) else {
+    let Some(query) = business_query(request) else {
         return Err(missing_query_error());
     };
     let process_value_id = required_query(&query, UriQueryKey::PId, "Missing ID parameter")?
@@ -1123,7 +1242,7 @@ fn get_recursive_form_by_id(
 fn get_field_extension(
     request: &PluginEndpointRequest
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
-    let Some(query) = business_query_lower(request) else {
+    let Some(query) = business_query(request) else {
         return Err(missing_query_error());
     };
     let form_id = required_query(&query, UriExtensionQueryKey::FormId, "Missing form id parameter")?
@@ -1322,16 +1441,12 @@ fn export_dataset(
         );
     };
     let path = required_query(&query, "path", "Missing export directory parameter")?;
-    let template = optional_query(&query, "template")
-        .unwrap_or_else(|| "false".to_owned())
-        .parse::<bool>()
-        .map_err(|error| {
-            PluginEndpointError::bad_request(
-                "invalid_template_flag",
-                "Template flag must be true or false",
-                error.to_string()
-            )
-        })?;
+    let template = optional_query(&query, "template").unwrap_or_else(|| "false".to_owned());
+    let template = parse_query_bool(
+        &template,
+        "invalid_template_flag",
+        "Template flag must be true or false"
+    )?;
     let result = export_dataset_with(
         &MolgenProcessSource,
         &request.principal.username,
@@ -1354,7 +1469,7 @@ fn import_dataset(
             PluginEndpointError::bad_request(
                 "missing_import_query",
                 "Import data is missing",
-                "Expected data=<dataset JSON>"
+                "Expected data=<Base64-encoded dataset JSON>[&template=true/false]"
             )
         );
     };
@@ -1398,16 +1513,12 @@ fn import_dataset(
         );
     }
 
-    let template = optional_query(&query, "template")
-        .unwrap_or_else(|| "false".to_owned())
-        .parse::<bool>()
-        .map_err(|error| {
-            PluginEndpointError::bad_request(
-                "invalid_template_flag",
-                "Template flag must be true or false",
-                error.to_string()
-            )
-        })?;
+    let template = optional_query(&query, "template").unwrap_or_else(|| "false".to_owned());
+    let template = parse_query_bool(
+        &template,
+        "invalid_template_flag",
+        "Template flag must be true or false"
+    )?;
 
     let result = import_dataset_with(
         &MolgenDatasetImport,
@@ -1612,6 +1723,15 @@ mod tests {
     #[test]
     fn manifest_exports_expected_routes() {
         let manifest = manifest();
+        assert_eq!(manifest.endpoints.len(), 14);
+        assert!(
+            manifest.endpoints
+                .iter()
+                .all(|endpoint|
+                    endpoint.query_parameters.iter().all(|parameter| parameter.name != "query")
+                ),
+            "business query fields must be declared directly, not through a query wrapper"
+        );
         assert!(manifest.endpoints.iter().any(|endpoint| endpoint.path == "/persistProcessForm"));
 
         let process_tree = manifest.endpoints
@@ -1639,11 +1759,70 @@ mod tests {
             .iter()
             .find(|endpoint| endpoint.path == "/getProcessListById")
             .expect("process list endpoint is missing");
-        assert_eq!(process_list.query_parameters.len(), 2);
+        assert_eq!(process_list.query_parameters.len(), 3);
         assert_eq!(process_list.query_parameters[0].name, "template");
         assert_eq!(process_list.query_parameters[1].name, "pid");
+        assert_eq!(process_list.query_parameters[2].name, "includeInactives");
         assert!(process_list.query_parameters[0].required);
         assert!(!process_list.query_parameters[1].required);
+        assert!(!process_list.query_parameters[2].required);
+
+        let recursive_form = manifest.endpoints
+            .iter()
+            .find(|endpoint| endpoint.path == "/getRecursiveFormById")
+            .expect("recursive form endpoint is missing");
+        assert!(
+            recursive_form.query_parameters
+                .iter()
+                .any(|parameter| parameter.name == "cfvid" && !parameter.required)
+        );
+
+        let field_extension = manifest.endpoints
+            .iter()
+            .find(|endpoint| endpoint.path == "/getFieldExtension")
+            .expect("field extension endpoint is missing");
+        assert!(
+            field_extension.query_parameters
+                .iter()
+                .any(|parameter| parameter.name == "formvalueid" && !parameter.required)
+        );
+
+        let form_by_id = manifest.endpoints
+            .iter()
+            .find(|endpoint| endpoint.path == "/getFormById")
+            .expect("form endpoint is missing");
+        assert!(
+            form_by_id.query_parameters
+                .iter()
+                .any(|parameter| parameter.name == "includeInactives" && !parameter.required)
+        );
+
+        let export = manifest.endpoints
+            .iter()
+            .find(|endpoint| endpoint.path == "/exportDataset")
+            .expect("dataset export endpoint is missing");
+        assert!(
+            export.query_parameters
+                .iter()
+                .any(|parameter| parameter.name == "template" && !parameter.required)
+        );
+
+        let import = manifest.endpoints
+            .iter()
+            .find(|endpoint| endpoint.path == "/importDataset")
+            .expect("dataset import endpoint is missing");
+        assert!(import.consumes.is_none(), "dataset import handler does not consume a body");
+        assert!(import.max_body_bytes.is_none());
+        assert!(
+            import.query_parameters
+                .iter()
+                .any(|parameter| parameter.name == "data" && parameter.required)
+        );
+        assert!(
+            import.query_parameters
+                .iter()
+                .any(|parameter| parameter.name == "template" && !parameter.required)
+        );
 
         let process_view = manifest.endpoints
             .iter()
@@ -1690,6 +1869,235 @@ mod tests {
         serde_json
             ::from_value::<WrapupRecursiveProcess>(recursive_example.clone())
             .expect("recursive process form example does not match WrapupRecursiveProcess");
+    }
+}
+
+#[cfg(test)]
+mod business_query_contract_tests {
+    use super::*;
+    use PluginContracts::ApiContract::{ PluginHttpMethod, PluginPrincipal };
+
+    fn request_with_query(raw_query: &str) -> PluginEndpointRequest {
+        PluginEndpointRequest {
+            endpoint_id: "get-process-list-by-id".to_owned(),
+            method: PluginHttpMethod::Get,
+            raw_path: "/getProcessListById".to_owned(),
+            base_path: String::new(),
+            raw_query: Some(raw_query.to_owned()),
+            content_type: None,
+            body: Vec::new(),
+            principal: PluginPrincipal {
+                user_id: "user-1".to_owned(),
+                username: "user-1".to_owned(),
+                given_name: String::new(),
+                family_name: String::new(),
+                groups: Vec::new(),
+                session_id: "session-1".to_owned(),
+            },
+        }
+    }
+
+    #[test]
+    fn direct_query_parameters_are_parsed_as_declared() {
+        let query = business_query(
+            &request_with_query("template=false&pid=92817f75-5d2a-4664-8f66-ad150476e37b")
+        ).expect("direct query parameters should be accepted");
+        assert!(
+            !required_bool(
+                &query,
+                UriQueryKey::Template,
+                "template is required",
+                "template must be boolean"
+            ).unwrap()
+        );
+        assert_eq!(
+            required_query(&query, UriQueryKey::PId, "pid is required").unwrap(),
+            "92817f75-5d2a-4664-8f66-ad150476e37b"
+        );
+    }
+
+    #[test]
+    fn legacy_query_wrapper_remains_compatible() {
+        let query = business_query(
+            &request_with_query(
+                "query=template%3Dfalse%26pid%3D92817f75-5d2a-4664-8f66-ad150476e37b"
+            )
+        ).expect("legacy query wrapper should be accepted");
+        assert!(
+            !required_bool(
+                &query,
+                UriQueryKey::Template,
+                "template is required",
+                "template must be boolean"
+            ).unwrap()
+        );
+        assert_eq!(
+            required_query(&query, UriQueryKey::PId, "pid is required").unwrap(),
+            "92817f75-5d2a-4664-8f66-ad150476e37b"
+        );
+    }
+
+    #[test]
+    fn legacy_wrapper_keeps_compatibility_with_non_query_outer_parameter_names() {
+        for raw_query in [
+            "parameters=template%3Dfalse%26pid%3D92817f75-5d2a-4664-8f66-ad150476e37b",
+            "testparams=template%3Dfalse%26pid%3D92817f75-5d2a-4664-8f66-ad150476e37b",
+            "parameters=template=false&pid=92817f75-5d2a-4664-8f66-ad150476e37b",
+        ] {
+            let query = business_query(&request_with_query(raw_query)).expect(
+                "legacy outer wrapper name should be accepted"
+            );
+            assert_eq!(
+                required_query(&query, UriQueryKey::Template, "template is required").unwrap(),
+                "false"
+            );
+            assert_eq!(
+                required_query(&query, UriQueryKey::PId, "pid is required").unwrap(),
+                "92817f75-5d2a-4664-8f66-ad150476e37b"
+            );
+        }
+    }
+
+    #[test]
+    fn double_encoded_legacy_query_wrapper_remains_compatible() {
+        let query = business_query(
+            &request_with_query(
+                "query=template%253Dfalse%2526pid%253D92817f75-5d2a-4664-8f66-ad150476e37b"
+            )
+        ).expect("double-encoded legacy query wrapper should be accepted");
+        assert!(
+            !required_bool(
+                &query,
+                UriQueryKey::Template,
+                "template is required",
+                "template must be boolean"
+            ).unwrap()
+        );
+        assert_eq!(
+            required_query(&query, UriQueryKey::PId, "pid is required").unwrap(),
+            "92817f75-5d2a-4664-8f66-ad150476e37b"
+        );
+    }
+
+    #[test]
+    fn double_encoded_wrapper_is_merged_with_direct_parameters() {
+        let query = business_query(
+            &request_with_query(
+                "query=template%253Dfalse%2526pid%253D92817f75-5d2a-4664-8f66-ad150476e37b&includeInactives=false"
+            )
+        ).expect("double-encoded wrapper and direct parameters should be accepted");
+        assert!(
+            !required_bool(
+                &query,
+                UriQueryKey::Template,
+                "template is required",
+                "template must be boolean"
+            ).unwrap()
+        );
+        assert_eq!(
+            required_query(&query, UriQueryKey::PId, "pid is required").unwrap(),
+            "92817f75-5d2a-4664-8f66-ad150476e37b"
+        );
+        assert!(
+            !optional_bool(
+                &query,
+                UriQueryKey::IncludeInactives,
+                true,
+                "includeInactives must be boolean"
+            ).unwrap()
+        );
+    }
+
+    #[test]
+    fn legacy_wrapper_and_direct_parameters_are_merged() {
+        let query = business_query(
+            &request_with_query(
+                "query=template%3Dfalse&pid=92817f75-5d2a-4664-8f66-ad150476e37b&includeInactives=false"
+            )
+        ).expect("mixed legacy and direct parameters should be accepted");
+
+        assert!(
+            !required_bool(
+                &query,
+                UriQueryKey::Template,
+                "template is required",
+                "template must be boolean"
+            ).unwrap()
+        );
+        assert_eq!(
+            required_query(&query, UriQueryKey::PId, "pid is required").unwrap(),
+            "92817f75-5d2a-4664-8f66-ad150476e37b"
+        );
+        assert!(
+            !optional_bool(
+                &query,
+                UriQueryKey::IncludeInactives,
+                true,
+                "includeInactives must be boolean"
+            ).unwrap()
+        );
+    }
+
+    #[test]
+    fn unencoded_legacy_wrapper_with_direct_parameters_is_accepted() {
+        let query = business_query(
+            &request_with_query("query=template=false&pid=92817f75-5d2a-4664-8f66-ad150476e37b")
+        ).expect("unencoded mixed wrapper should be accepted");
+
+        assert!(
+            !required_bool(
+                &query,
+                UriQueryKey::Template,
+                "template is required",
+                "template must be boolean"
+            ).unwrap()
+        );
+        assert_eq!(
+            required_query(&query, UriQueryKey::PId, "pid is required").unwrap(),
+            "92817f75-5d2a-4664-8f66-ad150476e37b"
+        );
+    }
+
+    #[test]
+    fn query_parameter_values_keep_their_original_case_and_encoding_semantics() {
+        let encoded_filter = "eyJOYW1lIjoiQ2FzZVNlbnNpdGl2ZSJ9";
+        let query = business_query(
+            &request_with_query(
+                &format!("path=%2Ftmp%2FData%2FPatientExport&template=TRUE&filter={encoded_filter}")
+            )
+        ).expect("direct query parameters should be accepted");
+        assert_eq!(
+            required_query(&query, "path", "path is required").unwrap(),
+            "/tmp/Data/PatientExport"
+        );
+        assert!(optional_bool(&query, "template", false, "template must be boolean").unwrap());
+        let filter = required_query(&query, "filter", "filter is required").unwrap();
+        assert_eq!(filter, encoded_filter, "Base64 values must retain their case");
+        assert_eq!(
+            general_purpose::STANDARD.decode(filter).unwrap(),
+            br#"{"Name":"CaseSensitive"}"#
+        );
+    }
+
+    #[test]
+    fn legacy_wrapper_preserves_encoded_case_sensitive_values() {
+        let query = business_query(
+            &request_with_query(
+                "query=path%3D%252Ftmp%252FData%252FPatientExport%26template%3DTRUE"
+            )
+        ).expect("legacy wrapper should be accepted");
+        assert_eq!(
+            required_query(&query, "path", "path is required").unwrap(),
+            "/tmp/Data/PatientExport"
+        );
+        assert!(optional_bool(&query, "template", false, "template must be boolean").unwrap());
+    }
+
+    #[test]
+    fn boolean_parameters_are_case_insensitive_without_changing_other_values() {
+        assert!(parse_query_bool("TrUe", "invalid", "invalid boolean").unwrap());
+        assert!(!parse_query_bool("FaLsE", "invalid", "invalid boolean").unwrap());
+        assert!(parse_query_bool("yes", "invalid", "invalid boolean").is_err());
     }
 }
 

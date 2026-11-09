@@ -147,7 +147,8 @@ mod infrastructure_integration_tests {
             method: PluginHttpMethod::Get,
             raw_path: raw_path.to_owned(),
             base_path: "/".to_owned(),
-            raw_query: Some(format!("query={query}")),
+            // Exercise the canonical direct-query contract exposed by the plugin manifest.
+            raw_query: Some(query.to_owned()),
             content_type: None,
             body: Vec::new(),
             principal: PluginPrincipal {
