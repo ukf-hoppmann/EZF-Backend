@@ -205,6 +205,29 @@ mod tests {
     }
 
     #[test]
+    fn enum_field_value_exports_the_saved_enum_option_id() {
+        let query = build_query("user-1", false).expect("export SQL must be embedded");
+        let enum_lookup = query.statement
+            .split("OUTER APPLY (")
+            .find(|block| block.contains("FROM enum_values AS value_row"))
+            .expect("enum value lookup must be present")
+            .split(") AS enum_value")
+            .next()
+            .expect("enum value lookup must be terminated");
+
+        assert!(enum_lookup.contains("option_row.id AS enum_id"));
+        assert!(enum_lookup.contains("option_row.id = value_row.enum_id"));
+        assert!(enum_lookup.contains("option_row.field_id = field_definition.id"));
+        assert!(enum_lookup.contains("value_row.form_value_id = selected_form_value.id"));
+        assert!(enum_lookup.contains("value_row.active = 1"));
+        assert!(enum_lookup.contains("option_row.active = 1"));
+        assert!(query.statement.contains("fv.process_value_id = ft.process_value_id"));
+        assert!(query.statement.contains(
+            "WHEN 'ENUM' THEN CONVERT(NVARCHAR(36), enum_value.enum_id)"
+        ));
+    }
+
+    #[test]
     fn invalid_dataset_json_is_reported() {
         let result = export_rows(
             ResultSet {

@@ -540,6 +540,7 @@ ProcessDatasets AS (
                                         WHERE
                                             fv.id = ft.current_form_value_id
                                             AND fv.patient_id = p.id
+                                            AND fv.process_value_id = ft.process_value_id
                                             AND fv.form_id = ft.form_id
                                             AND fv.active = 1
                                         ORDER BY fv.id
@@ -587,16 +588,18 @@ ProcessDatasets AS (
 
                                     OUTER APPLY (
                                         SELECT TOP (1)
-                                            ev.enum_id
-                                        FROM enum_values AS ev
-                                        INNER JOIN enum_options AS eo
-                                            ON eo.id = ev.enum_id
-                                           AND eo.field_id = field_definition.id
-                                           AND eo.active = 1
+                                            option_row.id AS enum_id
+                                        FROM enum_values AS value_row
+                                        INNER JOIN enum_options AS option_row
+                                            ON option_row.id = value_row.enum_id
                                         WHERE
-                                            ev.form_value_id = selected_form_value.id
-                                            AND ev.active = 1
-                                        ORDER BY ev.id
+                                            value_row.form_value_id = selected_form_value.id
+                                            AND option_row.field_id = field_definition.id
+                                            AND value_row.active = 1
+                                            AND option_row.active = 1
+                                        ORDER BY
+                                            COALESCE(value_row.changed_at, value_row.created_at) DESC,
+                                            value_row.id DESC
                                     ) AS enum_value
 
                                     WHERE
