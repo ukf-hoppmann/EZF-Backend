@@ -1,7 +1,7 @@
 //! MolgenDB-local MSSQL connector and pool lifecycle.
 
 use std::path::PathBuf;
-use std::sync::{ Mutex, OnceLock };
+use std::sync::Mutex;
 
 use tiberius::{ AuthMethod, Config as TiberiusConfig, EncryptionLevel };
 use welds::Client;
@@ -39,9 +39,65 @@ struct ConnectionState {
     client: Option<MssqlClient>,
 }
 
-fn state() -> &'static Mutex<ConnectionState> {
-    static INSTANCE: OnceLock<Mutex<ConnectionState>> = OnceLock::new();
-    INSTANCE.get_or_init(|| Mutex::new(ConnectionState::default()))
+/// Owns the MSSQL pool for exactly one `MolgenDb` plugin instance.
+///
+/// Keeping the mutex here (rather than in a process-wide static) ensures that independently
+/// loaded plugin hosts cannot accidentally reuse or close one another's database pool.
+#[derive(Default)]
+pub(crate) struct MssqlConnector {
+    state: Mutex<ConnectionState>,
+}
+
+impl MssqlConnector {
+    pub(crate) fn establish(
+        &self,
+        config: &Config
+    ) -> anyhow::Result<MssqlClient, welds_connections::Error> {
+        let mut state = self.state
+            .lock()
+            .map_err(|error|
+                welds_connections::Error::JsonParseError("Mutex".to_string(), error.to_string())
+            )?;
+
+        if let Some(client) = state.client.as_ref() {
+            log::debug!(target: "MolgenDB", "MolgenDB MSSQL connector reused from existing connection pool");
+            return Ok(client.clone());
+        }
+
+        log::info!(target: "MolgenDB", "MolgenDB MSSQL connector -> creating connection pool");
+
+        let client = match async_std::task::block_on(create_mssql_connection(config)) {
+            Ok(client) => client,
+            Err(error) => {
+                log::error!(
+                    target: "MolgenDB",
+                    "MolgenDB MSSQL connector -> connection pool creation/validation failed: {}",
+                    error
+                );
+                return Err(error);
+            }
+        };
+
+        state.client = Some(client.clone());
+        log::info!(target: "MolgenDB", "MolgenDB MSSQL connector -> connection pool ready");
+
+        Ok(client)
+    }
+
+    pub(crate) fn remove(&self) -> anyhow::Result<(), String> {
+        let mut state = self.state
+            .lock()
+            .map_err(|error| error.to_string())?;
+        let had_client = state.client.take().is_some();
+
+        log::info!(
+            target: "MolgenDB",
+            "MolgenDB MSSQL connector -> pool released (active: {})",
+            had_client
+        );
+
+        Ok(())
+    }
 }
 
 fn placeholder_resolution_error(
@@ -59,55 +115,6 @@ fn no_mssql_connection_error(failures: &[String]) -> welds_connections::Error {
     welds_connections::Error::Tiberius(
         tiberius::error::Error::Protocol(std::borrow::Cow::Owned(message))
     )
-}
-
-pub(crate) fn establish_connector(
-    config: &Config
-) -> anyhow::Result<MssqlClient, welds_connections::Error> {
-    let mut state = state()
-        .lock()
-        .map_err(|error|
-            welds_connections::Error::JsonParseError("Mutex".to_string(), error.to_string())
-        )?;
-
-    if let Some(client) = state.client.as_ref() {
-        log::debug!(target: "MolgenDB", "MolgenDB MSSQL connector reused from existing connection pool");
-        return Ok(client.clone());
-    }
-
-    log::info!(target: "MolgenDB", "MolgenDB MSSQL connector -> creating connection pool");
-
-    let client = match async_std::task::block_on(create_mssql_connection(config)) {
-        Ok(client) => client,
-        Err(error) => {
-            log::error!(
-                target: "MolgenDB",
-                "MolgenDB MSSQL connector -> connection pool creation/validation failed: {}",
-                error
-            );
-            return Err(error);
-        }
-    };
-
-    state.client = Some(client.clone());
-    log::info!(target: "MolgenDB", "MolgenDB MSSQL connector -> connection pool ready");
-
-    Ok(client)
-}
-
-pub(crate) fn remove_connector() -> anyhow::Result<(), String> {
-    let mut state = state()
-        .lock()
-        .map_err(|error| error.to_string())?;
-    let had_client = state.client.take().is_some();
-
-    log::info!(
-        target: "MolgenDB",
-        "MolgenDB MSSQL connector -> pool released (active: {})",
-        had_client
-    );
-
-    Ok(())
 }
 
 async fn check_connection(client: &MssqlClient) -> Result<(), welds_connections::Error> {
@@ -256,5 +263,19 @@ mod tests {
                 ),
             other => panic!("expected an owned connection error message, got {other:?}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod instance_tests {
+    use super::MssqlConnector;
+
+    #[test]
+    fn connector_instances_do_not_share_the_pool_mutex() {
+        let first = MssqlConnector::default();
+        let second = MssqlConnector::default();
+
+        let _first_guard = first.state.lock().unwrap();
+        assert!(second.state.try_lock().is_ok());
     }
 }

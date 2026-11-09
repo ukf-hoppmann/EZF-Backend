@@ -48,11 +48,9 @@ Domain plugins do not call MolgenDB by name and do not create a database client.
 3. Resolves the path to the configured placeholder INI file relative to the plugin directory.
 4. Creates a Tokio multi-thread runtime and marks the plugin loaded.
 
-**It does not establish the SQL Server pool during `on_load_with_host`.** The connector is created lazily by `establish_connector` when the first database request is executed. It creates a `MssqlClient` with the configured `max_poolsize`, checks the connection with `SELECT 1`, and stores a clone in a plugin-library-local `OnceLock`/`Mutex` state. Subsequent requests reuse that client/pool state.
+**It does not establish the SQL Server pool during `on_load_with_host`.** The connector is created lazily when the first database request is executed. It creates a `MssqlClient` with the configured `max_poolsize`, checks the connection with `SELECT 1`, and stores a clone in the `MssqlConnector` owned by that `MolgenDb` instance. Subsequent requests from the same plugin instance reuse that pool.
 
-During `on_unload`, MolgenDB removes the connector state and drops its Tokio runtime. The host is responsible for quiescing active plugin calls before invoking unload, so the runtime is not dropped while a plugin operation is still executing.
-
-The connector state is a static inside the loaded MolgenDB library, not a separately keyed pool per `PluginHostInstance`. Do not infer per-host pool isolation from the host's otherwise per-instance plugin registry.
+Every `MolgenDb` instance owns an independent `MssqlConnector`. A `to_box()` clone receives a fresh connector and never inherits another instance's pool. During `on_unload`, the instance removes its own connector state and then drops its Tokio runtime. The host is responsible for quiescing active plugin calls before invoking unload, so the runtime is not dropped while a plugin operation is still executing.
 
 ## Configuration files and placeholders
 

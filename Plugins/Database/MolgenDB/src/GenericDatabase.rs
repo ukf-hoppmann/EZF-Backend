@@ -3,7 +3,7 @@
 //! MSSQL connection management is intentionally local to this plugin. Only the neutral
 //! `DatabaseContracts` request/response model crosses the plugin boundary.
 
-use crate::database::{ Config };
+use crate::database::{ Config, MssqlConnector };
 use DatabaseContracts::{
     DatabaseColumn,
     DatabaseError,
@@ -348,7 +348,8 @@ pub(crate) fn execute(
     config: &Config,
     request: DatabaseRequest,
     runtime: &tokio::runtime::Runtime,
-    cancellation: &PluginCancellation
+    cancellation: &PluginCancellation,
+    connector: &MssqlConnector
 ) -> Result<DatabaseResponse, DatabaseError> {
     let _guard = runtime.enter();
 
@@ -356,7 +357,7 @@ pub(crate) fn execute(
         return Err(DatabaseError::new(DatabaseErrorKind::Query, "database request cancelled"));
     }
 
-    let connector = crate::database::establish_connector(config).map_err(|error| {
+    let connector = connector.establish(config).map_err(|error| {
         log::error!(
             target: "MolgenDB",
             "MolgenDB -> failed to establish database connector: {}",

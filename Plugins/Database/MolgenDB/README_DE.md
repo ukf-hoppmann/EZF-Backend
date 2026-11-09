@@ -48,11 +48,9 @@ Domain-Plugins rufen MolgenDB nicht namentlich auf und erstellen keinen Datenban
 3. Löst den Pfad zur konfigurierten Placeholder-INI-Datei relativ zum Plugin-Verzeichnis auf.
 4. Erzeugt eine Tokio-Multi-Thread-Runtime und markiert das Plugin als geladen.
 
-**Während `on_load_with_host` wird noch kein SQL-Server-Pool aufgebaut.** Der Connector wird lazy durch `establish_connector` beim ersten Datenbank-Request erstellt. Er erzeugt einen `MssqlClient` mit dem konfigurierten `max_poolsize`, prüft die Verbindung über `SELECT 1` und speichert eine Client-Kopie in einem pluginbibliothekslokalen `OnceLock`-/`Mutex`-Zustand. Nachfolgende Requests verwenden diesen Client-/Poolzustand erneut.
+**Während `on_load_with_host` wird noch kein SQL-Server-Pool aufgebaut.** Der Connector wird lazy beim ersten Datenbank-Request erstellt. Er erzeugt einen `MssqlClient` mit dem konfigurierten `max_poolsize`, prüft die Verbindung über `SELECT 1` und speichert eine Client-Kopie im `MssqlConnector` der jeweiligen `MolgenDb`-Instanz. Nachfolgende Requests derselben Plugin-Instanz verwenden diesen Pool erneut.
 
-Bei `on_unload` entfernt MolgenDB den Connectorzustand und gibt seine Tokio-Runtime frei. Der Host muss aktive Plugin-Calls vor dem Unload auslaufen lassen, damit die Runtime nicht während einer laufenden Plugin-Operation gedroppt wird.
-
-Der Connectorzustand ist ein statischer Zustand innerhalb der geladenen MolgenDB-Bibliothek und kein separat nach `PluginHostInstance` indizierter Pool. Aus der ansonsten pro Host isolierten Plugin-Registry darf daher keine Pool-Isolation pro Host abgeleitet werden.
+Jede `MolgenDb`-Instanz besitzt einen eigenen `MssqlConnector`. Auch `to_box()`-Kopien erhalten einen frischen Connector und übernehmen niemals den Pool einer anderen Instanz. Bei `on_unload` entfernt die Instanz ihren eigenen Connectorzustand und gibt anschließend ihre Tokio-Runtime frei. Der Host muss aktive Plugin-Calls vor dem Unload auslaufen lassen, damit die Runtime nicht während einer laufenden Plugin-Operation gedroppt wird.
 
 ## Konfigurationsdateien und Placeholder
 

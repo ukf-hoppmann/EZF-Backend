@@ -9,4 +9,4 @@ mod config;
 mod connector;
 pub use config::Config;
 pub(crate) use config::resolve_placeholder;
-pub(crate) use connector::{ establish_connector, remove_connector };
+pub(crate) use connector::MssqlConnector;

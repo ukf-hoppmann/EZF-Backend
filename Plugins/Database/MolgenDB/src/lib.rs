@@ -10,7 +10,7 @@ mod database;
 mod GenericDatabase;
 
 use DatabaseContracts::{ DatabaseError, DatabaseRequest, DatabaseResponse };
-use crate::database::{ Config };
+use crate::database::{ Config, MssqlConnector };
 use PluginContracts::{
     declare_plugin,
     ApiContract::{ PluginCancellation, PluginHostServices, PluginKind, PluginManifest },
@@ -21,6 +21,7 @@ pub struct MolgenDb {
     loaded: bool,
     config: Config,
     runtime: Option<tokio::runtime::Runtime>,
+    connector: MssqlConnector,
 }
 
 impl Default for MolgenDb {
@@ -29,6 +30,7 @@ impl Default for MolgenDb {
             loaded: false,
             config: Config::default(),
             runtime: None,
+            connector: MssqlConnector::default(),
         }
     }
 }
@@ -43,6 +45,8 @@ impl Clone for MolgenDb {
             loaded: false,
             config: self.config.clone(),
             runtime: None,
+            // A clone represents an independent plugin instance and must never inherit a pool.
+            connector: MssqlConnector::default(),
         }
     }
 }
@@ -70,7 +74,13 @@ impl IPlugin for MolgenDb {
                 )
             );
         }
-        let result = GenericDatabase::execute(&self.config, request, runtime, cancellation);
+        let result = GenericDatabase::execute(
+            &self.config,
+            request,
+            runtime,
+            cancellation,
+            &self.connector
+        );
         if cancellation.is_cancelled() && result.is_ok() {
             return Err(
                 DatabaseError::new(
@@ -164,7 +174,7 @@ impl IPlugin for MolgenDb {
             return true;
         }
 
-        if let Err(error) = database::remove_connector() {
+        if let Err(error) = self.connector.remove() {
             log::error!(
                 "Internal MolgenDb::on_unload -> failed to close MSSQL connector: {}",
                 error
