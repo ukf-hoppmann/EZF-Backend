@@ -194,11 +194,7 @@ SELECT
                             CONVERT(NVARCHAR(36), field_definition.id) AS field_id,
                             field_definition.field_name,
                             field_definition.field_label,
-                            -- Template trees retain scalar field types but omit the redundant FORM marker.
-                            CASE
-                                WHEN UPPER(field_definition.field_type) = 'FORM' THEN NULL
-                                ELSE field_definition.field_type
-                            END AS field_type,
+                            field_definition.field_type AS field_type,
                             form_field.field_position AS field_order,
                             field_definition.active AS active,
                             JSON_QUERY(
@@ -298,11 +294,7 @@ SELECT
                                                     ELSE NULL
                                                 END
                                             ) AS value,
-                                            CASE
-                                                WHEN LOWER(field_option.option_name) = 'child_formvalue_label'
-                                                    THEN NULL
-                                                ELSE field_option.active
-                                            END AS active
+                                            field_option.active AS active
                                         FROM field_field_options AS field_link
                                         INNER JOIN field_options AS field_option
                                             ON field_option.id = field_link.field_option_id

@@ -169,7 +169,7 @@ mod tests {
         assert!(template_query.statement.contains("ft.form_position"));
         assert!(template_query.statement.contains("field_definition.field_type"));
         assert!(template_query.statement.contains("form_field.field_position AS field_order"));
-        assert!(template_query.statement.contains("WHEN UPPER(field_definition.field_type) = 'FORM' THEN NULL"));
+        assert!(template_query.statement.contains("field_definition.field_type AS field_type"));
         assert!(template_query.statement.contains("CurrentEnumOptions AS"));
         assert!(template_query.statement.contains("enum_option.enum_option AS [option]"));
         assert!(template_query.statement.contains("enum_option.enum_position AS position"));
@@ -483,11 +483,12 @@ mod tests {
                         "field_id": "33333333-3333-3333-3333-333333333333",
                         "field_name": "Organoids|$|Freeze Organoids|$|Aliquots",
                         "field_label": "Aliquots",
+                        "field_type": "FORM",
                         "field_order": 2,
                         "active": true,
                         "field_options": [
                             {"id": "44444444-4444-4444-4444-444444444444", "option": "required_field", "active": true},
-                            {"id": "55555555-5555-5555-5555-555555555555", "option": "child_formvalue_label", "value": {"active": ["66666666-6666-6666-6666-666666666666"]}}
+                            {"id": "55555555-5555-5555-5555-555555555555", "option": "child_formvalue_label", "value": {"active": ["66666666-6666-6666-6666-666666666666"]}, "active": true}
                         ],
                         "child_form_id": "77777777-7777-7777-7777-777777777777"
                     }, {
@@ -531,11 +532,11 @@ mod tests {
         assert_eq!(tree["forms"][0]["form_position"], 0);
         assert_eq!(tree["forms"][0]["active"], true);
         let field = &tree["forms"][0]["form_fields"][0];
-        assert!(field.get("field_type").is_none());
+        assert_eq!(field["field_type"], "FORM");
         assert_eq!(field["field_order"], 2);
         assert_eq!(field["active"], true);
         assert_eq!(field["field_options"][0]["active"], true);
-        assert!(field["field_options"][1].get("active").is_none());
+        assert_eq!(field["field_options"][1]["active"], true);
         assert_eq!(
             field["field_options"][1]["value"]["active"][0],
             "66666666-6666-6666-6666-666666666666"
@@ -559,7 +560,7 @@ mod tests {
     }
 
     #[test]
-    fn template_sql_omits_only_form_field_types() {
+    fn template_sql_includes_form_field_types() {
         let query = build_query(
             &(GetProcessTreeRequest {
                 target: ProcessTreeTarget::Template {
@@ -569,9 +570,8 @@ mod tests {
             })
         ).expect("template SQL must be embedded");
 
-        assert!(query.statement.contains("WHEN UPPER(field_definition.field_type) = 'FORM' THEN NULL"));
-        assert!(query.statement.contains("ELSE field_definition.field_type"));
-        assert!(query.statement.contains("field_definition.field_type"));
+        assert!(query.statement.contains("field_definition.field_type AS field_type"));
+        assert!(!query.statement.contains("WHEN UPPER(field_definition.field_type) = 'FORM' THEN NULL"));
         assert_eq!(query.statement.matches("FOR JSON PATH, INCLUDE_NULL_VALUES").count(), 1);
     }
 
@@ -600,7 +600,7 @@ mod tests {
     }
 
     #[test]
-    fn sql_option_projection_preserves_active_flags_and_omits_null_properties() {
+    fn sql_option_projection_preserves_active_flags_and_omits_other_null_properties() {
         let template_query = build_query(
             &(GetProcessTreeRequest {
                 target: ProcessTreeTarget::Template {
@@ -617,7 +617,8 @@ mod tests {
             })
         ).expect("process-value SQL must be embedded");
 
-        assert!(template_query.statement.contains("ELSE field_option.active"));
+        assert!(template_query.statement.contains("field_option.active AS active"));
+        assert!(!template_query.statement.contains("ELSE field_option.active\n                                            END AS active"));
         assert_eq!(template_query.statement.matches("FOR JSON PATH, INCLUDE_NULL_VALUES").count(), 1);
 
         // The process-value tree exposes the process-instance activation state
