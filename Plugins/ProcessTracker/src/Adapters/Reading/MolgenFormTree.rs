@@ -10,6 +10,20 @@ pub(crate) fn nest_child_forms_with(
     dataset: &mut Value,
     strip_parent_value_for_direct_child: bool
 ) {
+    nest_child_forms_with_options(dataset, strip_parent_value_for_direct_child, false);
+}
+
+/// Assembles a process-value tree and orders each sibling list by its form-value
+/// creation timestamp, newest first.
+pub(crate) fn nest_process_value_child_forms(dataset: &mut Value) {
+    nest_child_forms_with_options(dataset, false, true);
+}
+
+fn nest_child_forms_with_options(
+    dataset: &mut Value,
+    strip_parent_value_for_direct_child: bool,
+    sort_children_by_created_at: bool
+) {
     let Some(process) = dataset.get_mut("process").and_then(Value::as_object_mut) else {
         return;
     };
@@ -27,6 +41,28 @@ pub(crate) fn nest_child_forms_with(
         } else {
             roots.push(form);
         }
+    }
+
+    if sort_children_by_created_at {
+        // Sorting the complete child list is sufficient: attach() filters it for
+        // one parent/field at a time while preserving this relative order.
+        // SQL emits a fixed ISO-8601 representation for this internal key.
+        children.sort_by(|left, right| {
+            let left_created_at = left
+                .get("__form_value_created_at")
+                .and_then(Value::as_str);
+            let right_created_at = right
+                .get("__form_value_created_at")
+                .and_then(Value::as_str);
+
+            right_created_at
+                .cmp(&left_created_at)
+                .then_with(|| {
+                    left.get("form_value_id")
+                        .and_then(Value::as_str)
+                        .cmp(&right.get("form_value_id").and_then(Value::as_str))
+                })
+        });
     }
 
     fn attach(
@@ -87,6 +123,7 @@ pub(crate) fn nest_child_forms_with(
                         }
                     }
                     if let Some(object) = child.as_object_mut() {
+                        object.remove("__form_value_created_at");
                         object.remove("__parent_field_id");
                         object.remove("__parent_form_value_id");
                         object.remove("__root_form_value_id");
@@ -109,6 +146,7 @@ pub(crate) fn nest_child_forms_with(
         );
         if let Some(object) = form.as_object_mut() {
             object.remove("__root_form_value_id");
+            object.remove("__form_value_created_at");
             object.remove("__parent_form_value_id");
             object.remove("__parent_field_id");
         }

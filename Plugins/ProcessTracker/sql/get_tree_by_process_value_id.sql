@@ -65,6 +65,7 @@ FormTree AS (
         cpf.form_id,
         root_form_value.id AS current_form_value_id,
         root_form_value.id AS internal_root_form_value_id,
+        root_form_value.created_at AS form_value_created_at,
         CAST(NULL AS UNIQUEIDENTIFIER) AS parent_form_value_id,
         CAST(NULL AS UNIQUEIDENTIFIER) AS parent_field_id,
         cpf.form_position,
@@ -81,7 +82,8 @@ FormTree AS (
        AND pv.active = 1
     OUTER APPLY (
         SELECT TOP (1)
-            fv.id
+            fv.id,
+            fv.created_at
         FROM form_values AS fv
         WHERE
             fv.patient_id = pv.patient_id
@@ -125,6 +127,7 @@ FormTree AS (
         child_value.form_id,
         child_value.id AS current_form_value_id,
         CAST(NULL AS UNIQUEIDENTIFIER) AS internal_root_form_value_id,
+        child_value.created_at AS form_value_created_at,
         parent_tree.current_form_value_id AS parent_form_value_id,
         ffv.field_id AS parent_field_id,
         0 AS form_position,
@@ -162,6 +165,7 @@ FormTreeWithPosition AS (
         ft.form_id,
         ft.current_form_value_id,
         ft.internal_root_form_value_id,
+        ft.form_value_created_at,
         ft.parent_form_value_id,
         ft.parent_field_id,
         COALESCE(cpf.form_position, ft.form_position) AS form_position,
@@ -176,9 +180,11 @@ SELECT
     pv.id AS process_value_id,
     (
         SELECT
-            process_definition.process_name,
+            CONVERT(NVARCHAR(36), process_definition.id) AS process_id,
             CONVERT(NVARCHAR(36), pv.id) AS process_value_id,
+            process_definition.process_name,
             pv.current_step,
+            pv.active AS active,
             JSON_QUERY((
                 SELECT
                     CONVERT(NVARCHAR(36), ft.form_id) AS form_id,
@@ -189,6 +195,7 @@ SELECT
                         ELSE NULL
                     END AS form_position,
                     CONVERT(NVARCHAR(36), ft.current_form_value_id) AS form_value_id,
+                    form_definition.active AS active,
                     CASE
                         WHEN ft.depth > 0
                             THEN CONVERT(NVARCHAR(36), ft.parent_form_value_id)
@@ -204,6 +211,11 @@ SELECT
                             THEN CONVERT(NVARCHAR(36), ft.parent_form_value_id)
                         ELSE NULL
                     END AS __parent_form_value_id,
+                    CASE
+                        WHEN ft.form_value_created_at IS NOT NULL
+                            THEN CONVERT(NVARCHAR(33), CONVERT(DATETIME2(7), ft.form_value_created_at), 126)
+                        ELSE NULL
+                    END AS __form_value_created_at,
                     CASE
                         WHEN ft.depth > 0
                             THEN CONVERT(NVARCHAR(36), ft.parent_field_id)
@@ -226,6 +238,7 @@ SELECT
                                     CONVERT(NVARCHAR(36), field_definition.id) AS field_id,
                                     field_definition.field_label,
                                     field_definition.field_type,
+                                    field_definition.active AS active,
                                     (
                                         SELECT TOP (1)
                                             CONVERT(NVARCHAR(36), child_form.form_id)
@@ -250,6 +263,7 @@ SELECT
                                                 SELECT
                                                     CONVERT(NVARCHAR(36), field_option.id) AS id,
                                                     field_option.option_name AS [option],
+                                                    field_option.active AS active,
                                                     JSON_QUERY(
                                                         CASE
                                                             WHEN LOWER(field_option.option_name) = 'child_formvalue_label'

@@ -254,7 +254,7 @@ pub(crate) fn manifest() -> PluginManifest {
             ::get("get-tree-by-process-value-id", "/getTreeByProcessValueId")
             .documented(
                 TITLE,
-                "Returns one process instance; forms are expanded only when they have instantiated child forms",
+                "Returns one process instance with process/form/field activation flags; instantiated child forms are recursively sorted newest first by created_at",
                 Some("Query: pid={processValueId}")
             )
             .query_parameter(

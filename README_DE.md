@@ -6,19 +6,19 @@ Das EZF-Backend ist ein Rust-Service mit einer Rocket-basierten REST-API und dyn
 
 ## Aktueller Quellstand
 
-| Merkmal | Aktueller Wert |
-|---|---|
-| Root-Cargo-Workspace | `EZF-Backend` |
-| Rust-Edition | 2024 |
-| Workspace-/Backend-Paketversion | `3.5.6` |
-| Plugin-Platform-Workspace-Version | `1.0.3` |
-| Verschachtelte Plugin-SDK-Workspace-Version | `1.0.2` |
-| Plugin-ABI | ABI V2 (`PLUGIN_ABI_VERSION_V2 = 2`) |
-| Logischer Plugin-Vertrag | `PLUGIN_CONTRACT_VERSION = 9` (Host akzeptiert ältere v8-Manifeste ohne `description`) |
-| Host/Worker-IPC | Protokoll `1.0` |
-| Standard-Runtime-Executor | `InProcess` |
-| Standard-Limits je Plugin-Runtime | 16 Worker-Threads, 32 zugelassene Calls, Queue-Kapazität 24 |
-| Standard-API-Dispatchlimit | 32 zugelassene Calls pro API-Prozess |
+| Merkmal                                     | Aktueller Wert                                                                         |
+| ------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Root-Cargo-Workspace                        | `EZF-Backend`                                                                          |
+| Rust-Edition                                | 2024                                                                                   |
+| Workspace-/Backend-Paketversion             | `3.5.7`                                                                                |
+| Plugin-Platform-Workspace-Version           | `1.0.3`                                                                                |
+| Verschachtelte Plugin-SDK-Workspace-Version | `1.0.2`                                                                                |
+| Plugin-ABI                                  | ABI V2 (`PLUGIN_ABI_VERSION_V2 = 2`)                                                   |
+| Logischer Plugin-Vertrag                    | `PLUGIN_CONTRACT_VERSION = 9` (Host akzeptiert ältere v8-Manifeste ohne `description`) |
+| Host/Worker-IPC                             | Protokoll `1.0`                                                                        |
+| Standard-Runtime-Executor                   | `InProcess`                                                                            |
+| Standard-Limits je Plugin-Runtime           | 16 Worker-Threads, 32 zugelassene Calls, Queue-Kapazität 24                            |
+| Standard-API-Dispatchlimit                  | 32 zugelassene Calls pro API-Prozess                                                   |
 
 Diese Versionsnummern gehören zu unterschiedlichen Grenzen und dürfen nicht als eine gemeinsame Version interpretiert werden. Die Paketversionen der aktuell enthaltenen Plugins stehen weiter unten.
 
@@ -107,19 +107,19 @@ flowchart TB
 
 ### Bedeutung der Grenzen
 
-| Komponente | Verantwortung im aktuellen Quellstand |
-|---|---|
-| `BackendSrv` | Anwendungskomposition, CLI-Operationen sowie Startup- und Shutdown-Orchestrierung. Er erzeugt eine explizite `PluginHostInstance` und reicht sie an die Konsumenten weiter. |
-| `UserApi` | Rocket-Routen, Authentifizierungs-Guards, Session-/Cookie-Policy, statische Endpunkte, manifestgesteuerte dynamische Routen, OpenAPI und Readiness-Endpunkte. |
-| `Infrastructure` | Registriert den Datenbank-Callback am Host, stellt die Database-Capability-Bridge bereit und implementiert UserIdentity-/DataTransfer-Adapter. |
-| `UseCases` | Enthält aktuell Use Cases für `UserIdentity` und `DataTransfer`; die Patientenstammdaten-Use-Cases liegen im Plugin `PatientMaster`. |
-| `ApplicationConfig` | Definiert `MainConfig` und Pfad-Helper. Es ist kein globaler Runtime-Konfigurationsspeicher. |
-| `PluginHost` | Verwaltet Registry, Katalog, Endpoint-Index, DataSource-Auswahl, Lifecycle und Runtime-Calls einer Host-Instanz. |
-| `PluginExecutionCore` | Gemeinsamer ABI-V2-Kern für Konstruktion, Aufrufe und Buffer-Verarbeitung dynamischer Bibliotheken. |
-| `PluginIpc` | Protokolltypen und begrenzte Framing-Helfer; startet keine Prozesse und lädt keine Plugins. |
-| `PluginWorker` | Separates ausführbares Programm `ezf-plugin-worker` für den Process-Executor. |
-| `PluginTestHost` | Eigenständiges CLI zum Inspizieren und Testen eines Plugins ohne Start von `BackendSrv`. |
-| `Plugin-SDK` | Öffentliche Plugin-Verträge und ABI-Definitionen im verschachtelten Git-Submodul `Plugin-Platform/Plugin-SDK` mit eigenem Cargo-Workspace. |
+| Komponente            | Verantwortung im aktuellen Quellstand                                                                                                                                       |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BackendSrv`          | Anwendungskomposition, CLI-Operationen sowie Startup- und Shutdown-Orchestrierung. Er erzeugt eine explizite `PluginHostInstance` und reicht sie an die Konsumenten weiter. |
+| `UserApi`             | Rocket-Routen, Authentifizierungs-Guards, Session-/Cookie-Policy, statische Endpunkte, manifestgesteuerte dynamische Routen, OpenAPI und Readiness-Endpunkte.               |
+| `Infrastructure`      | Registriert den Datenbank-Callback am Host, stellt die Database-Capability-Bridge bereit und implementiert UserIdentity-/DataTransfer-Adapter.                              |
+| `UseCases`            | Enthält aktuell Use Cases für `UserIdentity` und `DataTransfer`; die Patientenstammdaten-Use-Cases liegen im Plugin `PatientMaster`.                                        |
+| `ApplicationConfig`   | Definiert `MainConfig` und Pfad-Helper. Es ist kein globaler Runtime-Konfigurationsspeicher.                                                                                |
+| `PluginHost`          | Verwaltet Registry, Katalog, Endpoint-Index, DataSource-Auswahl, Lifecycle und Runtime-Calls einer Host-Instanz.                                                            |
+| `PluginExecutionCore` | Gemeinsamer ABI-V2-Kern für Konstruktion, Aufrufe und Buffer-Verarbeitung dynamischer Bibliotheken.                                                                         |
+| `PluginIpc`           | Protokolltypen und begrenzte Framing-Helfer; startet keine Prozesse und lädt keine Plugins.                                                                                 |
+| `PluginWorker`        | Separates ausführbares Programm `ezf-plugin-worker` für den Process-Executor.                                                                                               |
+| `PluginTestHost`      | Eigenständiges CLI zum Inspizieren und Testen eines Plugins ohne Start von `BackendSrv`.                                                                                    |
+| `Plugin-SDK`          | Öffentliche Plugin-Verträge und ABI-Definitionen im verschachtelten Git-Submodul `Plugin-Platform/Plugin-SDK` mit eigenem Cargo-Workspace.                                  |
 
 Das SDK liegt im verschachtelten Git-Submodul `Plugin-Platform/Plugin-SDK` und besitzt einen eigenen Cargo-Workspace. Das Backend verwendet die SDK-Crates über lokale Path-Dependencies. `Plugin-Platform` ist selbst ein Git-Submodul mit eigenem Cargo-Workspace; das Root-Manifest schließt das Plattformverzeichnis von der automatischen Workspace-Erkennung aus. Ein Root-`[patch]` leitet die SDK-Git-Abhängigkeit von `VariantFilter` auf denselben lokalen SDK-Checkout um.
 
@@ -164,18 +164,18 @@ Der Host-Katalog entsteht aus den Plugin-Manifesten. `PluginRouteFactory` erstel
 
 Die API verwendet zwei Mount-Punkte. Authentifizierungs- sowie Liveness-/Readiness-Routen werden unter `/` gemountet. Für Frontend-Hilfsrouten, dynamische Plugin-Routen und OpenAPI wird der normalisierte Wert aus `MainConfig.baseUrlExtension` verwendet (im Folgenden `<base>`). Beim Standardwert `/` fallen beide Mount-Punkte zusammen.
 
-| Mount | Methode und Pfad | Verhalten laut Quellcode |
-|---|---|---|
-| `/` | `GET /login` | OIDC-Login-Einstieg; in einem Debug-Build mit `component-test-auth` bedient dieselbe URL die synthetische Component-Test-Login-Implementierung. |
-| `/` | `GET /logout`, `GET /redirect`, `GET /isAuthenticated` | Authentifizierungs- und Session-Ablauf. |
-| `/` | `GET /healthz`, `GET /readyz` | Liveness und vollständige Readiness. |
-| `/` | `OPTIONS /<_..>` | CORS-Preflight-Catch-all. |
-| `<base>` | `GET /getlogout` | Frontend-Logout-Helper; die Source-Route ist vollständig kleingeschrieben. |
-| `<base>` | `GET /getLogoutUrl`, `GET /version`, `GET /pluginCatalog` | Logout-URL, Backend-Version und authentifizierter Katalog der Domain-Plugins. |
-| `<base>` | `GET /getLoginUrl`, `POST /persistLogFromUi` | Statische, in OpenAPI beschriebene Operationen. |
-| `<base>` | Plugin-Manifest-Routen | Dynamisch aus den Manifesten geladener Domain-Plugins erzeugt. |
-| `<base>` | `GET /openapi.json` | Generiertes OpenAPI-Dokument. |
-| `<base>/docs` | Swagger UI | Wird nur eingebunden, wenn Swagger beim API-Start aktiviert ist. |
+| Mount         | Methode und Pfad                                          | Verhalten laut Quellcode                                                                                                                        |
+| ------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`           | `GET /login`                                              | OIDC-Login-Einstieg; in einem Debug-Build mit `component-test-auth` bedient dieselbe URL die synthetische Component-Test-Login-Implementierung. |
+| `/`           | `GET /logout`, `GET /redirect`, `GET /isAuthenticated`    | Authentifizierungs- und Session-Ablauf.                                                                                                         |
+| `/`           | `GET /healthz`, `GET /readyz`                             | Liveness und vollständige Readiness.                                                                                                            |
+| `/`           | `OPTIONS /<_..>`                                          | CORS-Preflight-Catch-all.                                                                                                                       |
+| `<base>`      | `GET /getlogout`                                          | Frontend-Logout-Helper; die Source-Route ist vollständig kleingeschrieben.                                                                      |
+| `<base>`      | `GET /getLogoutUrl`, `GET /version`, `GET /pluginCatalog` | Logout-URL, Backend-Version und authentifizierter Katalog der Domain-Plugins.                                                                   |
+| `<base>`      | `GET /getLoginUrl`, `POST /persistLogFromUi`              | Statische, in OpenAPI beschriebene Operationen.                                                                                                 |
+| `<base>`      | Plugin-Manifest-Routen                                    | Dynamisch aus den Manifesten geladener Domain-Plugins erzeugt.                                                                                  |
+| `<base>`      | `GET /openapi.json`                                       | Generiertes OpenAPI-Dokument.                                                                                                                   |
+| `<base>/docs` | Swagger UI                                                | Wird nur eingebunden, wenn Swagger beim API-Start aktiviert ist.                                                                                |
 
 Die Groß-/Kleinschreibung der Pfade ist relevant. Insbesondere lautet der Helper im aktuellen Quellcode `GET /getlogout` (vollständig kleingeschrieben); die beiden anderen Logout-Pfade heißen `/logout` und `/getLogoutUrl`.
 
@@ -216,22 +216,22 @@ Die Database Capability wird von `PluginHostInstance` anhand der geladenen Plugi
 
 ## Plugin-Inventar und aktuelle API-Oberfläche
 
-| Plugin | Paketversion | Typ | Manifest-Endpunkte | Aufgabe |
-|---|---:|---|---:|---|
-| `PatientMaster` | `0.5.4` | `Domain` | 3 | Patientenliste, Anzahl und Persistierung. Es ist der fachliche Eigentümer der Patientenstammdaten-Use-Cases. |
-| `ProcessTracker` | `2.0.4` | `Domain` | 14 | Prozessdefinitionen, Patientenprozessinstanzen, Formulare, Views, Dataset-Import/-Export und rekursive Formularpersistierung. |
-| `VariantFilter` | `0.9.94` | `Domain` | 3 | Sessionbezogenes Laden, Caching und Filtern von SNV-Daten. |
-| `MolgenDB` | `2.1.0` | `DataSource` | 0 | MSSQL-Implementierung des neutralen Datenbankvertrags. |
+| Plugin           | Paketversion | Typ          | Manifest-Endpunkte | Aufgabe                                                                                                                       |
+| ---------------- | -----------: | ------------ | -----------------: | ----------------------------------------------------------------------------------------------------------------------------- |
+| `PatientMaster`  |      `0.5.4` | `Domain`     |                  3 | Patientenliste, Anzahl und Persistierung. Es ist der fachliche Eigentümer der Patientenstammdaten-Use-Cases.                  |
+| `ProcessTracker` |      `2.0.4` | `Domain`     |                 14 | Prozessdefinitionen, Patientenprozessinstanzen, Formulare, Views, Dataset-Import/-Export und rekursive Formularpersistierung. |
+| `VariantFilter`  |     `0.9.94` | `Domain`     |                  3 | Sessionbezogenes Laden, Caching und Filtern von SNV-Daten.                                                                    |
+| `MolgenDB`       |      `2.1.0` | `DataSource` |                  0 | MSSQL-Implementierung des neutralen Datenbankvertrags.                                                                        |
 
 Alle Manifest-Endpunkte werden dynamisch registriert. Die API-Startup-Readiness-Liste in `UserApi/src/ApiHelper/ApiStartUp.rs` enthält 20 Methoden-/Pfadverträge: 3 PatientMaster-Routen, 14 ProcessTracker-Routen und 3 VariantFilter-Routen. Beide Prozessbaum-Routen (`GET /getTreeByProcessId` und `GET /getTreeByProcessValueId`) sind beim Startup erforderlich.
 
 ### Beim API-Startup erforderliche Methoden-/Pfadverträge
 
-| Plugin | Erforderliche Routen |
-|---|---|
-| PatientMaster | `GET /getTableRowCount`, `GET /getPatientList`, `POST /persistPatient` |
+| Plugin         | Erforderliche Routen                                                                                                                                                                                                                                                                                                                                                                               |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PatientMaster  | `GET /getTableRowCount`, `GET /getPatientList`, `POST /persistPatient`                                                                                                                                                                                                                                                                                                                             |
 | ProcessTracker | `GET /getTreeByProcessId`, `GET /getTreeByProcessValueId`, `GET /getProcessListById`, `GET /getProcessById`, `GET /getFormById`, `GET /getRecursiveFormById`, `GET /getFieldExtension`, `GET /getViewByProcessIdRowCount`, `GET /getViewByProcessId`, `GET /exportDataset`, `POST /importDataset`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistRecursiveProcessForm` |
-| VariantFilter | `GET /getSnvCache`, `POST /filterSnvData`, `POST /loadSnvData` |
+| VariantFilter  | `GET /getSnvCache`, `POST /filterSnvData`, `POST /loadSnvData`                                                                                                                                                                                                                                                                                                                                     |
 
 Die erforderliche Menge wird über HTTP-Methode und Pfad im Katalog geprüft, nicht über einen fest codierten Plugin-Namen. Zusätzlich wird der Health-Zustand jedes Plugins geprüft, das eine dieser Routen bereitstellt.
 

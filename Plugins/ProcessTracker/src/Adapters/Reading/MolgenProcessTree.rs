@@ -3,7 +3,7 @@
 use crate::{
     Adapters::Reading::{
         Molgen::MolgenProcessSource,
-        MolgenFormTree::{ nest_child_forms_with, nest_template_child_forms },
+        MolgenFormTree::{ nest_process_value_child_forms, nest_template_child_forms },
     },
     Application::process_tree::{ GetProcessTreeRequest, ProcessTreeSource, ProcessTreeTarget },
     Support::read_sql_asset,
@@ -84,7 +84,7 @@ fn tree_from_process_json(mut process: Value, template: bool) -> Result<Value, S
     if template {
         nest_template_child_forms(&mut wrapper);
     } else {
-        nest_child_forms_with(&mut wrapper, false);
+        nest_process_value_child_forms(&mut wrapper);
     }
     process = wrapper
         .get_mut("process")
@@ -191,6 +191,24 @@ mod tests {
         assert!(instance_query.statement.contains("@processValueId"));
         assert!(instance_query.statement.contains("pv.id = @processValueId"));
         assert!(instance_query.statement.contains("pv.current_step"));
+        assert!(
+            instance_query.statement.contains(
+                "CONVERT(NVARCHAR(36), process_definition.id) AS process_id"
+            )
+        );
+        assert!(!instance_query.statement.contains("process_definition.active AS active"));
+        assert!(instance_query.statement.contains("pv.active AS active"));
+        assert!(!instance_query.statement.contains("process_value_active"));
+        assert!(instance_query.statement.contains("form_definition.active AS active"));
+        assert!(instance_query.statement.contains("field_definition.active AS active"));
+        assert!(instance_query.statement.contains("field_option.active AS active"));
+        assert!(
+            instance_query.statement.contains("root_form_value.created_at AS form_value_created_at")
+        );
+        assert!(
+            instance_query.statement.contains("child_value.created_at AS form_value_created_at")
+        );
+        assert!(instance_query.statement.contains("AS __form_value_created_at"));
         assert!(instance_query.statement.contains("ft.form_position"));
         assert!(instance_query.statement.contains("field_definition.field_type"));
         assert!(instance_query.statement.contains("WHEN ft.depth = 0 THEN ft.form_position"));
@@ -310,6 +328,92 @@ mod tests {
         assert!(tree.to_string().find("field_value").is_none());
         let options = &tree["forms"][0]["form_fields"][0]["field_options"];
         assert_eq!(options[0]["value"]["active"][0], "88888888-8888-8888-8888-888888888888");
+    }
+
+    #[test]
+    fn process_value_tree_sorts_child_forms_newest_first_at_every_level() {
+        let process_json = json!({
+            "process_id": "11111111-1111-1111-1111-111111111111",
+            "process_name": "Organoids",
+            "process_value_id": "22222222-2222-2222-2222-222222222222",
+            "current_step": 2,
+            "active": true,
+            "forms": [
+                {
+                    "form_id": "33333333-3333-3333-3333-333333333333",
+                    "form_label": "Root",
+                    "form_value_id": "44444444-4444-4444-4444-444444444444",
+                    "__root_form_value_id": "44444444-4444-4444-4444-444444444444",
+                    "__form_value_created_at": "2026-01-01T08:00:00.0000000",
+                    "active": true,
+                    "form_fields": [{
+                        "field_id": "55555555-5555-5555-5555-555555555555",
+                        "field_label": "Child forms",
+                        "field_type": "FORM",
+                        "active": true
+                    }]
+                },
+                {
+                    "form_id": "66666666-6666-6666-6666-666666666666",
+                    "form_label": "Older child",
+                    "form_value_id": "77777777-7777-7777-7777-777777777777",
+                    "__parent_form_value_id": "44444444-4444-4444-4444-444444444444",
+                    "__parent_field_id": "55555555-5555-5555-5555-555555555555",
+                    "__form_value_created_at": "2026-01-02T08:00:00.0000000"
+                },
+                {
+                    "form_id": "88888888-8888-8888-8888-888888888888",
+                    "form_label": "Newer child",
+                    "form_value_id": "99999999-9999-9999-9999-999999999999",
+                    "__parent_form_value_id": "44444444-4444-4444-4444-444444444444",
+                    "__parent_field_id": "55555555-5555-5555-5555-555555555555",
+                    "__form_value_created_at": "2026-02-02T08:00:00.0000000",
+                    "active": true,
+                    "form_fields": [{
+                        "field_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                        "field_label": "Grandchild forms",
+                        "field_type": "FORM",
+                        "active": true
+                    }]
+                },
+                {
+                    "form_id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+                    "form_label": "Older grandchild",
+                    "form_value_id": "cccccccc-cccc-cccc-cccc-cccccccccccc",
+                    "__parent_form_value_id": "99999999-9999-9999-9999-999999999999",
+                    "__parent_field_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                    "__form_value_created_at": "2026-02-03T08:00:00.0000000"
+                },
+                {
+                    "form_id": "dddddddd-dddd-dddd-dddd-dddddddddddd",
+                    "form_label": "Newest grandchild",
+                    "form_value_id": "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+                    "__parent_form_value_id": "99999999-9999-9999-9999-999999999999",
+                    "__parent_field_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+                    "__form_value_created_at": "2026-03-03T08:00:00.0000000"
+                }
+            ]
+        });
+
+        let tree = tree_from_process_json(process_json, false)
+            .expect("process-value tree should be nested");
+
+        assert_eq!(tree["process_id"], "11111111-1111-1111-1111-111111111111");
+        assert_eq!(tree["active"], true);
+        assert!(tree.get("process_value_active").is_none());
+        assert_eq!(tree["forms"][0]["active"], true);
+        assert_eq!(tree["forms"][0]["form_fields"][0]["active"], true);
+        let children = &tree["forms"][0]["form_fields"][0]["child_forms"];
+        assert_eq!(children[0]["active"], true);
+        assert_eq!(children[0]["form_label"], "Newer child");
+        assert_eq!(children[1]["form_label"], "Older child");
+
+        let grandchildren = &children[0]["form_fields"][0]["child_forms"];
+        assert_eq!(grandchildren[0]["form_label"], "Newest grandchild");
+        assert_eq!(grandchildren[1]["form_label"], "Older grandchild");
+
+        let serialized_tree = tree.to_string();
+        assert!(!serialized_tree.contains("__form_value_created_at"));
     }
 
     #[test]
@@ -496,7 +600,7 @@ mod tests {
     }
 
     #[test]
-    fn sql_option_projection_preserves_boolean_flags_and_omits_null_properties() {
+    fn sql_option_projection_preserves_active_flags_and_omits_null_properties() {
         let template_query = build_query(
             &(GetProcessTreeRequest {
                 target: ProcessTreeTarget::Template {
@@ -516,11 +620,15 @@ mod tests {
         assert!(template_query.statement.contains("ELSE field_option.active"));
         assert_eq!(template_query.statement.matches("FOR JSON PATH, INCLUDE_NULL_VALUES").count(), 1);
 
-        // The process-value endpoint intentionally omits the boolean active flag
-        // from field-option objects while retaining active predicates for data selection.
-        assert!(!value_query.statement.contains("ELSE field_option.active"));
-        assert!(!value_query.statement.contains("field_option.active"));
-        assert!(!value_query.statement.contains("AS active"));
+        // The process-value tree exposes the process-instance activation state
+        // as the single root-level `active` flag, plus definition flags for
+        // forms, form fields and option definitions.
+        assert!(value_query.statement.contains("field_option.active AS active"));
+        assert!(value_query.statement.contains("field_definition.active AS active"));
+        assert!(value_query.statement.contains("form_definition.active AS active"));
+        assert!(!value_query.statement.contains("process_definition.active AS active"));
+        assert!(value_query.statement.contains("pv.active AS active"));
+        assert!(!value_query.statement.contains("process_value_active"));
         assert!(!value_query.statement.contains("INCLUDE_NULL_VALUES"));
         assert!(value_query.statement.contains("field_link.active = 1"));
     }
