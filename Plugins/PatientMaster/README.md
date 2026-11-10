@@ -7,7 +7,7 @@
 | Plugin kind | `Domain` |
 | Library type | `cdylib` |
 | ABI | Plugin ABI V2 (`2`) |
-| Manifest contract | version `8` |
+| Manifest contract | version `9` |
 | Manifest endpoints | 3 |
 
 `PatientMaster` is the fachlicher Eigentümer of patient master-data behavior in this repository. It owns patient-list, patient-row-count and patient-persistence use cases, their patient-domain types, filter semantics, SQL adapter assets and endpoint contract. These use cases are implemented in the `Plugins/PatientMaster` plugin; they are not part of the generic `UseCases` crate.
@@ -53,7 +53,7 @@ This is the source-level call direction. The `Molgen*` adapter name identifies t
 | GET | `/getPatientList` | Returns patient records and their identifiers. | Required `table=PATIENTS`; optional Base64-encoded `filter`. |
 | POST | `/persistPatient` | Persists one patient and returns `204 No Content`. | JSON body deserialized by the handler as `WrapupPatient`. |
 
-The GET contract exposes `table` and `filter` as direct URL query parameters (for example `?table=PATIENTS&filter=<base64>`). `table` is mandatory and the current implementation accepts only `PATIENTS` (case-insensitive). A supplied `filter` is Base64-decoded and deserialized as `FilterContracts::FilterRoot`; a missing filter means the default/empty filter. For compatibility, the handler also accepts the former `?query=table%3DPATIENTS%26filter%3D...` wrapper form.
+The GET contract exposes `table` and `filter` as direct URL query parameters (for example `?table=PATIENTS&filter=<base64>`). `table` is mandatory and the current implementation accepts only `PATIENTS` (case-insensitive). A supplied `filter` is Base64-decoded and deserialized as `FilterContracts::FilterRoot`; a missing filter means the default/empty filter. For compatibility, the handler also accepts the former legacy wrapper forms such as `?query=table%3DPATIENTS%26filter%3D...` (including historical outer wrapper names and an additional encoding layer).
 
 The actual `persistPatient` handler expects the following shape:
 
@@ -159,15 +159,15 @@ The package builds as a platform-specific `cdylib`. The repository build scripts
 To inspect the library without starting the backend:
 
 ```bash
-cargo build -p PluginTestHost -p PluginWorker --locked
-cargo run -p PluginTestHost -- inspect ./target/debug/libPatientMaster.so
+cargo build --manifest-path Plugin-Platform/Cargo.toml -p PluginTestHost -p PluginWorker --locked
+cargo run --manifest-path Plugin-Platform/Cargo.toml -p PluginTestHost -- inspect ./target/debug/libPatientMaster.so
 ```
 
-Adjust the dynamic-library suffix for the target platform. See [`../../PluginTestHost/README.md`](../../PluginTestHost/README.md) for JSON scenarios, database fixtures and live DataSource mode.
+Adjust the dynamic-library suffix for the target platform. See [`../../Plugin-Platform/PluginTestHost/README.md`](../../Plugin-Platform/PluginTestHost/README.md) for JSON scenarios, database fixtures and live DataSource mode.
 
 ## Current ownership and contract invariants
 
 - `PatientMaster` is the fachlicher Eigentümer of patient master-data read/write behavior. `ProcessTracker` and other plugins may consume patient identifiers but should not absorb this ownership.
 - `PatientMaster` owns patient filtering at this API/use-case boundary and currently restricts row-count/list operations to the `PATIENTS` table.
 - The plugin is `PluginKind::Domain`; it is not the database provider. The database implementation is selected by `PluginHostInstance` using the `DataSource` kind.
-- ABI V2 (`2`), Plugin contract (`8`) and plugin package version (`0.5.3`) are separate version axes.
+- ABI V2 (`2`), Plugin contract (`9`) and plugin package version (`0.5.4`) are separate version axes.

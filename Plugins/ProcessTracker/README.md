@@ -7,7 +7,7 @@
 | Plugin kind | `Domain` |
 | Library type | `cdylib` |
 | ABI | Plugin ABI V2 (`2`) |
-| Manifest contract | version `8` |
+| Manifest contract | version `9` |
 | Manifest endpoints | 14 (all 14 are in the API startup-required route list) |
 
 `ProcessTracker` owns the process/form domain capability: process templates, patient process instances, form trees and fields, process-oriented patient views, dataset import/export, and form persistence. It is a Domain plugin, not a Rocket service and not a database-driver plugin.
@@ -62,7 +62,7 @@ The manifest is built in `src/Api/mod.rs` by `manifest()` and consumed by `Plugi
 | GET | `/exportDataset` | Exports a process dataset; `path` is required and optional `template` defaults to `false`. |
 | POST | `/importDataset` | Imports Base64-encoded JSON dataset data; `data` is required and optional `template` defaults to `false`. The payload is supplied as query parameters, not a JSON request body. |
 
-The manifest exposes the business fields as direct URL query parameters, matching the handler behavior. The two tree endpoints also use direct query parameters (`pid`, and optional `includeInactives` for the process-definition tree). `getProcessListById` requires `pid` only for patient-process lists (`template=false`); it is omitted for template lists. For backwards compatibility, handlers that previously accepted `query=<encoded business query>` continue to accept that wrapper format as well. Query values retain their original case (notably file-system paths and field option names); parameter names are matched case-insensitively. `importDataset` is query-based and does not consume a request body.
+The manifest exposes the business fields as direct URL query parameters, matching the handler behavior. The two tree endpoints also use direct query parameters (`pid`, and optional `includeInactives` for the process-definition tree). `getProcessListById` requires `pid` only for patient-process lists (`template=false`); it is omitted for template lists. For backwards compatibility, handlers that previously accepted `query=<encoded business query>` continue to accept legacy wrappers, including historical outer parameter names and an additional URL-encoding layer. Query values retain their original case (notably file-system paths and field option names); parameter names are matched case-insensitively. `importDataset` is query-based and does not consume a request body.
 
 ### Startup-required routes
 
@@ -127,15 +127,15 @@ The package builds a platform-specific dynamic library (`cdylib`). The repositor
 For an isolated test without starting `BackendSrv`, build the test host and worker and use the resulting library:
 
 ```bash
-cargo build -p PluginTestHost -p PluginWorker --locked
-cargo run -p PluginTestHost -- inspect ./target/debug/libProcessTracker.so
+cargo build --manifest-path Plugin-Platform/Cargo.toml -p PluginTestHost -p PluginWorker --locked
+cargo run --manifest-path Plugin-Platform/Cargo.toml -p PluginTestHost -- inspect ./target/debug/libProcessTracker.so
 ```
 
 Use the platform-specific library suffix (`.so`, `.dylib` or `.dll`). Scenario and live database options are documented in [`../../Plugin-Platform/PluginTestHost/README.md`](../../Plugin-Platform/PluginTestHost/README.md).
 
 ## Contract details to keep aligned
 
-- The current plugin package version is `2.0.1`; the logical manifest contract is SDK contract version `8`; the binary ABI remains version `2`.
+- The current plugin package version is `2.0.4`; the logical manifest contract is SDK contract version `9`; the binary ABI remains version `2`.
 - `GET /exportDataset` declares required `path` and optional `template`. `POST /importDataset` declares required `data` and optional `template`; it does not consume or deserialize a request body.
 - `GET /getTreeByProcessId` and `GET /getTreeByProcessValueId` are registered as separate manifest routes and both are required by the startup-readiness gate.
 - ProcessTracker is the fachliche Eigentümer of process/form tracking behavior; it consumes patient identity through identifiers/principal data but does not become the owner of patient master data.

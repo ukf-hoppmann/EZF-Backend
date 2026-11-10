@@ -7,7 +7,7 @@
 | Plugin-Typ | `Domain` |
 | Bibliothekstyp | `cdylib` |
 | ABI | Plugin ABI V2 (`2`) |
-| Manifest-Vertrag | Version `8` |
+| Manifest-Vertrag | Version `9` |
 | Manifest-Endpunkte | 14 (alle 14 stehen derzeit in der API-Startup-Required-Liste) |
 
 `ProcessTracker` besitzt die fachliche Prozess-/Formularfunktionalität: Prozessvorlagen, Patientenprozessinstanzen, Formularbäume und -felder, prozessorientierte Patienten-Views, Dataset-Import/-Export sowie Formularpersistierung. Es ist ein Domain-Plugin, kein Rocket-Service und kein Datenbanktreiber-Plugin.
@@ -62,7 +62,7 @@ Das Manifest wird in `src/Api/mod.rs` durch `manifest()` erzeugt. `PluginHost` u
 | GET | `/exportDataset` | Exportiert ein Prozess-Dataset; `path` ist verpflichtend, das optionale `template` hat den Default `false`. |
 | POST | `/importDataset` | Importiert Base64-kodierte JSON-Dataset-Daten; `data` ist verpflichtend, das optionale `template` hat den Default `false`. Die Nutzdaten werden als Query-Parameter und nicht als JSON-Request-Body übertragen. |
 
-Das Manifest stellt die Business-Felder als direkte URL-Query-Parameter bereit und entspricht damit dem Handler-Verhalten. Auch die beiden Tree-Endpunkte verwenden direkte Query-Parameter (`pid` sowie beim Prozessdefinitionsbaum das optionale `includeInactives`). Bei `getProcessListById` ist `pid` nur für Patientenprozesslisten (`template=false`) erforderlich; bei Vorlagenlisten (`template=true`) wird es weggelassen. Aus Gründen der Rückwärtskompatibilität akzeptieren die Handler weiterhin das frühere Format `query=<kodierte Business-Query>`. Query-Werte behalten ihre ursprüngliche Groß-/Kleinschreibung (insbesondere Dateisystempfade und Feld-Optionsnamen); Parameternamen werden ohne Beachtung der Groß-/Kleinschreibung erkannt. `importDataset` verwendet Query-Parameter und liest keinen Request-Body.
+Das Manifest stellt die Business-Felder als direkte URL-Query-Parameter bereit und entspricht damit dem Handler-Verhalten. Auch die beiden Tree-Endpunkte verwenden direkte Query-Parameter (`pid` sowie beim Prozessdefinitionsbaum das optionale `includeInactives`). Bei `getProcessListById` ist `pid` nur für Patientenprozesslisten (`template=false`) erforderlich; bei Vorlagenlisten (`template=true`) wird es weggelassen. Aus Gründen der Rückwärtskompatibilität akzeptieren die Handler weiterhin frühere Wrapper-Formate mit beliebigem äußerem Parameternamen und zusätzlicher URL-Kodierung. Query-Werte behalten ihre ursprüngliche Groß-/Kleinschreibung (insbesondere Dateisystempfade und Feld-Optionsnamen); Parameternamen werden ohne Beachtung der Groß-/Kleinschreibung erkannt. `importDataset` verwendet Query-Parameter und liest keinen Request-Body.
 
 ### Beim Startup erforderliche Routen
 
@@ -127,15 +127,15 @@ Das Package baut eine betriebssystemspezifische dynamische Bibliothek (`cdylib`)
 Für einen isolierten Test ohne Start von `BackendSrv` den Testhost und Worker bauen und die erzeugte Bibliothek verwenden:
 
 ```bash
-cargo build -p PluginTestHost -p PluginWorker --locked
-cargo run -p PluginTestHost -- inspect ./target/debug/libProcessTracker.so
+cargo build --manifest-path Plugin-Platform/Cargo.toml -p PluginTestHost -p PluginWorker --locked
+cargo run --manifest-path Plugin-Platform/Cargo.toml -p PluginTestHost -- inspect ./target/debug/libProcessTracker.so
 ```
 
-Die Bibliothekserweiterung ist plattformabhängig (`.so`, `.dylib` oder `.dll`). Szenario- und Live-Datenbankoptionen sind in [`../../Plugin-Platform/PluginTestHost/README.md`](../../Plugin-Platform/PluginTestHost/README.md) beschrieben.
+Die Bibliothekserweiterung ist plattformabhängig (`.so`, `.dylib` oder `.dll`). Szenario- und Live-Datenbankoptionen sind in [`../../Plugin-Platform/PluginTestHost/README_DE.md`](../../Plugin-Platform/PluginTestHost/README_DE.md) beschrieben.
 
 ## Vertragsdetails, die synchron bleiben müssen
 
-- Die aktuelle Paketversion ist `2.0.1`; der logische Manifest-Vertrag hat SDK-Version `8`; die binäre ABI bleibt Version `2`.
+- Die aktuelle Paketversion ist `2.0.4`; der logische Manifest-Vertrag hat SDK-Version `9`; die binäre ABI bleibt Version `2`.
 - `GET /exportDataset` deklariert `path` verpflichtend und `template` optional. `POST /importDataset` deklariert `data` verpflichtend und `template` optional; ein Request-Body wird nicht verarbeitet.
 - `GET /getTreeByProcessId` und `GET /getTreeByProcessValueId` sind als getrennte Manifest-Routen registriert und werden beide vom Startup-Readiness-Gate verlangt.
 - ProcessTracker ist der fachliche Eigentümer des Prozess-/Formular-Trackings. Er verwendet Patientenidentität über IDs/Principal-Daten, übernimmt aber nicht die fachliche Ownership der Patientenstammdaten.

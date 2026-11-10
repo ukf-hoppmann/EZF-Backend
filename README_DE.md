@@ -10,7 +10,9 @@ Das EZF-Backend ist ein Rust-Service mit einer Rocket-basierten REST-API und dyn
 |---|---|
 | Root-Cargo-Workspace | `EZF-Backend` |
 | Rust-Edition | 2024 |
-| Workspace-/Backend-Paketversion | `3.5.5` |
+| Workspace-/Backend-Paketversion | `3.5.6` |
+| Plugin-Platform-Workspace-Version | `1.0.3` |
+| Verschachtelte Plugin-SDK-Workspace-Version | `1.0.2` |
 | Plugin-ABI | ABI V2 (`PLUGIN_ABI_VERSION_V2 = 2`) |
 | Logischer Plugin-Vertrag | `PLUGIN_CONTRACT_VERSION = 9` (Host akzeptiert ältere v8-Manifeste ohne `description`) |
 | Host/Worker-IPC | Protokoll `1.0` |
@@ -121,7 +123,7 @@ flowchart TB
 
 Das SDK liegt im verschachtelten Git-Submodul `Plugin-Platform/Plugin-SDK` und besitzt einen eigenen Cargo-Workspace. Das Backend verwendet die SDK-Crates über lokale Path-Dependencies. `Plugin-Platform` ist selbst ein Git-Submodul mit eigenem Cargo-Workspace; das Root-Manifest schließt das Plattformverzeichnis von der automatischen Workspace-Erkennung aus. Ein Root-`[patch]` leitet die SDK-Git-Abhängigkeit von `VariantFilter` auf denselben lokalen SDK-Checkout um.
 
-Die Root-Git-Submodule sind `Plugin-Platform` und `Plugins/VariantFilter`; `Plugin-Platform` enthält das verschachtelte `Plugin-SDK`-Submodul auf Commit `f7ba132b2da273675d695984d947644cbb5a1d96`. `VariantFilter/Cargo.toml` pinnt seine eigenständige SDK-Abhängigkeit auf denselben Commit. Im Root-Workspace leitet der `[patch]`-Eintrag in `Cargo.toml` diese Git-Abhängigkeit auf `Plugin-Platform/Plugin-SDK/PluginContracts` um; dieses Crate verwendet wiederum die lokalen Pfadabhängigkeiten zu `DatabaseContracts` und `PluginAbi`. Damit besitzt jedes SDK-Crate im Root-Dependency-Graph nur eine Quellidentität.
+Die Root-Git-Submodule sind `Plugin-Platform` und `Plugins/VariantFilter`; `Plugin-Platform` enthält das verschachtelte `Plugin-SDK`-Submodul auf Commit `e7053b0e59b3345c006fcff4fa663eee3cc588d5`. `VariantFilter/Cargo.toml` pinnt seine eigenständige SDK-Abhängigkeit auf denselben Commit. Im Root-Workspace leitet der `[patch]`-Eintrag in `Cargo.toml` diese Git-Abhängigkeit auf `Plugin-Platform/Plugin-SDK/PluginContracts` um; dieses Crate verwendet wiederum die lokalen Pfadabhängigkeiten zu `DatabaseContracts` und `PluginAbi`. Damit besitzt jedes SDK-Crate im Root-Dependency-Graph nur eine Quellidentität.
 
 ## Anwendungskomposition und Startup
 
@@ -216,9 +218,9 @@ Die Database Capability wird von `PluginHostInstance` anhand der geladenen Plugi
 
 | Plugin | Paketversion | Typ | Manifest-Endpunkte | Aufgabe |
 |---|---:|---|---:|---|
-| `PatientMaster` | `0.5.3` | `Domain` | 3 | Patientenliste, Anzahl und Persistierung. Es ist der fachliche Eigentümer der Patientenstammdaten-Use-Cases. |
-| `ProcessTracker` | `2.0.1` | `Domain` | 14 | Prozessdefinitionen, Patientenprozessinstanzen, Formulare, Views, Dataset-Import/-Export und rekursive Formularpersistierung. |
-| `VariantFilter` | `0.9.9` | `Domain` | 3 | Sessionbezogenes Laden, Caching und Filtern von SNV-Daten. |
+| `PatientMaster` | `0.5.4` | `Domain` | 3 | Patientenliste, Anzahl und Persistierung. Es ist der fachliche Eigentümer der Patientenstammdaten-Use-Cases. |
+| `ProcessTracker` | `2.0.4` | `Domain` | 14 | Prozessdefinitionen, Patientenprozessinstanzen, Formulare, Views, Dataset-Import/-Export und rekursive Formularpersistierung. |
+| `VariantFilter` | `0.9.94` | `Domain` | 3 | Sessionbezogenes Laden, Caching und Filtern von SNV-Daten. |
 | `MolgenDB` | `2.1.0` | `DataSource` | 0 | MSSQL-Implementierung des neutralen Datenbankvertrags. |
 
 Alle Manifest-Endpunkte werden dynamisch registriert. Die API-Startup-Readiness-Liste in `UserApi/src/ApiHelper/ApiStartUp.rs` enthält 20 Methoden-/Pfadverträge: 3 PatientMaster-Routen, 14 ProcessTracker-Routen und 3 VariantFilter-Routen. Beide Prozessbaum-Routen (`GET /getTreeByProcessId` und `GET /getTreeByProcessValueId`) sind beim Startup erforderlich.
@@ -273,7 +275,7 @@ git submodule update --init --recursive
 
 Nützliche paketbezogene Befehle:
 
-Die Root-`Cargo.lock` ist die einzige Lockdatei des Backend-Root-Workspaces. Nach Änderungen an Dependencies oder SDK-Quellpins `cargo generate-lockfile` ausführen, `cargo tree -d` prüfen und die geprüfte Lockdatei committen. CI- und Release-Builds sollen `--locked` verwenden; Docker-Builds führen bewusst kein `cargo update` aus.
+Der Backend-Root-Workspace verwendet die Root-`Cargo.lock`. `Plugin-Platform` ist ein separater Cargo-Workspace mit eigener `Plugin-Platform/Cargo.lock`; das verschachtelte `Plugin-SDK` ist von beiden Workspaces ausgeschlossen und besitzt einen eigenen Workspace. Bei Änderungen an Dependencies oder SDK-Quellpins muss die Lockdatei des jeweils geänderten Workspaces neu erzeugt und geprüft werden; anschließend den Dependency-Graph mit `cargo tree -d` kontrollieren. CI- und Release-Builds des Root-Workspaces sollen `--locked` verwenden; Docker-Builds sollen kein `cargo update` ausführen. Die Lockfiles unter `Infrastructure/`, `UseCases/` und `UserApi/` werden bei Aufrufen aus dem Backend-Root-Workspace nicht verwendet.
 
 ```bash
 # Backend-Binary und Abhängigkeiten
@@ -282,16 +284,22 @@ cargo build -p BackendSrv --locked
 # Dynamische Plugin-Bibliotheken
 cargo build -p PatientMaster -p ProcessTracker -p MolgenDB -p VariantFilter --locked
 
-# Process-Worker und eigenständiger Testhost
-cargo build -p PluginWorker -p PluginTestHost --locked
+# Process-Worker (ist auch Mitglied des Backend-Root-Workspaces)
+cargo build -p PluginWorker --locked
 
-# Workspace-Tests
+# Der eigenständige PluginTestHost gehört zum separaten Plugin-Platform-Workspace
+cargo build --manifest-path Plugin-Platform/Cargo.toml -p PluginTestHost --locked
+
+# Tests des Backend-Root-Workspaces
 cargo test --workspace --locked
+
+# Tests des Platform-Workspaces (aus dem Backend-Root)
+cargo test --manifest-path Plugin-Platform/Cargo.toml --workspace --locked
 ```
 
 Einige Integrationstests sind absichtlich ignoriert, solange keine bereitgestellten Plugin-Bibliotheken und keine erreichbare MSSQL-Datenbank verfügbar sind. MolgenDB-Tests, die nur Config-Parsing und Placeholder-Auflösung prüfen, benötigen keine Produktivdatenbank. Jedes dynamische Plugin wird als `cdylib` gebaut; die Deployment-Skripte kopieren die Bibliotheken und pluginlokalen Konfigurationsdateien in die oben dargestellte Struktur.
 
-Für den eigenständigen Plugin-Testhost siehe [`PluginTestHost/README.md`](PluginTestHost/README.md). Er unterstützt `inspect`, `call` und szenariobasierte `test`-Kommandos, Datenbank-Mocks sowie einen explizit konfigurierten Live-DataSource-Modus.
+Die wiederverwendbaren Runtime-Komponenten sind in der [Plugin-Platform-Übersicht](Plugin-Platform/README_DE.md) beschrieben. Der eigenständige Testhost gehört zu diesem separaten Workspace; siehe [`PluginTestHost/README_DE.md`](Plugin-Platform/PluginTestHost/README_DE.md). Er unterstützt `inspect`, `call` und szenariobasierte `test`-Kommandos, Datenbank-Mocks sowie einen explizit konfigurierten Live-DataSource-Modus.
 
 ## Aktuelle Hinweise zu Quellcode-/Vertragsabweichungen
 
@@ -299,7 +307,7 @@ Die folgenden Punkte beschreiben den Ist-Zustand im Quellcode und sind nicht als
 
 1. **Abweichender PatientMaster-Request-Body-Vertrag:** `Plugins/PatientMaster/src/Api/mod.rs` beschreibt und zeigt für `POST /persistPatient` derzeit ein Payload vom Typ `LoadRequest { patient_ids }`; der Handler deserialisiert dagegen `WrapupPatient` mit `is_new` und `patient_core`. Das Deserialisierungsverhalten des Handlers ist die tatsächlich ausgeführte Implementierung; sowohl Body-Beschreibung als auch Beispiel im Manifest müssen im Quellcode korrigiert werden.
 2. **ProcessTracker-Export-/Import-Query-Verarbeitung:** `GET /exportDataset` ist mit dem GET-Deskriptor und `POST /importDataset` mit dem POST-Helper registriert. Beide Handler beziehen `path` bzw. `data` aktuell aus dem `query`-Vertrag und deserialisieren `request.body` nicht; Aufrufer müssen daher den Query-basierten Handler-Vertrag verwenden.
-3. **SDK-Quellidentität:** Der Root-Workspace leitet die gepinnte Git-Abhängigkeit von `VariantFilter` auf das ausgecheckte SDK-Submodul um. Bei SDK-Updates müssen das verschachtelte SDK-Submodul und der unveränderliche `VariantFilter`-Pin gemeinsam aktualisiert und anschließend die zentrale Root-`Cargo.lock` neu erzeugt und geprüft werden.
+3. **SDK-Quellidentität:** Der Root-Workspace leitet die gepinnte Git-Abhängigkeit von `VariantFilter` auf das ausgecheckte SDK-Submodul um. Bei SDK-Updates müssen das verschachtelte SDK-Submodul und der unveränderliche `VariantFilter`-Pin gemeinsam aktualisiert und anschließend die Backend-Root-`Cargo.lock` neu erzeugt und geprüft werden. Der separate Plugin-Platform-Workspace verwendet `Plugin-Platform/Cargo.lock`.
 4. **Datenbank-Konfigurationsfelder:** `MolgenDB` deserialisiert mehrere Kompatibilitäts-/Konfigurationsfelder, die im aktuellen Connector-Pfad nicht verwendet werden. Eine feldgenaue Beschreibung steht in [`Plugins/Database/MolgenDB/README.md`](Plugins/Database/MolgenDB/README.md).
 
 ## Weiterführende Dokumentation
@@ -311,5 +319,7 @@ Die folgenden Punkte beschreiben den Ist-Zustand im Quellcode und sind nicht als
 - [ProcessTracker-Plugin](Plugins/ProcessTracker/README_DE.md)
 - [PatientMaster-Plugin](Plugins/PatientMaster/README_DE.md)
 - [MolgenDB-DataSource-Plugin](Plugins/Database/MolgenDB/README_DE.md)
+- [Plugin-Platform](Plugin-Platform/README_DE.md)
 - [Plugin-SDK](Plugin-Platform/Plugin-SDK/README_DE.md)
-- [Eigenständiger PluginTestHost](Plugin-Platform/PluginTestHost/README.md)
+- [Eigenständiger PluginTestHost](Plugin-Platform/PluginTestHost/README_DE.md)
+- [Plugin-Worker](Plugin-Platform/PluginWorker/README_DE.md)

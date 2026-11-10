@@ -45,7 +45,7 @@ Begleitend:
 
 ## k6 installieren
 
-Der Runner meldet jetzt explizit, wenn `k6` fehlt. Unter Debian/Ubuntu reicht:
+Die Installationsbefehle werden im Verzeichnis `perf_load_testing/` ausgeführt. Der Runner meldet jetzt explizit, wenn `k6` fehlt. Unter Debian/Ubuntu reicht:
 
 ```bash
 ./install-k6.sh
@@ -63,10 +63,11 @@ Offizielle Installationswege gibt es auch über APT, DNF/YUM, Homebrew, Windows 
 ## Schnellstart
 
 ```bash
-cd loadtest
+cd perf_load_testing
 
 export BASE_URL='http://127.0.0.1:8081'
-export SID_TOKEN='...'
+export SID_TOKENS_FILE='/absolute/path/to/sid-tokens.txt'  # different valid sid_token per VU
+export REFRESH_SID_TOKEN='...'  # separate session close to expiry for auth-refresh
 
 # persistPatient benötigt einen bekannten, isolierten Testpatienten.
 export PERSIST_PATIENT_BODY_FILE="$PWD/fixtures/persist-patient.json"
@@ -75,7 +76,7 @@ export PATIENT_ID='...'
 ./k6/run-matrix.sh
 ```
 
-Das führt standardmäßig die nicht-destruktiven bzw. read-orientierten Endpunkte aus.
+Das Standardprofil verwendet die Session-Authentifizierung und benötigt für reguläre Endpunkte einen eigenen gültigen Session-Cookie je VU (mindestens so viele Einträge wie die höchste Laststufe). `auth-refresh` verwendet separat `REFRESH_SID_TOKEN` bzw. `REFRESH_SID_TOKENS[_FILE]`; dort ist das gezielte Teilen einer Session Teil des Tests. Das Standardprofil enthält `persistPatient`; deshalb muss `PERSIST_PATIENT_BODY_FILE` auf einen isolierten Testpatienten und einen für den Test geeigneten idempotenten Payload zeigen.
 
 ## API-seitige Backpressure vor `spawn_blocking`
 
@@ -201,13 +202,17 @@ Nur mit isolierter Testdatenbank verwenden.
 
 ## Einzelnen Endpoint testen
 
+Für reguläre Session-Authentifizierung braucht auch dieser Test einen eigenen gültigen Cookie je VU:
+
 ```bash
+export SID_TOKENS_FILE='/absolute/path/to/sid-tokens.txt'
+
 TARGET_ENDPOINT=getPatientList \
 VUS=500 \
 HOLD_SECONDS=60 \
 RAMP_SECONDS=15 \
 BASE_URL="$BASE_URL" \
-SID_TOKEN="$SID_TOKEN" \
+SID_TOKENS_FILE="$SID_TOKENS_FILE" \
 k6 run k6/endpoint.js
 ```
 
@@ -341,7 +346,7 @@ export BACKEND_LOG_FILE="$EZFBACKEND_HOME/log/backend.log"
 
 `EZF_MSSQL_POOL_VALIDATION_INTERVAL_SECS=0` erhält das bisherige Verhalten: bei jeder Ausleihe wird `SELECT 1` ausgeführt. Ein positiver Wert, z. B. `30`, prüft eine Pool-Verbindung bei normaler Wiederverwendung erst erneut, wenn sie mindestens 30 Sekunden im Pool unbenutzt lag. Nach einem fehlgeschlagenen DB-Aufruf wird die nächste Ausleihe unabhängig von der Frist validiert; schlägt die Transaktionsbereinigung fehl, wird die Verbindung verworfen. Dieser Schalter ist zunächst für einen kontrollierten A/B-Test gedacht; bevor ein positiver Wert produktiv verwendet wird, müssen Fehler-/Reconnect-Verhalten und Resultate unter realer Last validiert werden.
 
-Baseline-Lauf (10/25/50 VUs dienen dazu, den Beginn der Sättigung zu erkennen; 100/250/500/1000 sind die gewünschten höheren Stufen):
+Fokussierter DB-Latenz-Baseline-Lauf (der Runner verwendet standardmäßig 1/2/4/8/10/16/24/32 VUs):
 
 ```bash
 cd perf_load_testing
@@ -388,7 +393,7 @@ results/getPatientList-db/<RUN_LABEL>/
   db-<VUs>.csv            # SQL-Server-DMV-Samples, falls DB_SERVER/DB_NAME gesetzt
 ```
 
-Die Standardmatrix ist `10 25 50 100 250 500 1000`; per `LOADS='100 250 500 1000'` lässt sie sich auf genau die vier höheren Stufen reduzieren. `SID_TOKEN` genügt für einen einzelnen Test-Session-Cookie; `SID_TOKENS` kann eine kommaseparierte Liste mehrerer gültiger Test-Sessions enthalten, um einen einzelnen Cookie nicht für alle VUs gemeinsam zu verwenden. Ein Performance-SLO lässt sich optional über `P95_THRESHOLD_MS=5000` setzen. Ohne diesen Parameter bricht k6 den Kapazitätstest nicht allein deshalb ab, weil p95 bei Überlast zu hoch wird.
+Die Standardmatrix dieses fokussierten DB-Latenztests ist `1 2 4 8 10 16 24 32`; Standarddauer sind 20 Sekunden je Stufe mit 5 Sekunden Warm-up. Ein einzelner `SID_TOKEN` wird absichtlich von allen VUs geteilt. Dies gilt nur für `run-parallel-latency.sh` bzw. den kompatiblen Einstiegspunkt `run-getpatient-matrix.sh`, nicht für die reguläre k6-Lastmatrix. Für das reguläre Session-Profil sind unabhängige Cookies über `SID_TOKENS_FILE` oder `SID_TOKENS` erforderlich.
 
 ## Verifizierter Timing-Lauf für `getPatientList`
 
@@ -432,9 +437,9 @@ export EZFBACKEND_HOME="$PWD"
 export BACKEND_LOG_FILE="$EZFBACKEND_HOME/log/backend.log"
 export BACKEND_CONSOLE_LOG_FILE="$PWD/perf_load_testing/results/backend-console.log"
 export BACKEND_PID=12345  # durch den zuvor ausgegebenen Backend-PID ersetzen
-export SID_TOKEN='...'    # gültiger Test-Session-Token
+export SID_TOKEN='...'    # gültiger Test-Session-Token; dieser fokussierte DB-Test teilt ihn bewusst
 
-LOADS="100" ./perf_load_testing/k6/run-getpatient-matrix.sh
+LOADS="1 2 4 8 10 16 24 32" ./perf_load_testing/k6/run-getpatient-matrix.sh
 ```
 
 Der Wrapper verwendet `exec`, damit `BACKEND_PID` auf den eigentlichen Backend-Prozess zeigt.

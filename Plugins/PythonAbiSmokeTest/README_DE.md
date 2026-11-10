@@ -27,7 +27,7 @@ Falls CMake eine andere Python-Installation wählen soll, kann `Python3_ROOT_DIR
 ## Echter Test über den Rust PluginHost
 
 ```bash
-EZF_RUN_PYTHON_PLUGIN_ABI_TEST=1 cargo test -p PluginHost --test python_plugin_abi -- --nocapture
+EZF_RUN_PYTHON_PLUGIN_ABI_TEST=1 cargo test --manifest-path Plugin-Platform/Cargo.toml -p PluginHost --test python_plugin_abi -- --nocapture
 ```
 
 Der Test baut die Shared Library, erzeugt eine explizite `PluginHostInstance` und lädt sie mit `host.load_plugin_file(...)`. Anschließend ruft er `GET /python-abi-smoke/ping` durch den echten ABI-V2-Aufrufpfad auf, validiert die JSON-Antwort und entlädt das Plugin.
@@ -51,4 +51,4 @@ Der Test baut die Shared Library, erzeugt eine explizite `PluginHostInstance` un
 - Kein Datenbankzugriff; absichtlich nur ein Smoke-Test.
 - Der CPython-Interpreter wird mit isolierter Konfiguration initialisiert (keine Übernahme von `PYTHONHOME`, `PYTHONPATH` oder `sitecustomize`) und beim Plugin-Unload nicht finalisiert. So kann ein einzelnes dynamisches Plugin keinen gemeinsam verwendeten Interpreter versehentlich beenden.
 - Die GIL serialisiert Python-Ausführung typischerweise; dieses Beispiel prüft die ABI-Kompatibilität, nicht Python-Parallelität oder Performance.
-- Die Manifest-Vertragsversion (`8`) muss bei Änderungen an `PLUGIN_CONTRACT_VERSION` mit aktualisiert werden.
+- Die Manifest-Vertragsversion (`8`) ist hier absichtlich ein Legacy-Kompatibilitätstest: Der Host akzeptiert v8-Manifeste ohne `description`, während neue reguläre Plugins Contract `9` verwenden. Nur wenn dieser Test nicht mehr gezielt die Rückwärtskompatibilität prüfen soll, muss die Konstante zusammen mit Manifest und C++-/Python-Spiegel aktualisiert werden.

@@ -7,7 +7,7 @@
 | Plugin-Typ | `Domain` |
 | Bibliothekstyp | `cdylib` |
 | ABI | Plugin ABI V2 (`2`) |
-| Manifest-Vertrag | Version `8` |
+| Manifest-Vertrag | Version `9` |
 | Manifest-Endpunkte | 3 |
 
 `PatientMaster` ist der fachliche Eigentümer des Patientenstammdaten-Verhaltens in diesem Repository. Es besitzt die Use Cases für Patientenliste, Patientenzähler und Patientenpersistierung einschließlich Patientendomänen-Typen, Filtersemantik, SQL-Adapter-Assets und Endpoint-Vertrag. Diese Use Cases sind im Plugin `Plugins/PatientMaster` implementiert und nicht Bestandteil der generischen `UseCases`-Crate.
@@ -53,7 +53,7 @@ Dies ist die Aufrufrichtung aus dem Quellcode. Der `Molgen*`-Adaptername identif
 | GET | `/getPatientList` | Liefert Patientendatensätze und ihre Identifier. | Verpflichtend `table=PATIENTS`; optionaler Base64-kodierter Parameter `filter`. |
 | POST | `/persistPatient` | Persistiert einen Patienten und liefert `204 No Content`. | JSON-Body, den der Handler als `WrapupPatient` deserialisiert. |
 
-Der GET-Vertrag stellt `table` und `filter` als direkte URL-Query-Parameter bereit (z. B. `?table=PATIENTS&filter=<base64>`). `table` ist verpflichtend und die aktuelle Implementierung akzeptiert ausschließlich `PATIENTS` (ohne Beachtung der Groß-/Kleinschreibung). Ein übergebener `filter` wird Base64-dekodiert und als `FilterContracts::FilterRoot` deserialisiert; ohne Filter wird der Default-/Leerfilter verwendet. Aus Kompatibilitätsgründen akzeptiert der Handler weiterhin das bisherige Wrapper-Format `?query=table%3DPATIENTS%26filter%3D...`.
+Der GET-Vertrag stellt `table` und `filter` als direkte URL-Query-Parameter bereit (z. B. `?table=PATIENTS&filter=<base64>`). `table` ist verpflichtend und die aktuelle Implementierung akzeptiert ausschließlich `PATIENTS` (ohne Beachtung der Groß-/Kleinschreibung). Ein übergebener `filter` wird Base64-dekodiert und als `FilterContracts::FilterRoot` deserialisiert; ohne Filter wird der Default-/Leerfilter verwendet. Aus Kompatibilitätsgründen akzeptiert der Handler weiterhin frühere Wrapper-Formate, darunter `?query=table%3DPATIENTS%26filter%3D...`, historische äußere Parameternamen und eine zusätzliche URL-Kodierungsebene.
 
 Der tatsächliche `persistPatient`-Handler erwartet folgende Struktur:
 
@@ -159,15 +159,15 @@ Das Package wird als betriebssystemspezifische `cdylib` gebaut. Die Repository-B
 Zum Inspizieren der Bibliothek ohne Backend-Start:
 
 ```bash
-cargo build -p PluginTestHost -p PluginWorker --locked
-cargo run -p PluginTestHost -- inspect ./target/debug/libPatientMaster.so
+cargo build --manifest-path Plugin-Platform/Cargo.toml -p PluginTestHost -p PluginWorker --locked
+cargo run --manifest-path Plugin-Platform/Cargo.toml -p PluginTestHost -- inspect ./target/debug/libPatientMaster.so
 ```
 
-Die dynamische Bibliothekserweiterung ist plattformabhängig. JSON-Szenarien, Database Fixtures und der Live-DataSource-Modus sind in [`../../PluginTestHost/README.md`](../../PluginTestHost/README.md) beschrieben.
+Die dynamische Bibliothekserweiterung ist plattformabhängig. JSON-Szenarien, Database Fixtures und der Live-DataSource-Modus sind in [`../../Plugin-Platform/PluginTestHost/README_DE.md`](../../Plugin-Platform/PluginTestHost/README_DE.md) beschrieben.
 
 ## Aktuelle Ownership- und Vertragsinvarianten
 
 - `PatientMaster` ist der fachliche Eigentümer des Lese-/Schreibverhaltens der Patientenstammdaten. `ProcessTracker` und andere Plugins können Patienten-Identifier nutzen, sollen diese Ownership aber nicht übernehmen.
 - `PatientMaster` besitzt die Filtersemantik an dieser API-/Use-Case-Grenze und beschränkt Row-Count-/Listenoperationen aktuell auf die Tabelle `PATIENTS`.
 - Das Plugin hat `PluginKind::Domain` und ist nicht der Datenbankprovider. Die Datenbankimplementierung wird von `PluginHostInstance` anhand des Typs `DataSource` ausgewählt.
-- ABI V2 (`2`), Plugin-Vertrag (`8`) und Paketversion des Plugins (`0.5.3`) sind getrennte Versionsachsen.
+- ABI V2 (`2`), Plugin-Vertrag (`9`) und Paketversion des Plugins (`0.5.4`) sind getrennte Versionsachsen.

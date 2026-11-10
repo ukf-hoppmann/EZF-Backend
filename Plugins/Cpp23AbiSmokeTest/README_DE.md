@@ -41,7 +41,7 @@ Die erzeugte Bibliothek heißt plattformabhängig:
 Am einfachsten ist der dedizierte Rust-Integrationstest. Er kompiliert das C++-Plugin mit CMake, erzeugt eine explizite `PluginHostInstance`, lädt die Shared Library mit `host.load_plugin_file(...)`, ruft den Endpoint über die echte Rust-ABI auf, kontrolliert die JSON-Antwort und entlädt das Plugin wieder.
 
 ```bash
-EZF_RUN_CPP23_PLUGIN_ABI_TEST=1 cargo test -p PluginHost --test cpp23_plugin_abi -- --nocapture
+EZF_RUN_CPP23_PLUGIN_ABI_TEST=1 cargo test --manifest-path Plugin-Platform/Cargo.toml -p PluginHost --test cpp23_plugin_abi -- --nocapture
 ```
 
 Ohne `EZF_RUN_CPP23_PLUGIN_ABI_TEST=1` überspringt dieser Zusatztest den C++-Build, damit die normalen Rust-Tests keine CMake-/C++-Abhängigkeit bekommen.
@@ -67,5 +67,5 @@ Port und Cookie-Namen an die lokale Backend-Konfiguration anpassen. Der HTTP-Auf
 - Das Beispiel spiegelt die C-kompatiblen Strukturen aus `PluginAbi/src/lib.rs` nach. **Es gehen keine `std::string`, STL-Container, Exceptions oder C++-Objekte über die ABI-Grenze.**
 - Der PluginHost besitzt die Ausführung und den Lebenszyklus. Die Bibliothek stellt eine C-kompatible VTable bereit und gibt ihre Antwortpuffer über `free_buffer` selbst frei.
 - Die optionale ABI-V2-Raw-Response-Erweiterung ist aktiviert. Damit prüft das Beispiel den aktuellen, effizienten `handle_endpoint_raw`-Pfad mit getrennten Metadaten- und Body-Puffern; der ursprüngliche `handle_endpoint`-Callback bleibt als Kompatibilitätsfallback implementiert.
-- `kPluginContractVersion` muss der Konstante `PluginContracts::ApiContract::PLUGIN_CONTRACT_VERSION` entsprechen. Aktuell ist der Wert `8`; bei Änderung des Host-Vertrags muss er angepasst werden.
+- `kPluginContractVersion` muss der Konstante `PluginContracts::ApiContract::PLUGIN_CONTRACT_VERSION` entsprechen. Der Wert `8` ist hier absichtlich als Legacy-Kompatibilitätstest festgelegt; aktuelle reguläre Plugins verwenden Contract `9`. Wird der Test künftig nicht mehr für Contract-v8-Rückwärtskompatibilität verwendet, müssen Header und Manifest gemeinsam angepasst werden.
 - Dieses Beispiel bietet absichtlich keine Datenbankfunktion an. Der Endpoint dient nur zum Nachweis des Load-, Manifest-, Request-, Response- und Unload-Pfads.
