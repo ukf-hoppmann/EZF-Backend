@@ -167,6 +167,7 @@ dependencies = [
  "PluginExecutionCore",
  "PluginHost",
  "PluginIpc",
+ "libc",
  "serde",
  "serde_json",
 ]
