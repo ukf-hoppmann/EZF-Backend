@@ -1,6 +1,6 @@
 [package]
 name = "UserApi"
-version = "3.5.7"
+version = "3.5.8"
 edition = "2024"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
 description = "Backend service for domain specific use cases"
@@ -18,7 +18,6 @@ component-test-auth = []
 PluginHost = {path = "../Plugin-Platform/PluginHost"}
 PluginContracts = {path = "../Plugin-Platform/Plugin-SDK/PluginContracts"}
 ApplicationConfig = { path = "../ApplicationConfig" }
-Infrastructure = {path = "../Infrastructure"}
 UseCases = {path = "../UseCases"}
 function_name = "0.3.0"
 serde = { version = "1.0", features = ["derive"] }
@@ -42,3 +41,6 @@ form_urlencoded = "1.2.2"
 openssl = { version = "0.10.68", features = ["vendored"] }
 tokio = { version = "1", features = ["fs", "rt"] }
 sha2 = "0.10"
+
+[dev-dependencies]
+Infrastructure = {path = "../Infrastructure"}

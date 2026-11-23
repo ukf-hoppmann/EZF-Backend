@@ -214,24 +214,23 @@ Im In-Process-Modus können Plugin-Calls innerhalb der Worker- und Admission-Lim
 
 Die Database Capability wird von `PluginHostInstance` anhand der geladenen Plugins mit Manifest-Kind `DataSource` ausgewählt. Die aktuelle Komposition erwartet genau ein solches Plugin. Domain-Plugins übermitteln `DatabaseContracts`-Requests über die Host-Capability; sie linken nicht gegen MolgenDB und bauen keine eigene MolgenDB-Verbindung auf.
 
-## Plugin-Inventar und aktuelle API-Oberfläche
+## Plugin-Inventar
 
-| Plugin           | Paketversion | Typ          | Manifest-Endpunkte | Aufgabe                                                                                                                       |
-| ---------------- | -----------: | ------------ | -----------------: | ----------------------------------------------------------------------------------------------------------------------------- |
-| `PatientMaster`  |      `0.5.4` | `Domain`     |                  3 | Patientenliste, Anzahl und Persistierung. Es ist der fachliche Eigentümer der Patientenstammdaten-Use-Cases.                  |
-| `ProcessTracker` |      `2.0.4` | `Domain`     |                 14 | Prozessdefinitionen, Patientenprozessinstanzen, Formulare, Views, Dataset-Import/-Export und rekursive Formularpersistierung. |
-| `VariantFilter`  |     `0.9.94` | `Domain`     |                  3 | Sessionbezogenes Laden, Caching und Filtern von SNV-Daten.                                                                    |
-| `MolgenDB`       |      `2.1.0` | `DataSource` |                  0 | MSSQL-Implementierung des neutralen Datenbankvertrags.                                                                        |
+| Plugin           | Paketversion | Typ          | Aufgabe                                                                                                                       |
+| ---------------- | -----------: | ------------ | ----------------------------------------------------------------------------------------------------------------------------- |
+| `PatientMaster`  |      `0.5.4` | `Domain`     | Patientenliste, Anzahl und Persistierung. Es ist der fachliche Eigentümer der Patientenstammdaten-Use-Cases.                  |
+| `ProcessTracker` |      `2.0.4` | `Domain`     | Prozessdefinitionen, Patientenprozessinstanzen, Formulare, Views, Dataset-Import/-Export und rekursive Formularpersistierung. |
+| `VariantFilter`  |     `0.9.94` | `Domain`     | Sessionbezogenes Laden und Filtern von SNV-Daten.                                                                             |
+| `MolgenDB`       |      `2.1.0` | `DataSource` | MSSQL-Implementierung des neutralen Datenbankvertrags.                                                                        |
 
-Alle Manifest-Endpunkte werden dynamisch registriert. Die API-Startup-Readiness-Liste in `UserApi/src/ApiHelper/ApiStartUp.rs` enthält 20 Methoden-/Pfadverträge: 3 PatientMaster-Routen, 14 ProcessTracker-Routen und 3 VariantFilter-Routen. Beide Prozessbaum-Routen (`GET /getTreeByProcessId` und `GET /getTreeByProcessValueId`) sind beim Startup erforderlich.
+Plugin-Endpunkte werden dynamisch registriert. Die API-Startup-Readiness-Prüfung validiert die erforderlichen Methoden-/Pfadverträge und den Health-Zustand der zugehörigen Plugins. Beide Prozessbaum-Routen (`GET /getTreeByProcessId` und `GET /getTreeByProcessValueId`) sind beim Startup erforderlich.
 
-### Beim API-Startup erforderliche Methoden-/Pfadverträge
+### Ausgewählte beim API-Startup erforderliche Methoden-/Pfadverträge
 
 | Plugin         | Erforderliche Routen                                                                                                                                                                                                                                                                                                                                                                               |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | PatientMaster  | `GET /getTableRowCount`, `GET /getPatientList`, `POST /persistPatient`                                                                                                                                                                                                                                                                                                                             |
 | ProcessTracker | `GET /getTreeByProcessId`, `GET /getTreeByProcessValueId`, `GET /getProcessListById`, `GET /getProcessById`, `GET /getFormById`, `GET /getRecursiveFormById`, `GET /getFieldExtension`, `GET /getViewByProcessIdRowCount`, `GET /getViewByProcessId`, `GET /exportDataset`, `POST /importDataset`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistRecursiveProcessForm` |
-| VariantFilter  | `GET /getSnvCache`, `POST /filterSnvData`, `POST /loadSnvData`                                                                                                                                                                                                                                                                                                                                     |
 
 Die erforderliche Menge wird über HTTP-Methode und Pfad im Katalog geprüft, nicht über einen fest codierten Plugin-Namen. Zusätzlich wird der Health-Zustand jedes Plugins geprüft, das eine dieser Routen bereitstellt.
 

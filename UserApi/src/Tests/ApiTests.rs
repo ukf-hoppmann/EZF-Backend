@@ -580,7 +580,7 @@ mod tests {
         // Dynamic plugin route passes through the shared auth/authorization guards. An empty
         // cache may legitimately be 404, but the synthetic session must not be rejected.
         let plugin_response = client
-            .get("/getSnvCache")
+            .get("/getPatientList")
             .header(Header::new("Cookie", cookie_pair))
             .dispatch();
         assert!(

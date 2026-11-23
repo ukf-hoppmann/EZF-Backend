@@ -214,24 +214,23 @@ In in-process mode, calls can execute concurrently within the plugin runtime's w
 
 The database capability is selected by `PluginHostInstance` from loaded plugins whose manifest kind is `DataSource`. The current composition expects exactly one such plugin. Domain plugins send `DatabaseContracts` requests through the host capability; they do not link to or construct a MolgenDB connection.
 
-## Plugin inventory and current API surface
+## Plugin inventory
 
-| Plugin           | Package version | Kind         | Manifest endpoints | Role                                                                                                                |
-| ---------------- | --------------: | ------------ | -----------------: | ------------------------------------------------------------------------------------------------------------------- |
-| `PatientMaster`  |         `0.5.4` | `Domain`     |                  3 | Patient list, count and persistence. It is the fachlicher Eigentümer of patient master-data use cases.              |
-| `ProcessTracker` |         `2.0.4` | `Domain`     |                 14 | Process definitions, patient process instances, forms, views, dataset import/export and recursive form persistence. |
-| `VariantFilter`  |        `0.9.94` | `Domain`     |                  3 | Session-scoped SNV load/cache/filter operations.                                                                    |
-| `MolgenDB`       |         `2.1.0` | `DataSource` |                  0 | MSSQL implementation of the neutral database contract.                                                              |
+| Plugin           | Package version | Kind         | Role                                                                                                                |
+| ---------------- | --------------: | ------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `PatientMaster`  |         `0.5.4` | `Domain`     | Patient list, count and persistence. It is the fachlicher Eigentümer of patient master-data use cases.              |
+| `ProcessTracker` |         `2.0.4` | `Domain`     | Process definitions, patient process instances, forms, views, dataset import/export and recursive form persistence. |
+| `VariantFilter`  |        `0.9.94` | `Domain`     | Session-scoped SNV data loading and filtering.                                                                       |
+| `MolgenDB`       |         `2.1.0` | `DataSource` | MSSQL implementation of the neutral database contract.                                                              |
 
-All manifest endpoints are registered dynamically. The API startup readiness list in `UserApi/src/ApiHelper/ApiStartUp.rs` contains 20 method/path contracts: 3 PatientMaster routes, 14 ProcessTracker routes and 3 VariantFilter routes. Both process-tree routes (`GET /getTreeByProcessId` and `GET /getTreeByProcessValueId`) are startup-required.
+Plugin endpoints are registered dynamically. API startup readiness validates the required method/path contracts and the health of their owning plugins. Both process-tree routes (`GET /getTreeByProcessId` and `GET /getTreeByProcessValueId`) are required at startup.
 
-### Required API method/path contracts
+### Selected required API method/path contracts
 
 | Plugin         | Required routes                                                                                                                                                                                                                                                                                                                                                                                    |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | PatientMaster  | `GET /getTableRowCount`, `GET /getPatientList`, `POST /persistPatient`                                                                                                                                                                                                                                                                                                                             |
 | ProcessTracker | `GET /getTreeByProcessId`, `GET /getTreeByProcessValueId`, `GET /getProcessListById`, `GET /getProcessById`, `GET /getFormById`, `GET /getRecursiveFormById`, `GET /getFieldExtension`, `GET /getViewByProcessIdRowCount`, `GET /getViewByProcessId`, `GET /exportDataset`, `POST /importDataset`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistRecursiveProcessForm` |
-| VariantFilter  | `GET /getSnvCache`, `POST /filterSnvData`, `POST /loadSnvData`                                                                                                                                                                                                                                                                                                                                     |
 
 The required list is based on method and path lookup in the catalog, not a hard-coded plugin-name check. The health of every plugin that owns one of those routes is also checked.
 

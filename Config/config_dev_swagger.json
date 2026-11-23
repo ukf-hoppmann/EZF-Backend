@@ -19,7 +19,7 @@
     [{ "key": "/persistrecursiveprocessform" }, "WhiteList"],
     [{ "key": "/persistpatient" }, "WhiteList"],
     [{ "key": "/loadsnvdata" }, "WhiteList"],
-    [{ "key": "/getsnvcache" }, "WhiteList"],
+    [{ "key": "/getsnvtable" }, "WhiteList"],
     [{ "key": "/filtersnvdata" }, "WhiteList"],
     [{ "key": "/getformbyid" }, "ResourceTemplateBlackList"],
     [

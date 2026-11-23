@@ -60,9 +60,6 @@ pub const REQUIRED_API_ENDPOINTS: &[(PluginHttpMethod, &str)] = &[
     (PluginHttpMethod::Post, "/persistProcessTemplate"),
     (PluginHttpMethod::Post, "/persistProcessForm"),
     (PluginHttpMethod::Post, "/persistRecursiveProcessForm"),
-    (PluginHttpMethod::Get, "/getSnvCache"),
-    (PluginHttpMethod::Post, "/filterSnvData"),
-    (PluginHttpMethod::Post, "/loadSnvData"),
 ];
 
 pub fn missing_required_api_endpoints(catalog: &PluginCatalog) -> Vec<String> {

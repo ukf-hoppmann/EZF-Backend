@@ -21,8 +21,10 @@ serde_json = "1.0"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "time"] }
 async-std = { version = "1", features = ["attributes"] }
 uuid = { version = "1.8.0", features = ["v4", "serde"] }
-sqlx = { version = "0.8", default-features = false, features = ["macros", "chrono", "uuid"] }
 tiberius = { version = "0.12.3", default-features = false, features = ["chrono", "tds73", "native-tls", "integrated-auth-gssapi"] }
+
+[dev-dependencies]
+sqlx = { version = "0.8", default-features = false, features = ["macros", "chrono", "uuid"] }
 
 [lib]
 crate-type = ["cdylib"]
