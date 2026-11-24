@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "ApplicationConfig"
-version = "3.5.8"
+version = "3.5.9"
 dependencies = [
  "serde",
  "serde_json",
@@ -12,7 +12,7 @@ dependencies = [
 
 [[package]]
 name = "BackendSrv"
-version = "3.5.8"
+version = "3.5.9"
 dependencies = [
  "ApplicationConfig",
  "Infrastructure",
@@ -50,7 +50,7 @@ dependencies = [
 
 [[package]]
 name = "Infrastructure"
-version = "3.5.8"
+version = "3.5.9"
 dependencies = [
  "ApplicationConfig",
  "DatabaseContracts",
@@ -159,7 +159,7 @@ dependencies = [
 
 [[package]]
 name = "PluginWorker"
-version = "1.0.2"
+version = "1.0.3"
 dependencies = [
  "DatabaseContracts",
  "PluginAbi",
@@ -191,7 +191,7 @@ dependencies = [
 
 [[package]]
 name = "UseCases"
-version = "3.5.8"
+version = "3.5.9"
 dependencies = [
  "schemars",
  "serde",
@@ -200,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "UserApi"
-version = "3.5.8"
+version = "3.5.9"
 dependencies = [
  "ApplicationConfig",
  "Infrastructure",
@@ -2080,9 +2080,9 @@ dependencies = [
 
 [[package]]
 name = "hyper"
-version = "1.12.0"
+version = "1.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2c3e324da4c95177d6291d4c8730197c0d1822f8a9766814a4a44fa5ab797c9c"
+checksum = "229c6ff5584df4c6becbfe00567128bac768c8cd32ebc8a8366bd81ed072e8f3"
 dependencies = [
  "atomic-waker",
  "bytes",
@@ -2106,7 +2106,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dfa8e654703247911e29c23fbeaa261834bd9bb74efba2f9acddc37bfb127f53"
 dependencies = [
  "http 1.5.0",
- "hyper 1.12.0",
+ "hyper 1.13.0",
  "hyper-util",
  "rustls 0.23.46",
  "tokio",
@@ -2122,7 +2122,7 @@ checksum = "70206fc6890eaca9fde8a0bf71caa2ddfc9fe045ac9e5c70df101a7dbde866e0"
 dependencies = [
  "bytes",
  "http-body-util",
- "hyper 1.12.0",
+ "hyper 1.13.0",
  "hyper-util",
  "native-tls",
  "tokio",
@@ -2143,7 +2143,7 @@ dependencies = [
  "http 1.5.0",
  "http-body 1.1.0",
  "httparse",
- "hyper 1.12.0",
+ "hyper 1.13.0",
  "ipnet",
  "libc",
  "percent-encoding",
@@ -2880,7 +2880,7 @@ dependencies = [
 
 [[package]]
 name = "odbc"
-version = "3.5.8"
+version = "3.5.9"
 dependencies = [
  "chrono",
  "doc-comment",
@@ -3551,7 +3551,7 @@ dependencies = [
  "http 1.5.0",
  "http-body 1.1.0",
  "http-body-util",
- "hyper 1.12.0",
+ "hyper 1.13.0",
  "hyper-rustls",
  "hyper-tls",
  "hyper-util",
@@ -5403,7 +5403,7 @@ dependencies = [
 
 [[package]]
 name = "welds"
-version = "3.5.8"
+version = "3.5.9"
 dependencies = [
  "anyhow",
  "async-std",
@@ -5421,7 +5421,7 @@ dependencies = [
 
 [[package]]
 name = "welds-connections"
-version = "3.5.8"
+version = "3.5.9"
 dependencies = [
  "async-mutex",
  "async-trait",
@@ -5441,7 +5441,7 @@ dependencies = [
 
 [[package]]
 name = "welds-macros"
-version = "3.5.8"
+version = "3.5.9"
 dependencies = [
  "log",
  "proc-macro2",
