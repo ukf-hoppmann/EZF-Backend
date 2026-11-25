@@ -244,6 +244,7 @@ pub(crate) fn manifest() -> PluginManifest {
     manifest.endpoints = vec![
         PluginContracts::ApiContract::PluginEndpointDescriptor
             ::get("get-table-row-count", "/getTableRowCount")
+            .authenticated_only()
             .documented(
                 TITLE,
                 "Returns the number of rows in the patient table",
@@ -261,6 +262,7 @@ pub(crate) fn manifest() -> PluginManifest {
             ),
         PluginContracts::ApiContract::PluginEndpointDescriptor
             ::get("get-patient-list", "/getPatientList")
+            .authenticated_only()
             .documented(
                 TITLE,
                 "Returns a list of all patients in the system",
@@ -283,6 +285,7 @@ pub(crate) fn manifest() -> PluginManifest {
             "Persists patient data into the system",
             None
         )
+            .authenticated_only()
             .request_body_description(
                 "A typed LoadRequest payload containing the patient IDs to be persisted"
             )
@@ -472,6 +475,18 @@ mod response_contract_tests {
         let mut request = request_without_query();
         request.raw_query = Some(raw_query.to_owned());
         request
+    }
+
+    #[test]
+    fn manifest_declares_authenticated_only_for_all_patient_master_endpoints() {
+        let manifest = manifest();
+        assert_eq!(manifest.endpoints.len(), 3);
+        assert!(
+            manifest.endpoints.iter().all(|endpoint|
+                endpoint.authorization ==
+                    PluginContracts::ApiContract::PluginEndpointAuthorization::AuthenticatedOnly
+            )
+        );
     }
 
     #[test]
