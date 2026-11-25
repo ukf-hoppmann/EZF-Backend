@@ -1,0 +1,194 @@
+{
+    "first_name": "Mina",
+    "last_name": "Mehrfach",
+    "date_of_birth": "1978-09-09",
+    "sex": "f",
+    "piz": "11223344",
+    "identifiers": [
+        {
+            "type": "master",
+            "value": "TEST-003"
+        }
+    ],
+    "analysis": {
+        "file": {
+            "host": "test-host",
+            "path": "/data/test-003-multi-caller.vcf"
+        },
+        "date_of_report": "2026-08-04T12:00:00",
+        "start_of_analysis": "2026-08-04T10:00:00",
+        "reference_genome": "GRCh38",
+        "qc": {
+            "status": "passed",
+            "fixture": "04_multi_caller_analysis",
+            "expected_distinct_snv_count": 3,
+            "expected_occurrence_count": 4,
+            "expected_caller_count": 2,
+            "expected_two_of_two_count": 1
+        },
+        "sequences": [
+            {
+                "file": {
+                    "host": "test-host",
+                    "path": "/data/test-003-multi-caller.bam"
+                },
+                "seq_name": "TEST-003-SEQ-001",
+                "seq_metadata": {
+                    "technology": "Illumina",
+                    "read_length": 150
+                },
+                "sample": {
+                    "tissue_type": "biopsy",
+                    "tumor_cell_content": 0.7,
+                    "sample_id": "SAMPLE-003",
+                    "sample_type": "tumor"
+                }
+            }
+        ],
+        "pipeline": {
+            "pipeline_name": "TestPipeline",
+            "pipeline_version": "1.0.0",
+            "pip_metadata": {
+                "fixture": "04_multi_caller_analysis"
+            }
+        },
+        "callers": [
+            {
+                "tool_name": "TestCallerA",
+                "tool_version": "1.0.0",
+                "tool_metadata": {
+                    "fixture_role": "caller-a"
+                },
+                "simple_variants": [
+                    {
+                        "reference_allele": "A",
+                        "alt_allele": "C",
+                        "chromosome": "9",
+                        "start_position": 810010,
+                        "end_position": 810010,
+                        "variant_type": "somatic",
+                        "annotations": {
+                            "zygosity": "het",
+                            "t_ref_count": 34,
+                            "t_alt_count": 16,
+                            "n_ref_count": 50,
+                            "n_alt_count": 0,
+                            "hugo_symbol": "TESTGENE9",
+                            "ensembl_id": "ENSG00000100009",
+                            "transcript": "NM_000009",
+                            "hgnc_id": "HGNC:1009",
+                            "CChange": "c.1010A>C",
+                            "AAChange": "p.Lys337Thr",
+                            "is_tumorsuppressor": false,
+                            "is_oncogene": true,
+                            "is_hotspot": true,
+                            "is_flag": false,
+                            "sequence_ontology": "missense_variant",
+                            "is_gene_positive_list": true,
+                            "localization": "coding-region"
+                        }
+                    },
+                    {
+                        "reference_allele": "G",
+                        "alt_allele": "A",
+                        "chromosome": "10",
+                        "start_position": 820011,
+                        "end_position": 820011,
+                        "variant_type": "somatic",
+                        "annotations": {
+                            "zygosity": "het",
+                            "t_ref_count": 38,
+                            "t_alt_count": 12,
+                            "n_ref_count": 50,
+                            "n_alt_count": 0,
+                            "hugo_symbol": "TESTGENE10",
+                            "ensembl_id": "ENSG00000100010",
+                            "transcript": "NM_000010",
+                            "hgnc_id": "HGNC:1010",
+                            "CChange": "c.1111G>A",
+                            "AAChange": "p.Gly371Arg",
+                            "is_tumorsuppressor": true,
+                            "is_oncogene": false,
+                            "is_hotspot": false,
+                            "is_flag": false,
+                            "sequence_ontology": "missense_variant",
+                            "is_gene_positive_list": false,
+                            "localization": "coding-region"
+                        }
+                    }
+                ],
+                "fusions": [],
+                "copy_number_variations": [],
+                "biomarkers": []
+            },
+            {
+                "tool_name": "TestCallerB",
+                "tool_version": "2.0.0",
+                "tool_metadata": {
+                    "fixture_role": "caller-b"
+                },
+                "simple_variants": [
+                    {
+                        "reference_allele": "A",
+                        "alt_allele": "C",
+                        "chromosome": "9",
+                        "start_position": 810010,
+                        "end_position": 810010,
+                        "variant_type": "somatic",
+                        "annotations": {
+                            "zygosity": "het",
+                            "t_ref_count": 35,
+                            "t_alt_count": 15,
+                            "n_ref_count": 50,
+                            "n_alt_count": 0,
+                            "hugo_symbol": "TESTGENE9",
+                            "ensembl_id": "ENSG00000100009",
+                            "transcript": "NM_000009",
+                            "hgnc_id": "HGNC:1009",
+                            "CChange": "c.1010A>C",
+                            "AAChange": "p.Lys337Thr",
+                            "is_tumorsuppressor": false,
+                            "is_oncogene": true,
+                            "is_hotspot": true,
+                            "is_flag": false,
+                            "sequence_ontology": "missense_variant",
+                            "is_gene_positive_list": true,
+                            "localization": "coding-region"
+                        }
+                    },
+                    {
+                        "reference_allele": "T",
+                        "alt_allele": "C",
+                        "chromosome": "11",
+                        "start_position": 830012,
+                        "end_position": 830012,
+                        "variant_type": "somatic",
+                        "annotations": {
+                            "zygosity": "het",
+                            "t_ref_count": 40,
+                            "t_alt_count": 10,
+                            "n_ref_count": 50,
+                            "n_alt_count": 0,
+                            "hugo_symbol": "TESTGENE11",
+                            "ensembl_id": "ENSG00000100011",
+                            "transcript": "NM_000011",
+                            "hgnc_id": "HGNC:1011",
+                            "CChange": "c.1212T>C",
+                            "AAChange": "p.Leu404Pro",
+                            "is_tumorsuppressor": false,
+                            "is_oncogene": false,
+                            "is_hotspot": false,
+                            "is_flag": true,
+                            "sequence_ontology": "missense_variant",
+                            "is_gene_positive_list": false,
+                            "localization": "coding-region"
+                        }
+                    }
+                ],
+                "fusions": [],
+                "copy_number_variations": [],
+                "biomarkers": []
+            }
+        ]
+    }
+}

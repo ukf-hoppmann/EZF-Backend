@@ -1,6 +1,6 @@
-use super::{
-    AsFieldName, AsOptField, ClauseColVal, ClauseColValEqual, ClauseColValIn, ClauseColValList,
-};
+#[cfg(feature = "postgres")]
+use crate::query::clause::ClauseColValList;
+use super::{ AsFieldName, AsOptField, ClauseColVal, ClauseColValEqual, ClauseColValIn };
 use crate::query::optional::HasSomeNone;
 use crate::query::optional::Optional;
 use std::marker::PhantomData;
@@ -23,10 +23,7 @@ impl<T> AsFieldName<T> for NumericOpt<T> {
 
 impl<T> AsOptField for NumericOpt<T> {}
 
-impl<T> NumericOpt<T>
-where
-    T: 'static + Clone + Send + Sync,
-{
+impl<T> NumericOpt<T> where T: 'static + Clone + Send + Sync {
     pub fn new(col: impl Into<String>, field: impl Into<String>) -> Self {
         Self {
             col: col.into(),
@@ -35,10 +32,7 @@ where
         }
     }
 
-    pub fn equal(self, v: impl Into<Optional<T>>) -> Box<ClauseColValEqual<T>>
-    where
-        T: Param,
-    {
+    pub fn equal(self, v: impl Into<Optional<T>>) -> Box<ClauseColValEqual<T>> where T: Param {
         let opt = v.into();
         let is_none = opt.is_none();
         let val: Option<T> = opt.into();
@@ -53,10 +47,7 @@ where
         Box::new(cv)
     }
 
-    pub fn not_equal(self, v: impl Into<Optional<T>>) -> Box<ClauseColVal<T>>
-    where
-        T: Param,
-    {
+    pub fn not_equal(self, v: impl Into<Optional<T>>) -> Box<ClauseColVal<T>> where T: Param {
         let opt = v.into();
         let is_none = opt.is_none();
         let val: Option<T> = opt.into();
@@ -71,10 +62,7 @@ where
         Box::new(cv)
     }
 
-    pub fn gt(self, v: impl Into<Optional<T>>) -> Box<ClauseColVal<T>>
-    where
-        T: Param,
-    {
+    pub fn gt(self, v: impl Into<Optional<T>>) -> Box<ClauseColVal<T>> where T: Param {
         let opt = v.into();
         let is_none = opt.is_none();
         let val: Option<T> = opt.into();
@@ -89,10 +77,7 @@ where
         Box::new(cv)
     }
 
-    pub fn lt(self, v: impl Into<Optional<T>>) -> Box<ClauseColVal<T>>
-    where
-        T: Param,
-    {
+    pub fn lt(self, v: impl Into<Optional<T>>) -> Box<ClauseColVal<T>> where T: Param {
         let opt = v.into();
         //let is_none = opt.is_none();
         let val: Option<T> = opt.into();
@@ -107,10 +92,7 @@ where
         Box::new(cv)
     }
 
-    pub fn gte(self, v: impl Into<Optional<T>>) -> Box<ClauseColVal<T>>
-    where
-        T: Param,
-    {
+    pub fn gte(self, v: impl Into<Optional<T>>) -> Box<ClauseColVal<T>> where T: Param {
         let opt = v.into();
         let is_none = opt.is_none();
         let val: Option<T> = opt.into();
@@ -125,10 +107,7 @@ where
         Box::new(cv)
     }
 
-    pub fn lte(self, v: impl Into<Optional<T>>) -> Box<ClauseColVal<T>>
-    where
-        T: Param,
-    {
+    pub fn lte(self, v: impl Into<Optional<T>>) -> Box<ClauseColVal<T>> where T: Param {
         let opt = v.into();
         let is_none = opt.is_none();
         let val: Option<T> = opt.into();
@@ -147,9 +126,7 @@ where
     /// NOTE: the negation of this operator is not_all(&[])
     #[cfg(feature = "postgres")]
     pub fn any<P>(self, slice: &[P]) -> Box<ClauseColValList<T>>
-    where
-        P: Into<T> + Clone,
-        Vec<T>: Param,
+        where P: Into<T> + Clone, Vec<T>: Param
     {
         let mut list: Vec<T> = Vec::default();
         for p in slice {
@@ -166,9 +143,7 @@ where
     /// Will make sure the columns values does NOT match ALL values in the list
     #[cfg(feature = "postgres")]
     pub fn not_all<P>(self, slice: &[P]) -> Box<ClauseColValList<T>>
-    where
-        P: Into<T> + Clone,
-        Vec<T>: Param,
+        where P: Into<T> + Clone, Vec<T>: Param
     {
         let mut list: Vec<T> = Vec::default();
         for p in slice {
@@ -184,9 +159,7 @@ where
 
     /// Will write SQL "IN" to check that the value is in a list
     pub fn in_list<P>(self, slice: &[P]) -> Box<ClauseColValIn<T>>
-    where
-        P: Into<T> + Clone,
-        T: Param,
+        where P: Into<T> + Clone, T: Param
     {
         let mut list = Vec::default();
         for param in slice {

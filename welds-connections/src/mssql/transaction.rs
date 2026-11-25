@@ -28,9 +28,10 @@ impl MssqlTransaction<'_> {
         // start the transaction
         let trans_name = format!("t_{}", get_trans_count());
         let sql = format!("BEGIN TRANSACTION {}", trans_name);
-        conn.simple_query(&sql).await?;
-        // mark the connection as needing a rollback
+        // Mark cleanup as required before issuing BEGIN so a failed begin on a broken
+        // connection is detected by the pool return path and the connection is discarded.
         conn.status = ConnectionStatus::NeedsRollback(trans_name.clone());
+        conn.simple_query(&sql).await?;
 
         Ok(Self {
             conn,

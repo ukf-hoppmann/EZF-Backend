@@ -1,273 +1,193 @@
 #![allow(non_snake_case)]
-/// # MolgenDB Plugin
-///
-/// A database plugin implementation for MolgenDB that provides data access and manipulation
-/// operations through a pluggable architecture. This module handles loading/unloading,
-/// configuration management, and request processing with optional caching support.
-///
-/// ## Features
-///
-/// - **Cache Support**: Conditional compilation with `support_cache` feature enables
-///   caching of patient count results and complex patient row data
-/// - **No Cache Support**: Alternative `no_cache_support` feature for cache-free operations
-/// - **Async Runtime**: Uses Tokio runtime for asynchronous database operations
-/// - **Dynamic Configuration**: Loads MsSQL configuration from external config files
-///
-/// ## Modules
-///
-/// - `EnumHelpers`: Helper functions for enum operations
-/// - `DataAccess`: Data access layer implementation
-/// - `Filtering`: Filtering and caching mechanisms (requires `support_cache` feature)
-/// - `InternalData`: Internal data structures and schemes
-/// - `LoadResponse`: Handles load operation responses
-/// - `SaveResponse`: Handles save operation responses
-/// - `Transformation`: Data transformation utilities
-///
-/// ## String Representation
-///
-/// The plugin is identified by `KindOfDatabase::MolgenDB` string representation.
-///
-/// ## Compile-Time Validation
-///
-/// The module enforces mutually exclusive cache modes and requires exactly one to be enabled.
-/// If neither or both `support_cache` and `no_cache_support` features are enabled, compilation will fail.
-#[cfg(feature = "support_cache")]
-use crate::Filtering::CachedFilterManager::{
-    cache_factory::SingletonReader,
-    raw_cache_factory::SingletonRawReader,
-};
-use function_name::named;
-#[cfg(feature = "support_cache")]
-use std::sync::OnceLock;
-use std::{ any::Any, path::PathBuf };
+//! Microsoft SQL Server database plugin.
+//!
+//! MolgenDB is deliberately limited to the generic [`DatabaseContracts`] capability and the
+//! MSSQL-specific connection/execution implementation. Application-specific models, filtering,
+//! cache management and domain dispatch do not belong in this plugin.
 
-use welds::connections::mssql::MssqlClient;
+mod tests;
+mod database;
+mod GenericDatabase;
 
-use Common::{
-    Database::{
-        MsSql::Config::MsSqlConfig::Config,
-        MsSqlWorker::{ establishConnector, removeConnector },
-    },
-    Interfaces::IDynamic::IDynamic,
-};
-use Entities::{
-    Data::Error::ErrorData,
-    Interfaces::KindOfUserFunction,
-    Repositories::ErrorRepository::ErrorRepository,
-};
-use Infrastructure::{
-    BuildDatabaseRequestHandler,
-    Datasource::KindOfDatabase,
-    MainSetup::prepareStartup,
-    Responses::ErrorResponse::ErrorResponse,
-};
-use UseCases::{
+use DatabaseContracts::{ DatabaseError, DatabaseRequest, DatabaseResponse };
+use crate::database::{ Config, MssqlConnector };
+use PluginContracts::{
     declare_plugin,
-    Interfaces::{
-        IDataSource::IDataSource,
-        IDomain::IDomain,
-        IOperation::IOperation,
-        IPlugin::IPlugin,
-        IRequest::IRequest,
-        IResponse::IResponse,
-    },
-    Operation::KindOfOperation,
-    Protocol::Builder::Protocol,
+    ApiContract::{ PluginCancellation, PluginHostServices, PluginKind, PluginManifest },
+    IPlugin::IPlugin,
 };
 
-#[cfg(all(feature = "support_cache", feature = "no_cache_support"))]
-compile_error!("Features `support_cache` and `no_cache_support` are mutually exclusive.");
-
-#[cfg(not(any(feature = "support_cache", feature = "no_cache_support")))]
-compile_error!("Enable exactly one cache mode: `support_cache` or `no_cache_support`.");
-
-mod EnumHelpers;
-mod DataAccess;
-pub(crate) mod Filtering;
-mod InternalData;
-mod LoadResponse;
-mod SaveResponse;
-// pub mod Test;
-pub(crate) mod Transformation;
-
-#[cfg(feature = "support_cache")]
-static CACHE_INSTANCE_1: OnceLock<SingletonReader<InternalData::Scheme::AggregatedPatientCountResultData>> =
-    OnceLock::new();
-
-#[cfg(feature = "support_cache")]
-static CACHE_INSTANCE_2: OnceLock<SingletonRawReader<InternalData::Scheme::ProcessViewModels::ComplexPatientRow>> =
-    OnceLock::new();
-
-static TOKIO_RUNTIME: std::sync::OnceLock<anyhow::Result<tokio::runtime::Runtime>> = std::sync::OnceLock::new();
-
-fn runtime() -> anyhow::Result<&'static tokio::runtime::Runtime> {
-    TOKIO_RUNTIME.get_or_init(|| tokio::runtime::Runtime::new().map_err(anyhow::Error::from))
-        .as_ref()
-        .map_err(|err| anyhow::anyhow!("Failed to create Tokio runtime for MolgenDb plugin: {err}"))
-}
-
-pub(crate) fn logErrorMessage(
-    functionName: &str,
-    userFunction: &KindOfUserFunction,
-    errorRepo: &Box<ErrorRepository>
-) {
-    let message = errorRepo.error
-        .as_ref()
-        .and_then(|e| e.downcast_ref::<ErrorData>())
-        .map(|error_data| {
-            error_data.detailedMessage.as_deref().unwrap_or(error_data.userMessage.as_str())
-        })
-        .unwrap_or("Unknown error");
-
-    Common::Logging::Logger::Log::Dump(
-        "Internal {} -> function ID: {}, error: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Error,
-        &[&functionName, &userFunction.to_string(), &message]
-    );
-}
-
-#[repr(C)]
-#[repr(align(1))]
-#[derive(Default)]
 pub struct MolgenDb {
     loaded: bool,
     config: Config,
-    request: Option<Box<dyn IRequest>>,
+    runtime: Option<tokio::runtime::Runtime>,
+    connector: MssqlConnector,
 }
 
-impl IDynamic for MolgenDb {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
+impl Default for MolgenDb {
+    fn default() -> Self {
+        Self {
+            loaded: false,
+            config: Config::default(),
+            runtime: None,
+            connector: MssqlConnector::default(),
+        }
     }
 }
 
 impl Clone for MolgenDb {
     fn clone(&self) -> Self {
+        // `to_box()` creates an independent plugin value; the runtime must never be shared
+        // across plugin instances or moved across a dynamic-library unload boundary.
         Self {
-            loaded: self.loaded,
+            // An independent plugin clone cannot safely inherit the live runtime. Treat it as a
+            // fresh, not-yet-loaded instance rather than exposing `loaded == true` without a runtime.
+            loaded: false,
             config: self.config.clone(),
-            request: self.request.as_ref().map(|r| r.to_box()),
+            runtime: None,
+            // A clone represents an independent plugin instance and must never inherit a pool.
+            connector: MssqlConnector::default(),
         }
     }
 }
 
-impl IOperation for MolgenDb {
-    fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
-        self.to_src_box().apply(user)
-    }
-
-    fn getDatasource(&self) -> Option<Box<dyn IDataSource>> {
-        Some(self.to_src_box())
-    }
-
-    fn to_op_box(&self) -> Box<dyn IOperation> {
-        Box::new(self.clone())
-    }
-}
-
-impl IDomain for MolgenDb {
-    fn getOperation(&mut self) -> Option<Box<dyn IOperation>> {
-        Some(self.to_op_box())
-    }
-
-    fn apply(&mut self, user: &str) -> anyhow::Result<Box<dyn IResponse>> {
-        self.to_op_box().apply(user)
-    }
-}
-
 impl IPlugin for MolgenDb {
+    fn execute_database(
+        &self,
+        request: DatabaseRequest,
+        cancellation: &PluginCancellation
+    ) -> Result<DatabaseResponse, DatabaseError> {
+        let runtime = self.runtime
+            .as_ref()
+            .ok_or_else(||
+                DatabaseError::new(
+                    DatabaseContracts::DatabaseErrorKind::Connection,
+                    "MolgenDB Tokio runtime is not initialized"
+                )
+            )?;
+
+        if cancellation.is_cancelled() {
+            return Err(
+                DatabaseError::new(
+                    DatabaseContracts::DatabaseErrorKind::Query,
+                    "MolgenDB request cancelled"
+                )
+            );
+        }
+        let result = GenericDatabase::execute(
+            &self.config,
+            request,
+            runtime,
+            cancellation,
+            &self.connector
+        );
+        if cancellation.is_cancelled() && result.is_ok() {
+            return Err(
+                DatabaseError::new(
+                    DatabaseContracts::DatabaseErrorKind::Query,
+                    "MolgenDB request cancelled"
+                )
+            );
+        }
+        result
+    }
+
     fn to_box(&self) -> Box<dyn IPlugin> {
         Box::new(self.clone())
     }
 
     fn name(&self) -> String {
-        KindOfDatabase::MolgenDB.to_string()
+        "MolgenDB".to_owned()
+    }
+
+    fn manifest(&self) -> PluginManifest {
+        PluginManifest::new(self.name(), env!("CARGO_PKG_VERSION"), PluginKind::DataSource)
+            .with_description(
+                "Provides the configured MolgenDB database capability to domain plugins."
+            )
     }
 
     fn on_load(&mut self) -> bool {
+        self.loaded
+    }
+
+    fn on_load_with_host(&mut self, host_services: &PluginHostServices) -> bool {
         if self.loaded {
             return true;
         }
 
-        let path = UseCases::GetPluginDatabaseConfigPath(&self.name());
-        let absolute_path = path.join(Infrastructure::Datasource::PLUGIN_CONFIGFILE.to_string());
+        let raw = std::env::var("EZF_DB_TIMING").unwrap_or_default();
+        let enabled = matches!(raw.trim(), "1" | "true" | "yes" | "on");
+        log::info!(
+            target: "MolgenDB_TIMING",
+            "DB_TIMING_CONFIG component=MolgenDB enabled={} env_present={}",
+            enabled,
+            !raw.is_empty(),
+        );
+
+        let Some(plugin_directory) = host_services.plugin_directory() else {
+            log::error!("Internal MolgenDb::on_load -> plugin directory was not supplied by host");
+            return false;
+        };
+        let absolute_path = plugin_directory.join("config.json");
 
         let Some(configfile) = absolute_path.to_str() else {
-            Common::Logging::Logger::Log::Dump(
-                "Internal {} -> config path is not valid UTF-8",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Error,
-                &[&"MolgenDb::on_load"]
-            );
+            log::error!("Internal MolgenDb::on_load -> config path is not valid UTF-8");
             return false;
         };
 
-        let read_result = Common::Helper::Functions::readfiletostring(configfile);
+        let read_result = std::fs::read_to_string(configfile).map_err(|error| error.to_string());
         let Ok(json) = read_result.as_ref() else {
-            Common::Logging::Logger::Log::Dump(
-                "Internal {} -> failed to read config file: {}",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Error,
-                &[&"MolgenDb::on_load", &configfile]
-            );
+            log::error!("Internal MolgenDb::on_load -> failed to read config file: {}", configfile);
             return false;
         };
 
-        let binding = PathBuf::from(configfile);
-        let Some(parent) = binding.parent() else {
-            Common::Logging::Logger::Log::Dump(
-                "Internal {} -> config path has no parent directory",
-                Common::Logging::LogConstants::LOGGERDEF,
-                log::LevelFilter::Error,
-                &[&"MolgenDb::on_load"]
-            );
-            return false;
-        };
-
-        let path = parent.to_string_lossy().to_string();
+        let path = plugin_directory.to_string_lossy().to_string();
 
         match Config::builder().read_config(json) {
             Ok(builder) => {
+                let runtime = match tokio::runtime::Runtime::new() {
+                    Ok(runtime) => runtime,
+                    Err(error) => {
+                        log::error!(
+                            "Internal MolgenDb::on_load -> failed to create Tokio runtime: {}",
+                            error
+                        );
+                        return false;
+                    }
+                };
+
                 self.config = builder.build(Some(&path));
+                self.runtime = Some(runtime);
                 self.loaded = true;
                 true
             }
             Err(err) => {
-                Common::Logging::Logger::Log::Dump(
-                    "Internal {} -> failed to parse config: {}",
-                    Common::Logging::LogConstants::LOGGERDEF,
-                    log::LevelFilter::Error,
-                    &[&"MolgenDb::on_load", &err.to_string()]
-                );
+                log::error!("Internal MolgenDb::on_load -> failed to parse config: {}", err);
                 false
             }
         }
     }
 
-    fn on_unload(&mut self) -> bool {
+    fn on_unload(&mut self, _cancellation: &PluginCancellation) -> bool {
         if !self.loaded {
             return true;
         }
 
-        if removeConnector().is_err() {
+        if let Err(error) = self.connector.remove() {
+            log::error!(
+                "Internal MolgenDb::on_unload -> failed to close MSSQL connector: {}",
+                error
+            );
             return false;
         }
 
+        // PluginHost guarantees quiescing before this callback. No database operation can still
+        // hold a clone of the MSSQL client or be executing on the runtime at this point. Dropping
+        // the runtime here therefore joins its worker threads while the DLL is still loaded.
+        drop(self.runtime.take());
         self.loaded = false;
         true
-    }
-
-    fn getDomain(&mut self) -> &mut dyn IDomain {
-        self
-    }
-
-    fn domainSetup(&mut self, _path: Option<&str>, protocol: &Protocol) {
-        self.request = Some(BuildDatabaseRequestHandler(protocol));
     }
 
     fn isLoaded(&self) -> bool {
@@ -275,139 +195,13 @@ impl IPlugin for MolgenDb {
     }
 }
 
-impl IDataSource for MolgenDb {
-    #[named]
-    fn apply(&mut self, _user: &str) -> anyhow::Result<Box<dyn IResponse>> {
-        Common::Logging::Logger::Log::Dump(
-            "{} invoked ...",
-            Common::Logging::LogConstants::LOGGERDEF,
-            log::LevelFilter::Debug,
-            &[&("MolgenDB::".to_string() + function_name!())]
-        );
-
-        let Some(request) = self.request.as_deref() else {
-            let x: &'static str = Box::leak(
-                "MolgenDb request missing; domainSetup() was not called"
-                    .to_string()
-                    .into_boxed_str()
-            );
-
-            let error = welds::connections::Error::Bb8(x);
-            return Ok(Box::new(ErrorResponse::build::<welds::connections::Error>(&error, None)));
-        };
-
-        let operation = request.getOperation();
-
-        #[cfg(feature = "support_cache")]
-        Filtering::CachedFilterManager::cache_factory::register_dataset_changed(
-            &CACHE_INSTANCE_1,
-            _user
-        );
-
-        #[cfg(feature = "support_cache")]
-        Filtering::CachedFilterManager::raw_cache_factory::register_dataset_changed(
-            &CACHE_INSTANCE_2,
-            _user
-        );
-
-        let runtime = match runtime() {
-            Ok(runtime) => runtime,
-            Err(err) => {
-                let x: &'static str = Box::leak(err.to_string().into_boxed_str());
-                let error = welds::connections::Error::Bb8(x);
-                return Ok(
-                    Box::new(ErrorResponse::build::<welds::connections::Error>(&error, None))
-                );
-            }
-        };
-        let _entered = runtime.enter();
-
-        let mut connector_result = establishConnector(&self.config);
-
-        let response: Box<dyn IResponse> = match connector_result.as_mut() {
-            Ok(connector) =>
-                self.build_response(
-                    #[cfg(feature = "support_cache")] &CACHE_INSTANCE_1,
-                    #[cfg(feature = "support_cache")] &CACHE_INSTANCE_2,
-                    connector,
-                    request.to_box(),
-                    operation
-                ),
-            Err(err) => { Box::new(ErrorResponse::build::<welds::connections::Error>(&err, None)) }
-        };
-
-        Ok(response)
-    }
-
-    fn getRequest(&self) -> &dyn IRequest {
-        self.request.as_deref().expect("MolgenDb request missing; did you call domainSetup()?")
-    }
-
-    fn to_src_box(&self) -> Box<dyn IDataSource> {
-        Box::new(self.clone())
-    }
-}
-
 impl MolgenDb {
     pub(crate) fn new() -> Self {
         Self::default()
     }
-
-    fn build_response(
-        &self,
-        #[cfg(
-            feature = "support_cache"
-        )] instance1: &'static OnceLock<SingletonReader<InternalData::Scheme::AggregatedPatientCountResultData>>,
-        #[cfg(
-            feature = "support_cache"
-        )] instance2: &'static OnceLock<SingletonRawReader<InternalData::Scheme::ProcessViewModels::ComplexPatientRow>>,
-        connector: &mut MssqlClient,
-        request: Box<dyn IRequest>,
-        operation: KindOfOperation
-    ) -> Box<dyn IResponse> {
-        match operation {
-            KindOfOperation::Load => {
-                #[cfg(feature = "support_cache")]
-                let response = LoadResponse::LoadResponse::build(
-                    instance1,
-                    instance2,
-                    connector,
-                    &self.config,
-                    request
-                );
-
-                #[cfg(feature = "no_cache_support")]
-                let response = LoadResponse::LoadResponse::build(connector, &self.config, request);
-
-                Box::new(response)
-            }
-            KindOfOperation::Save => {
-                #[cfg(feature = "support_cache")]
-                let response = SaveResponse::SaveResponse::build(
-                    instance1,
-                    instance2,
-                    connector,
-                    &self.config,
-                    request
-                );
-
-                #[cfg(feature = "no_cache_support")]
-                let response = SaveResponse::SaveResponse::build(connector, &self.config, request);
-
-                Box::new(response)
-            }
-            _ => {
-                let error = welds::connections::Error::ColumnNotFound(
-                    "Configuration setup failed".to_string()
-                );
-                Box::new(ErrorResponse::build::<welds::connections::Error>(&error, None))
-            }
-        }
-    }
 }
 
 pub fn CreatePlugin() -> Box<dyn IPlugin> {
-    let _ = prepareStartup();
     Box::new(MolgenDb::new())
 }
 

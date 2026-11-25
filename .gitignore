@@ -1,5 +1,6 @@
 .git
 *.lock
+!Cargo.lock
 *.bak
 *.zip
 target
@@ -8,10 +9,13 @@ docs/out
 docs/export*
 docs/*.sql
 Config/config.json
+perf_load_testing/*
 srvlog*.yml
 deployment
-log
+/log
 RUNNING_BACKEND_PID
 Docker/ghcr.login
 .secrets
-.harness/
+__pycache__/
+*.pyc
+.claude-harness/

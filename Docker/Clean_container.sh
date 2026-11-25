@@ -6,11 +6,13 @@ mkdir -p ${TRASH_DIR}
 
 mv ./* ${TRASH_DIR}/
 
+mv ${TRASH_DIR}/00-load_data.sh 00-load_data.sh
 mv ${TRASH_DIR}/02-ezf-backend.sh 02-ezf-backend.sh
 mv ${TRASH_DIR}/DTERMINAL DTERMINAL
 mv ${TRASH_DIR}/DBACKEND_LAUNCHER DBACKEND_LAUNCHER
 mv ${TRASH_DIR}/deployment deployment
 mv ${TRASH_DIR}/${RELEASE_DIR}/BackendSrv BackendSrv
+mv ${TRASH_DIR}/${RELEASE_DIR}/ezf-plugin-worker ezf-plugin-worker
 mv ${TRASH_DIR}/Rocket.toml Rocket.toml
 mv ${TRASH_DIR}/Cargo.toml Cargo.toml
 

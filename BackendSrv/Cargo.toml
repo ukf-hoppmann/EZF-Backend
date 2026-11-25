@@ -1,6 +1,6 @@
 [package]
 name = "BackendSrv"
-version = "3.0.18"
+version = "3.5.9"
 edition = "2024"
 authors = [
     "Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>",
@@ -12,11 +12,18 @@ description = "Backend service for domain specific use cases"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
+[features]
+default = []
+# Opt in to the debug-only, loopback-only capacity-test principal in UserApi.
+backend-capacity-test = ["UserApi/backend-capacity-test"]
+# Opt in to the debug-only cookie-backed component-test authentication in UserApi.
+component-test-auth = ["UserApi/component-test-auth"]
+
 [dependencies]
+ApplicationConfig = { path = "../ApplicationConfig" }
+PluginHost = {path = "../Plugin-Platform/PluginHost"}
 UserApi = {path = "../UserApi"}
-Common = {path = "../Common", features = ["docker", "db_mssql"]}
 UseCases = {path = "../UseCases"}
-Entities = {path = "../Entities"}
 Infrastructure = {path = "../Infrastructure"}
 glob = "0.3.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

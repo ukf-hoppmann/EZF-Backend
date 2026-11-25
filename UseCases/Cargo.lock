@@ -16,10 +16,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "PluginAbi"
+version = "3.4.1"
+
+[[package]]
 name = "UseCases"
 version = "0.1.0"
 dependencies = [
  "Common",
+ "PluginAbi",
  "glob",
  "libloading",
  "log",

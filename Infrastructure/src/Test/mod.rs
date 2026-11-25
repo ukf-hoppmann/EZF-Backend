@@ -25,45 +25,27 @@
 
 #[cfg(test)]
 mod infrastructure_integration_tests {
-    use crate::{
-        BuildOperationHandler,
-        Datasource::{ KindOfDatabase, QueryType, PLUGIN_CONFIGFILE },
+    use ApplicationConfig::home_dir;
+    use std::{ env, fs, path::{ Path, PathBuf }, sync::Once };
+    use PluginContracts::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
+    use PluginHost::PluginHostInstance::{
+        PluginExecutorSelection,
+        PluginHostConfig,
+        PluginHostInstance,
+        PluginLoadPolicy,
+        PluginRuntimeConfig,
+        PluginHealthState,
+        ProcessExecutorConfig,
     };
-    use Common::{
-        Database::MsSql::{ Config::MsSqlConfig::Config, SequentiallyData },
-        Helper::Functions::getHomeDir,
-    };
-    use Entities::Interfaces::{ KindOfDataAccessType, KindOfRepoType, KindOfUserFunction };
-    use std::{ collections::HashMap, env, fs, path::{ Path, PathBuf }, sync::Once };
-    use UseCases::{ Operation::KindOfOperation, Protocol::Builder::ProtocolBuilder };
-    use welds_connections::row::MssqlRowWrapper;
 
     type TestResult<T = ()> = anyhow::Result<T>;
 
     const DEFAULT_TEST_USER: &str = "test_generator";
     const MOLGEN_DB: &str = "MolgenDB";
-    const DB_INI_REQUIRED_KEYS: [&str; 4] = ["USERNAME", "PASSWORD", "DBSERVER", "DATABASENAME"];
-    const TEST_PATIENT_FILTER: &str =
-        "table=patients&filter=eyJ0YWJsZWZpbHRlcnF1ZXJ5Ijp7InR5cGUiOiJvYmplY3QiLCJwcm9wZXJ0aWVzIjp7InNvcnRpbmciOm51bGwsImZpbHRlcmluZyI6eyJ0eXBlIjoib2JqZWN0IiwiZGVzY3JpcHRpb24iOiIiLCJjb25qdW5jdGlvbnMiOltdLCJjb2x1bW5zIjpbXX0sInN0YXJ0cm93IjpudWxsLCJlbmRyb3ciOm51bGx9LCJyZXF1aXJlZCI6W119fQ==";
     static TEST_ENV: Once = Once::new();
 
-    #[derive(Debug, Default, Clone, PartialEq)]
-    struct ScalarI32 {
-        value: i32,
-    }
-
-    impl SequentiallyData<MssqlRowWrapper> for ScalarI32 {
-        type Error = welds_connections::Error;
-
-        fn try_from(row: &MssqlRowWrapper) -> Result<Self, Self::Error> {
-            Ok(Self {
-                value: row.try_get("value")?,
-            })
-        }
-    }
-
     fn repository_root() -> PathBuf {
-        Path::new(getHomeDir()).to_path_buf()
+        Path::new(&home_dir()).to_path_buf()
     }
 
     fn source_molgendb_dir() -> PathBuf {
@@ -78,7 +60,7 @@ mod infrastructure_integration_tests {
     }
 
     fn runtime_molgendb_dir() -> PathBuf {
-        runtime_plugin_root().join("Database").join(MOLGEN_DB)
+        runtime_plugin_root().join("database").join(MOLGEN_DB)
     }
 
     fn database_ini_path() -> PathBuf {
@@ -122,54 +104,21 @@ mod infrastructure_integration_tests {
         Ok(())
     }
 
-    fn read_database_ini() -> TestResult<HashMap<String, String>> {
-        let path = database_ini_path();
-        let content = fs
-            ::read_to_string(&path)
-            .map_err(|error| anyhow::anyhow!("failed to read {}: {error}", path.display()))?;
+    fn test_plugin_host() -> TestResult<PluginHostInstance> {
+        let mut config = PluginHostConfig::default();
+        config.plugin_root = runtime_plugin_root();
+        config.runtime = PluginRuntimeConfig::default();
+        config.executor = PluginExecutorSelection::InProcess;
+        config.process_executor = ProcessExecutorConfig::default();
 
-        let values = content
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty() && !line.starts_with('#') && !line.starts_with(';'))
-            .filter_map(|line| line.split_once('|'))
-            .map(|(key, value)| (key.trim().to_string(), value.trim().to_string()))
-            .collect::<HashMap<_, _>>();
-
-        Ok(values)
-    }
-
-    fn assert_database_ini_complete(values: &HashMap<String, String>) -> TestResult {
-        for key in DB_INI_REQUIRED_KEYS {
-            let value = values.get(key).map(String::as_str).unwrap_or_default();
-            anyhow::ensure!(!value.trim().is_empty(), "database.ini key {key} is missing or empty");
-        }
-        Ok(())
-    }
-
-    fn load_mssql_config_from_database_ini() -> TestResult<Config> {
-        let source_dir = source_molgendb_dir();
-        let config_path = source_dir.join(PLUGIN_CONFIGFILE);
-        let database_ini = database_ini_path();
-
-        let mut config_json = serde_json::from_str::<serde_json::Value>(
-            &fs
-                ::read_to_string(&config_path)
-                .map_err(|error|
-                    anyhow::anyhow!("failed to read {}: {error}", config_path.display())
-                )?
-        )?;
-
-        config_json["placeholderinifile"] = serde_json::Value::String(
-            database_ini.to_string_lossy().into_owned()
-        );
-
-        let config = Config::builder()
-            .read_config(&serde_json::to_string(&config_json)?)
-            .map_err(|error| anyhow::anyhow!("invalid MolgenDB config: {error}"))?
-            .build(None);
-
-        Ok(config)
+        let host = PluginHostInstance::new(config);
+        host
+            .register_database_executor(
+                crate::Datasource::DatabaseExecutor::execute_database_callback,
+                crate::Datasource::DatabaseExecutor::free_database_callback_buffer
+            )
+            .map_err(anyhow::Error::msg)?;
+        Ok(host)
     }
 
     fn assert_repository_json_not_empty(json: &str) -> TestResult {
@@ -179,103 +128,66 @@ mod infrastructure_integration_tests {
         Ok(())
     }
 
-    fn run_database_load_protocol(
-        user_function: KindOfUserFunction,
-        repo_type: KindOfRepoType,
-        query_parameter: &str
+    fn run_process_tracker_endpoint(
+        endpoint_id: &str,
+        raw_path: &str,
+        query: &str
     ) -> TestResult<String> {
         setup_runtime_environment()?;
+        let host = test_plugin_host()?;
+        host.load_database_plugins().map_err(anyhow::Error::msg)?;
+        anyhow::ensure!(
+            host.has_database_plugin(),
+            "database data-source plugin must be loaded before integration endpoint execution"
+        );
 
-        let database = KindOfDatabase::MolgenDB.to_string();
-        let protocol = ProtocolBuilder::new(
-            user_function,
-            repo_type,
-            KindOfDataAccessType::DATABASE,
-            KindOfOperation::Load,
-            &format!("{}|{}", database, query_parameter)
-        ).build();
+        let user = test_user();
+        let request = PluginEndpointRequest {
+            endpoint_id: endpoint_id.to_owned(),
+            method: PluginHttpMethod::Get,
+            raw_path: raw_path.to_owned(),
+            base_path: "/".to_owned(),
+            // Exercise the canonical direct-query contract exposed by the plugin manifest.
+            raw_query: Some(query.to_owned()),
+            content_type: None,
+            body: Vec::new(),
+            principal: PluginPrincipal {
+                user_id: user.clone(),
+                username: user,
+                given_name: String::new(),
+                family_name: String::new(),
+                groups: Vec::new(),
+                session_id: String::new(),
+            },
+        };
 
-        let response = UseCases::ApplyPatientManager(
-            &test_user(),
-            &database,
-            None,
-            &protocol,
-            BuildOperationHandler
-        )?;
+        let response = host.handle_endpoint(request)?;
+        anyhow::ensure!(
+            (200..300).contains(&response.status),
+            "ProcessTracker endpoint returned HTTP {}: {}",
+            response.status,
+            String::from_utf8_lossy(&response.body)
+        );
 
-        anyhow::ensure!(response.hasRepository(), "database response did not contain a repository");
-        let json = response.getRepository().to_json(true)?;
+        let json = String::from_utf8(response.body)?;
         assert_repository_json_not_empty(&json)?;
-
         Ok(json)
     }
 
     #[test]
-    fn database_ini_contains_required_connection_keys() -> TestResult {
-        let values = read_database_ini()?;
-        assert_database_ini_complete(&values)
-    }
+    #[ignore = "requires deployed database plugins and a reachable database"]
+    fn database_connection_can_be_verified_through_database_capability() -> TestResult {
+        setup_runtime_environment()?;
+        let host = test_plugin_host()?;
+        host.load_database_plugins().map_err(anyhow::Error::msg)?;
+        anyhow::ensure!(
+            host.has_database_plugin(),
+            "database data-source plugin must be loaded before the connectivity probe"
+        );
 
-    #[test]
-    fn mssql_config_is_resolved_from_database_ini() -> TestResult {
-        let ini_values = read_database_ini()?;
-        assert_database_ini_complete(&ini_values)?;
-
-        let config = load_mssql_config_from_database_ini()?;
-
-        let resolved_user = Common::Helper::Functions
-            ::getsubsituteplaceholder(
-                PathBuf::from(&config.placeholderinifile),
-                "USERNAME",
-                &config.user
-            )
-            .map_err(|_|
-                anyhow::anyhow!("USERNAME placeholder could not be resolved from database.ini")
-            )?;
-
-        let resolved_server = Common::Helper::Functions
-            ::getsubsituteplaceholder(
-                PathBuf::from(&config.placeholderinifile),
-                "DBSERVER",
-                &config.dbserver
-            )
-            .map_err(|_|
-                anyhow::anyhow!("DBSERVER placeholder could not be resolved from database.ini")
-            )?;
-
-        let resolved_database = Common::Helper::Functions
-            ::getsubsituteplaceholder(
-                PathBuf::from(&config.placeholderinifile),
-                "DATABASENAME",
-                &config.database_name
-            )
-            .map_err(|_|
-                anyhow::anyhow!("DATABASENAME placeholder could not be resolved from database.ini")
-            )?;
-
-        assert_eq!(resolved_user, ini_values["USERNAME"]);
-        assert_eq!(resolved_server, ini_values["DBSERVER"]);
-        assert_eq!(resolved_database, ini_values["DATABASENAME"]);
-        Ok(())
-    }
-
-    #[test]
-    #[ignore = "requires a reachable MSSQL database configured by database.ini"]
-    fn mssql_connection_can_be_established_from_database_ini() -> TestResult {
-        let config = load_mssql_config_from_database_ini()?;
-        let mut connector = Common::Database::MsSqlWorker::establishConnector(&config)?;
-
-        let rows = Common::Database::MsSqlWorker::fetchDataSequentially::<ScalarI32>(
-            "SELECT CAST(1 AS INT) AS value",
-            &[],
-            &mut connector
-        )?;
-
-        Common::Database::MsSqlWorker::removeConnector().ok();
-
-        anyhow::ensure!(rows.len() == 1, "expected exactly one health-check row");
-        assert_eq!(rows[0].value, 1);
-        Ok(())
+        crate::Datasource::DatabaseExecutor
+            ::test_connection_with_host(&host)
+            .map_err(|error| anyhow::anyhow!(error))
     }
 
     #[test]
@@ -283,15 +195,22 @@ mod infrastructure_integration_tests {
     fn molgendb_plugin_can_be_loaded_with_database_ini_configuration() -> TestResult {
         setup_runtime_environment()?;
 
-        let loaded = UseCases::Plugin::Factory::load_plugin_if_missing(
-            MOLGEN_DB,
-            &runtime_molgendb_dir().to_string_lossy()
+        let load_path = runtime_molgendb_dir();
+        let host = test_plugin_host()?;
+        let report = host.load_plugins_with_policy(
+            &load_path.to_string_lossy(),
+            PluginLoadPolicy::optional_all()
         )?;
 
-        anyhow::ensure!(loaded, "MolgenDB plugin was not loaded");
+        anyhow::ensure!(
+            report.loaded_count() > 0 ||
+                host.is_plugin_loaded(MOLGEN_DB, &load_path.to_string_lossy())?,
+            "MolgenDB plugin was not loaded"
+        );
 
-        let is_loaded = UseCases::Plugin::Factory
-            ::with_plugin_by_name(MOLGEN_DB, |plugin| { plugin.isLoaded() })
+        let is_loaded = host
+            .plugin_health_by_name(MOLGEN_DB)
+            .map(|health| health.state == PluginHealthState::Ready)
             .unwrap_or(false);
 
         anyhow::ensure!(is_loaded, "MolgenDB plugin is not marked as loaded");
@@ -299,46 +218,24 @@ mod infrastructure_integration_tests {
     }
 
     #[test]
-    fn patient_list_can_be_loaded_from_molgendb() -> TestResult {
-        let json = run_database_load_protocol(
-            KindOfUserFunction::PATIENTLIST,
-            KindOfRepoType::COREDATAREPO,
-            &format!(
-                "{};{};{}",
-                test_user(),
-                QueryType::QueryPatientRowResultData,
-                TEST_PATIENT_FILTER
-            )
+    #[ignore = "requires deployed plugins and a reachable MSSQL database configured by database.ini"]
+    fn process_templates_can_be_loaded_from_process_tracker_endpoint() -> TestResult {
+        let json = run_process_tracker_endpoint(
+            "get-process-list-by-id",
+            "/getProcessListById",
+            "template=true&includeInactives=false"
         )?;
 
-        assert_repository_json_not_empty(&json)
-    }
-
-    #[test]
-    fn process_templates_can_be_loaded_from_molgendb() -> TestResult {
-        let json = run_database_load_protocol(
-            KindOfUserFunction::PROCESSLISTTEMPLATES,
-            KindOfRepoType::COREDATAREPO,
-            "*"
+        let templates = serde_json::from_str::<Option<Vec<serde_json::Value>>>(&json)?;
+        let templates = templates.ok_or_else(||
+            anyhow::anyhow!("ProcessTracker returned no process template list")
         )?;
+        anyhow::ensure!(
+            !templates.is_empty(),
+            "ProcessTracker returned an empty process template list"
+        );
 
-        assert_repository_json_not_empty(&json)
-    }
-
-    #[test]
-    fn patient_row_count_can_be_loaded_from_molgendb() -> TestResult {
-        let json = run_database_load_protocol(
-            KindOfUserFunction::TABLEROWCOUNT,
-            KindOfRepoType::RESULTREPO,
-            &format!(
-                "{};{};{}",
-                test_user(),
-                QueryType::QueryPatientRowCountResultData,
-                TEST_PATIENT_FILTER
-            )
-        )?;
-
-        assert_repository_json_not_empty(&json)
+        Ok(())
     }
 
     #[test]

@@ -36,12 +36,12 @@ pub(crate) mod AuthHelper {
         Urls::OIUrlType,
         post_oi_endpoint,
     };
-    use Common::Net::FORM_HEADER;
+    use crate::ApiHelper::Http::FORM_HEADER;
     use dyn_fmt::AsStrFormatExt;
     use reqwest::Url;
     use serde::Deserialize;
     use std::{ path::PathBuf, str::FromStr };
-    use Infrastructure::MainSetup::MainConfigFactory;
+    use ApplicationConfig::MainConfig;
 
     #[allow(unused)]
     #[derive(Debug, Clone, Deserialize)]
@@ -60,37 +60,38 @@ pub(crate) mod AuthHelper {
         pub result: bool,
     }
 
-    pub(crate) fn loginurl() -> Url {
-        configured_url(OIUrlType::LoginUrl)
+    pub(crate) fn loginurl(config: &MainConfig) -> Url {
+        configured_url(config, OIUrlType::LoginUrl)
     }
 
-    pub(crate) fn logouturl() -> Url {
-        configured_url(OIUrlType::LogoutUrl)
+    pub(crate) fn logouturl(config: &MainConfig) -> Url {
+        configured_url(config, OIUrlType::LogoutUrl)
     }
 
-    pub(crate) fn authurl() -> Url {
-        configured_url(OIUrlType::AuthUrl)
+    #[cfg(not(all(feature = "component-test-auth", debug_assertions)))]
+    pub(crate) fn authurl(config: &MainConfig) -> Url {
+        configured_url(config, OIUrlType::AuthUrl)
     }
 
-    pub(crate) fn ldaptokenurl() -> Url {
-        configured_url(OIUrlType::LDAPTokenUrl)
+    pub(crate) fn ldaptokenurl(config: &MainConfig) -> Url {
+        configured_url(config, OIUrlType::LDAPTokenUrl)
     }
 
-    pub(crate) fn kctokenurl() -> Url {
-        configured_url(OIUrlType::KCTokenUrl)
+    pub(crate) fn kctokenurl(config: &MainConfig) -> Url {
+        configured_url(config, OIUrlType::KCTokenUrl)
     }
 
-    pub(crate) fn userinfourl() -> Url {
-        configured_url(OIUrlType::UsrInfoUrl)
+    pub(crate) fn userinfourl(config: &MainConfig) -> Url {
+        configured_url(config, OIUrlType::UsrInfoUrl)
     }
 
-    pub(crate) fn _configurl() -> Url {
-        configured_url(OIUrlType::ConfigUrl)
+    pub(crate) fn _configurl(config: &MainConfig) -> Url {
+        configured_url(config, OIUrlType::ConfigUrl)
     }
 
-    fn configured_url(url_type: OIUrlType) -> Url {
+    fn configured_url(config: &MainConfig, url_type: OIUrlType) -> Url {
         let url_type_name = url_type.to_string();
-        let url = getUrl(&url_type_name).unwrap_or_else(|| {
+        let url = getUrl(config, &url_type_name).unwrap_or_else(|| {
             panic!("Missing configured OIDC URL for {url_type_name}");
         });
 
@@ -107,6 +108,7 @@ pub(crate) mod AuthHelper {
     }
 
     pub(crate) async fn exchange_code_for_tokens(
+        config: &MainConfig,
         path: &PathBuf,
         code: &str,
         client_id: &str,
@@ -126,6 +128,7 @@ pub(crate) mod AuthHelper {
 
         let result = (match
             post_oi_endpoint::<TokenResponse>(
+                config,
                 path,
                 url_encoded_data,
                 FORM_HEADER,
@@ -142,11 +145,12 @@ pub(crate) mod AuthHelper {
     }
 
     pub(crate) async fn refresh_tokens(
+        config: &MainConfig,
         path: &PathBuf,
         refresh_token: &str,
         endpoint: &str
     ) -> Result<TokenResponse, NetworkResponse> {
-        let main_config = MainConfigFactory::get_config();
+        let main_config = config;
         let params = [
             ("grant_type", "refresh_token"),
             ("refresh_token", refresh_token),
@@ -158,6 +162,7 @@ pub(crate) mod AuthHelper {
 
         let result = (match
             post_oi_endpoint::<TokenResponse>(
+                config,
                 path,
                 url_encoded_data,
                 FORM_HEADER,
@@ -173,14 +178,14 @@ pub(crate) mod AuthHelper {
         Ok(result)
     }
 
-    fn getUrl(urlType: &str) -> Option<String> {
-        let main_config = MainConfigFactory::get_config();
+    fn getUrl(config: &MainConfig, urlType: &str) -> Option<String> {
+        let main_config = config;
         let token_type = urlType.parse::<OIUrlType>();
 
         if let Ok(query) = token_type {
             match query {
                 OIUrlType::LoginUrl => {
-                    return Some(main_config.loginurl);
+                    return Some(main_config.loginurl.clone());
                 }
                 OIUrlType::LogoutUrl => {
                     let url = main_config.oilogoutendpoint.format(
@@ -222,7 +227,7 @@ pub(crate) mod AuthHelper {
                     return Some(url);
                 }
                 OIUrlType::ConfigUrl => {
-                    return Some(main_config.oildapconfigurationendpoint);
+                    return Some(main_config.oildapconfigurationendpoint.clone());
                 }
             }
         }

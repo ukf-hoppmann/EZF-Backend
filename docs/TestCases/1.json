@@ -368,7 +368,7 @@
             "field_name": "Vollständigkeit Klinischer Datensatz",
             "field_label": "Vollständigkeit Klinischer Datensatz",
             "field_type": "bool",
-            "field_value": null,
+            "field_value": false,
             "field_mandatory": false,
             "field_order": 0
           },
@@ -394,7 +394,7 @@
             "field_name": "Vollständigkeit Genetischer Datensatz (fastq, vcf und Metadaten)",
             "field_label": "Vollständigkeit Genetischer Datensatz (fastq, vcf und Metadaten)",
             "field_type": "bool",
-            "field_value": null,
+            "field_value": false,
             "field_mandatory": false,
             "field_order": 0
           },
@@ -438,7 +438,7 @@
             "field_name": "abgerechnet",
             "field_label": "abgerechnet",
             "field_type": "bool",
-            "field_value": null,
+            "field_value": false,
             "field_mandatory": false,
             "field_order": 1
           }

@@ -1,1 +1,0 @@
-WHERE tmpTable.piz = '{parameter1}'

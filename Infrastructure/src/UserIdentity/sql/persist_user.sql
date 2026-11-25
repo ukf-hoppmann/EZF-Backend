@@ -1,0 +1,62 @@
+/*
+ * UserIdentity user persistence SQL used by the Infrastructure adapter.
+ *
+ * Parameter contract:
+ *   @p1 system user name
+ *   @p2 effective authenticated/effective username
+ *   @p3 isSystemUser
+ *   @p4 user id
+ *   @p5 first name
+ *   @p6 last name
+ *   @p7 generated API key
+ *
+ * This statement preserves the previous insert-or-update semantics for regular and system users.
+ */
+
+SET NOCOUNT ON;
+
+DECLARE @systemUserId UNIQUEIDENTIFIER = (
+    SELECT TOP 1 id
+    FROM users
+    WHERE username LIKE (@p1 + '%')
+);
+
+DECLARE @createdBy UNIQUEIDENTIFIER = @p4;
+IF @p3 = CAST(0 AS BIT) AND @systemUserId IS NOT NULL
+BEGIN
+    SET @createdBy = @systemUserId;
+END
+
+DECLARE @usernameKey NVARCHAR(255);
+SET @usernameKey = LEFT(@p2, CHARINDEX(N',', @p2 + N',') - 1);
+
+UPDATE users
+SET
+    username   = @p2,
+    first_name = @p5,
+    last_name  = @p6
+WHERE
+    LEFT(username, CHARINDEX(N',', username + N',') - 1) COLLATE Latin1_General_100_CI_AS = @usernameKey COLLATE Latin1_General_100_CI_AS
+    AND first_name = @p5
+    AND last_name = @p6;
+
+IF @@ROWCOUNT = 0
+BEGIN
+    INSERT INTO users
+    (
+        id,
+        username,
+        first_name,
+        last_name,
+        api_key,
+        created_by
+    )
+    VALUES (
+        @p4,
+        @p2,
+        @p5,
+        @p6,
+        @p7,
+        @createdBy
+    );
+END;

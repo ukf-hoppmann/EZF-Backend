@@ -1,26 +1,27 @@
 
-[patch.crates-io]
-tiberius = {
-    git = "https://github.com/Keeper-Security/tiberius.git",
-    rev = "781fb71ab77fd3dd57b828e4af38a0487652ef41"
-}
+[patch.crates-io.tiberius]
+git = "https://github.com/Keeper-Security/tiberius.git"
+rev = "781fb71ab77fd3dd57b828e4af38a0487652ef41"
+
+[patch."https://github.com/ukf-kohnke/EZF-Plugin-SDK.git"]
+PluginContracts = { path = "Plugin-Platform/Plugin-SDK/PluginContracts" }
 
 [workspace]
+exclude = ["Plugin-Platform"]
 members = [
-	"welds-macros",
-	"welds",
-	"welds-connections",
-	"odbc-rs",
-	"Common",
 	"UserApi",
 	"UseCases",
 	"BackendSrv",
-	"Entities",
 	"Infrastructure",
-    "Plugins/Panels",
+	"Plugins/PatientMaster",
+	"Plugins/VariantFilter",
     "Plugins/ProcessTracker",
-    "Plugins/Database/Onkostar",
-	"Plugins/Database/MolgenDB"
+	"Plugins/Database/MolgenDB",
+	"Plugin-Platform/PluginWorker",
+	"odbc-rs",
+	"welds",
+	"welds-macros",
+	"welds-connections"
 ]
 
 resolver = "2"
@@ -28,7 +29,7 @@ resolver = "2"
 [workspace.package]
 edition = "2024"
 license = "MIT OR Apache-2.0"
-version = "3.0.18"
+version = "3.5.9"
 
 [profile.dev]
 opt-level = 0

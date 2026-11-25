@@ -2,9 +2,10 @@ FROM rust:latest
 EXPOSE 8081
 ENV EZFBACKEND_HOME=/opt/ezf-backend
 ENV EZFBACKEND_SWAGGERUI=1
-ENV EZFBACKEND_LOGIN_REQUIRED=1
-ENV EZFBACKEND_DOCKERIZED=1
 ENV EZFBACKEND_SHAREDLIBS=so
+ENV EZF_PLUGIN_EXECUTOR=in_process
+ENV EZF_PLUGIN_ALLOW_UNCONFINED=1
+ENV EZFBACKEND_REFRESH_SKEW_SECONDS=3600
 RUN apt -y update && apt -y upgrade
 RUN apt -y install tmux
 RUN apt -y install vim && apt -y install less
@@ -13,6 +14,8 @@ RUN apt -y install libclang-dev
 WORKDIR /opt/ezf-backend
 COPY . .
 RUN cp Config/config_dev.json Config/config.json
+# Cargo reuses the reviewed root Cargo.lock when present. If absent, the build creates it
+# after run_make.sh has initialized the nested SDK and plugin submodules.
 RUN cargo update
 RUN /bin/sh run_make.sh
 RUN /bin/sh Docker/Clean_container.sh

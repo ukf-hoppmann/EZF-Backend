@@ -1,0 +1,680 @@
+/// Static API endpoints module for handling OIDC authentication, version information,
+/// patient data management, and logging operations.
+///
+/// This module provides REST API endpoints for:
+/// - OIDC/Keycloak-based login and logout flows with state validation
+/// - Patient data retrieval and persistence with query filtering
+/// - Backend version information retrieval
+/// - UI interaction logging with customizable log levels
+/// - Swagger/OpenAPI documentation assets
+///
+/// # Authentication
+/// Most endpoints require an `AuthorizeToken` guard for authorization.
+/// The module implements constant-time comparison for OAuth state validation
+/// to prevent timing attacks.
+///
+/// # Features
+/// - OAuth 2.0/OIDC authentication flow with secure state cookie handling
+/// - Patient list retrieval with optional query parameters
+/// - Patient data persistence with error handling
+/// - Structured logging from UI with user context
+/// - Configurable secure cookie settings based on deployment environment
+///
+/// # Security Considerations
+/// - OAuth state is validated using constant-time comparison
+/// - State cookies are HTTP-only, secure, and SameSite=Lax
+/// - State cookies expire after 10 minutes
+/// - Bearer token validation on protected endpoints
+use std::process::Command;
+#[cfg(all(feature = "component-test-auth", debug_assertions))]
+use std::env;
+use crate::ApiHelper::RequestGuards::NetworkResponse::NetworkResponse;
+use crate::ApiHelper::AppState::AppState;
+use PluginHost::PluginHostInstance::{ PluginHostInstance, PluginHealthState };
+use rocket::State;
+use rocket::serde::json::Json;
+use crate::RestApi::LogFromUx;
+use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
+use crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken;
+use crate::ApiHelper::RequestGuards::{ AuthError, SID_TOKEN };
+use crate::{ ApiHelper::RequestGuards::{ Redirector::Redirector } };
+use PluginContracts::ApiContract::{ PluginKind, PluginManifest };
+use rocket::response::content::{ RawCss, RawJavaScript };
+use rocket::{ get, options, post };
+#[cfg(not(all(feature = "component-test-auth", debug_assertions)))]
+use base64::Engine;
+#[cfg(not(all(feature = "component-test-auth", debug_assertions)))]
+use rand::TryRngCore;
+use rocket::http::Status;
+use rocket::form::FromForm;
+use rocket_okapi::openapi;
+use schemars::JsonSchema;
+use serde::Serialize;
+
+#[derive(Debug, FromForm)]
+pub struct RedirectQuery {
+    pub state: Option<String>,
+    pub session_state: Option<String>,
+    pub iss: Option<String>,
+    pub code: Option<String>,
+    pub error: Option<String>,
+    pub error_description: Option<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct ReadinessResponse {
+    pub status: String,
+    pub missing_required_api_endpoints: Vec<String>,
+    pub unhealthy_required_api_plugins: Vec<String>,
+    pub database: String,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct AuthenticationResponse {
+    pub authenticated: bool,
+    pub user: String,
+}
+
+/// Request data captured by a Rocket guard because `&Request` itself is not a route guard.
+/// The browser's existing `GET /login` navigation cannot attach a test-only API-key header, so
+/// the debug-only test route relies on explicit runtime opt-in and a local/isolated test network.
+#[cfg(all(feature = "component-test-auth", debug_assertions))]
+#[derive(Debug)]
+pub struct ComponentTestAuthRequest {
+    remote: Option<std::net::SocketAddr>,
+    host_domain: Option<String>,
+}
+
+#[cfg(all(feature = "component-test-auth", debug_assertions))]
+#[rocket::async_trait]
+impl<'r> rocket::request::FromRequest<'r> for ComponentTestAuthRequest {
+    type Error = std::convert::Infallible;
+
+    async fn from_request(
+        request: &'r rocket::Request<'_>
+    ) -> rocket::request::Outcome<Self, Self::Error> {
+        rocket::request::Outcome::Success(Self {
+            remote: request.remote(),
+            host_domain: request.host().map(|host| host.domain().to_string().to_ascii_lowercase()),
+        })
+    }
+}
+
+/// When the explicit debug-only component-test feature and runtime opt-in are enabled, the
+/// normal browser entry point `GET /login` creates a synthetic server-side session and redirects
+/// back to the configured frontend. This makes the existing UI login button work unchanged.
+/// Without the feature, the regular GET handler below performs the normal OIDC redirect.
+#[cfg(all(feature = "component-test-auth", debug_assertions))]
+#[get("/login")]
+pub fn component_test_login(
+    request: ComponentTestAuthRequest,
+    state: &State<AppState>,
+    cookies: &rocket::http::CookieJar<'_>
+) -> Result<Redirector, NetworkResponse> {
+    if env::var("EZF_COMPONENT_TEST_AUTH_AUTO_LOGIN").ok().as_deref() != Some("1") {
+        return Err(
+            NetworkResponse::Forbidden("Component-test auto-login is not enabled".to_owned())
+        );
+    }
+
+    if !component_test_client_is_allowed(&request) {
+        return Err(
+            NetworkResponse::Forbidden(
+                "Component-test authentication is restricted to the local test network".to_owned()
+            )
+        );
+    }
+
+    let session_token = state.auth().create_component_test_session();
+    cookies.add(state.cookie_policy().component_test_session_cookie(&session_token));
+
+    Ok(Redirector::to(state.config().redirectafterlogin.clone()))
+}
+
+#[cfg(all(feature = "component-test-auth", debug_assertions))]
+fn component_test_client_is_allowed(request: &ComponentTestAuthRequest) -> bool {
+    // Explicit override is intended only for an isolated test network (for example, a Selenium
+    // runner in a dedicated container). It never enables the route in a release build.
+    if env::var("EZF_COMPONENT_TEST_AUTH_ALLOW_NON_LOOPBACK").ok().as_deref() == Some("1") {
+        return true;
+    }
+
+    // Rocket's in-process local client has no TCP peer. Allow it only while compiling unit tests;
+    // a running debug server requires both a loopback peer and a localhost-style Host header.
+    if cfg!(test) && request.remote.is_none() {
+        return true;
+    }
+
+    let loopback_peer = request.remote.is_some_and(|peer| peer.ip().is_loopback());
+    let loopback_host = request.host_domain
+        .as_deref()
+        .is_some_and(|domain| {
+            domain == "localhost" ||
+                domain.ends_with(".localhost") ||
+                domain.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+        });
+    loopback_peer && loopback_host
+}
+
+fn read_backend_version(config: &ApplicationConfig::MainConfig) -> Result<String, NetworkResponse> {
+    let backend_service = format!(
+        "{}{}BackendSrv",
+        ApplicationConfig::home_dir(),
+        config.servicelocation
+    );
+
+    let output = Command::new(backend_service)
+        .arg("-V")
+        .output()
+        .map_err(|error| {
+            log::error!(target: crate::LOGGER_TARGET, "Backend version command failed: {}", error);
+            NetworkResponse::InternalServerError("Backend version is unavailable".to_owned())
+        })?;
+
+    String::from_utf8(output.stdout).map_err(|error| {
+        log::error!(target: crate::LOGGER_TARGET, "Backend version output was invalid UTF-8: {}", error);
+        NetworkResponse::InternalServerError("Backend version is unavailable".to_owned())
+    })
+}
+
+fn resolve_log_level(log_level: &str) -> Option<log::LevelFilter> {
+    match log_level.trim().to_ascii_lowercase().as_str() {
+        "debug" => Some(log::LevelFilter::Debug),
+        "info" => Some(log::LevelFilter::Info),
+        "warn" => Some(log::LevelFilter::Warn),
+        "error" => Some(log::LevelFilter::Error),
+        "trace" => Some(log::LevelFilter::Trace),
+        "off" => None,
+        _ => None,
+    }
+}
+
+fn log_invalid_level(log_level: &str) {
+    log::error!(target: crate::USERINTERFACE_LOGGER_TARGET, "Wrong log level: {}", log_level);
+}
+
+fn log_ux_part(level: log::LevelFilter, label: &str, value: &str, user_prefix: Option<&str>) {
+    let message = match user_prefix {
+        Some(prefix) =>
+            format!(
+                "\x1b[34mUX interaction by user\x1b[0m {} - {}: \x1b[33m{}\x1b[0m",
+                prefix,
+                label,
+                value
+            ),
+        None => format!("{}: \x1b[33m{}\x1b[0m", label, value),
+    };
+
+    match level {
+        log::LevelFilter::Error =>
+            log::error!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
+        log::LevelFilter::Warn =>
+            log::warn!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
+        log::LevelFilter::Info =>
+            log::info!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
+        log::LevelFilter::Debug =>
+            log::debug!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
+        log::LevelFilter::Trace =>
+            log::trace!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
+        log::LevelFilter::Off => {}
+    }
+}
+
+fn persist_log_from_ui(
+    message: Json<LogFromUx>,
+    user_prefix: Option<String>
+) -> Result<(), NetworkResponse> {
+    let log_objects = message.into_inner();
+
+    let Some(level) = resolve_log_level(&log_objects.logLevel) else {
+        log_invalid_level(&log_objects.logLevel);
+        return Ok(());
+    };
+
+    if let Some(action) = log_objects.action.as_ref() {
+        log_ux_part(level, "Action", action, user_prefix.as_deref());
+    }
+    if let Some(element) = log_objects.element.as_ref() {
+        log_ux_part(level, "Element", element, user_prefix.as_deref());
+    }
+    if let Some(message) = log_objects.message.as_ref() {
+        log_ux_part(level, "Message", message, user_prefix.as_deref());
+    }
+    if let Some(log_object) = log_objects.logObject.as_ref() {
+        log_ux_part(level, "Object", &log_object.to_string(), user_prefix.as_deref());
+    }
+
+    Ok(())
+}
+
+#[cfg(not(all(feature = "component-test-auth", debug_assertions)))]
+fn create_oidc_state() -> Result<String, NetworkResponse> {
+    let mut bytes = [0u8; 32];
+    let mut random = rand::rngs::OsRng;
+    random
+        .try_fill_bytes(&mut bytes)
+        .map_err(|error| {
+            NetworkResponse::InternalServerError(format!("Unable to create OAuth state: {error}"))
+        })?;
+
+    Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes))
+}
+
+fn constant_time_equal(left: &str, right: &str) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+
+    left
+        .as_bytes()
+        .iter()
+        .zip(right.as_bytes())
+        .fold(0u8, |difference, (a, b)| difference | (a ^ b)) == 0
+}
+
+fn is_domain_plugin_catalog_manifest(manifest: &PluginManifest) -> bool {
+    manifest.kind == PluginKind::Domain && !manifest.endpoints.is_empty()
+}
+
+fn required_api_readiness_state(plugin_host: &PluginHostInstance) -> (Vec<String>, Vec<String>) {
+    let (missing_required_api_endpoints, required_api_plugins) =
+        crate::ApiHelper::ApiStartUp::required_api_endpoint_status(plugin_host);
+    let unhealthy_required_api_plugins = required_api_plugins
+        .iter()
+        .filter_map(|required| {
+            match plugin_host.plugin_health_by_name(required) {
+                Some(snapshot) if snapshot.state == PluginHealthState::Ready => None,
+                // A required endpoint without a corresponding runtime-health entry is not ready.
+                Some(_) | None => Some(required.clone()),
+            }
+        })
+        .collect::<Vec<_>>();
+
+    (missing_required_api_endpoints, unhealthy_required_api_plugins)
+}
+
+/// Checks only the API/plugin composition needed to start serving HTTP.
+/// Database connectivity is deliberately excluded: in container environments the API process
+/// must be able to start before the database container is ready. `/readyz` remains the source of
+/// truth for traffic readiness and performs the live database probe.
+pub(crate) fn build_startup_readiness_report(
+    plugin_host: &PluginHostInstance
+) -> (Status, Json<ReadinessResponse>) {
+    let (missing_required_api_endpoints, unhealthy_required_api_plugins) =
+        required_api_readiness_state(plugin_host);
+    let ready =
+        missing_required_api_endpoints.is_empty() && unhealthy_required_api_plugins.is_empty();
+    let response = ReadinessResponse {
+        status: (if ready { "ready" } else { "not_ready" }).to_owned(),
+        missing_required_api_endpoints,
+        unhealthy_required_api_plugins,
+        database: "deferred".to_owned(),
+    };
+
+    if ready {
+        (Status::Ok, Json(response))
+    } else {
+        (Status::ServiceUnavailable, Json(response))
+    }
+}
+
+/// Full runtime readiness includes a live database connectivity probe. It is used by `/readyz`,
+/// not as a process-start gate, so a temporary database startup delay does not terminate the API.
+pub(crate) fn build_readiness_report(
+    plugin_host: &PluginHostInstance
+) -> (Status, Json<ReadinessResponse>) {
+    let (missing_required_api_endpoints, unhealthy_required_api_plugins) =
+        required_api_readiness_state(plugin_host);
+
+    let database = if
+        missing_required_api_endpoints.is_empty() &&
+        unhealthy_required_api_plugins.is_empty()
+    {
+        match plugin_host.check_database_readiness() {
+            Ok(()) => "ok".to_owned(),
+            Err(error) => {
+                log::warn!(target: crate::LOGGER_TARGET, "Readiness database probe failed: {}", error);
+                "unavailable".to_owned()
+            }
+        }
+    } else {
+        "not_checked".to_owned()
+    };
+
+    let ready =
+        missing_required_api_endpoints.is_empty() &&
+        unhealthy_required_api_plugins.is_empty() &&
+        database == "ok";
+    let response = ReadinessResponse {
+        status: (if ready { "ready" } else { "not_ready" }).to_owned(),
+        missing_required_api_endpoints,
+        unhealthy_required_api_plugins,
+        database,
+    };
+
+    if ready {
+        (Status::Ok, Json(response))
+    } else {
+        (Status::ServiceUnavailable, Json(response))
+    }
+}
+
+#[openapi(skip = true)]
+#[get("/healthz")]
+pub fn healthz() -> &'static str {
+    "ok"
+}
+
+#[openapi(skip = true)]
+#[get("/readyz")]
+pub async fn readyz(state: &State<AppState>) -> (Status, Json<ReadinessResponse>) {
+    if state.is_shutting_down() {
+        return (
+            Status::ServiceUnavailable,
+            Json(ReadinessResponse {
+                status: "shutting_down".to_owned(),
+                missing_required_api_endpoints: Vec::new(),
+                unhealthy_required_api_plugins: Vec::new(),
+                database: "not_checked".to_owned(),
+            }),
+        );
+    }
+
+    let plugin_host = std::sync::Arc::clone(state.plugin_host());
+    let report = rocket::tokio::task::spawn_blocking(move ||
+        build_readiness_report(plugin_host.as_ref())
+    ).await;
+    match report {
+        Ok(response) => response,
+        Err(error) => {
+            log::error!(target: crate::LOGGER_TARGET, "Readiness worker failed: {}", error);
+            (
+                Status::ServiceUnavailable,
+                Json(ReadinessResponse {
+                    status: "not_ready".to_owned(),
+                    missing_required_api_endpoints: Vec::new(),
+                    unhealthy_required_api_plugins: Vec::new(),
+                    database: "unavailable".to_owned(),
+                }),
+            )
+        }
+    }
+}
+
+#[function_name::named]
+#[openapi(skip = true)]
+#[get("/pluginCatalog")]
+pub fn getPluginCatalog(
+    state: &State<AppState>,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>
+) -> Result<Json<Vec<PluginManifest>>, NetworkResponse> {
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
+
+    let manifests = state.plugin_host().plugin_manifests();
+    Ok(Json(manifests.into_iter().filter(is_domain_plugin_catalog_manifest).collect()))
+}
+
+#[options("/<_..>")]
+pub fn all_options() {}
+
+#[get("/index.css")]
+pub fn swagger_index_css() -> RawCss<&'static str> {
+    RawCss(include_str!("../../../swagger_assets/swagger-index.css"))
+}
+
+#[get("/swagger-initializer.js")]
+pub fn swagger_initializer() -> RawJavaScript<&'static str> {
+    RawJavaScript(include_str!("../../../swagger_assets/swagger-initializer.js"))
+}
+
+#[function_name::named]
+#[get("/version")]
+pub async fn getVersion(state: &State<AppState>) -> Result<String, NetworkResponse> {
+    let config = state.config().clone();
+    rocket::tokio::task
+        ::spawn_blocking(move || read_backend_version(&config)).await
+        .map_err(|error| {
+            log::error!(target: crate::LOGGER_TARGET, "Backend version worker failed: {}", error);
+            NetworkResponse::InternalServerError("Backend version is unavailable".to_owned())
+        })?
+}
+
+#[openapi(skip = true)]
+#[get("/getLoginUrl")]
+pub fn getLoginUrl(state: &State<AppState>) -> Json<String> {
+    Json(
+        crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper
+            ::loginurl(state.config())
+            .to_string()
+    )
+}
+
+#[function_name::named]
+#[get("/getLogoutUrl")]
+pub fn getLogoutUrl(
+    state: &State<AppState>,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>
+) -> Result<Json<String>, NetworkResponse> {
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
+
+    // A synthetic component-test session has no identity-provider session to terminate. Return
+    // directly to the configured frontend instead of navigating Selenium to Keycloak/LDAP.
+    #[cfg(all(feature = "component-test-auth", debug_assertions))]
+    if authorized.user.component_test_session {
+        return Ok(Json(state.config().redirectafterlogin.clone()));
+    }
+
+    Ok(
+        Json(
+            crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper
+                ::logouturl(state.config())
+                .to_string()
+        )
+    )
+}
+
+#[function_name::named]
+#[get("/getlogout")]
+pub fn getLogout(
+    state: &State<AppState>,
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
+    cookies: &rocket::http::CookieJar<'_>
+) -> Result<(), NetworkResponse> {
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
+
+    let session_token = cookies.get(SID_TOKEN).map(|cookie| cookie.value().to_owned());
+    if state.auth().logout(session_token.as_deref()) {
+        let user_label = format!(
+            "\x1b[31m{} ({} {})\x1b[0m",
+            authorized.user.username,
+            authorized.user.given_name,
+            authorized.user.family_name
+        );
+        log::info!(target: crate::LOGGER_TARGET, "Authorized user {} logged out successfully.", user_label);
+    }
+    cookies.add(state.cookie_policy().removal_cookie());
+    Ok(())
+}
+
+#[get("/logout")]
+pub fn logout(state: &State<AppState>) -> Redirector {
+    Redirector::to(state.config().redirectafterlogin.clone())
+}
+
+#[cfg(not(all(feature = "component-test-auth", debug_assertions)))]
+#[get("/login")]
+pub(crate) async fn login(
+    state: &State<AppState>,
+    cookies: &rocket::http::CookieJar<'_>
+) -> Result<rocket::response::Redirect, NetworkResponse> {
+    let oauth_state = create_oidc_state()?;
+    cookies.add_private(state.cookie_policy().oidc_state_cookie(&oauth_state));
+
+    let config = state.config();
+    let mut auth_url = crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::authurl(config);
+    auth_url
+        .query_pairs_mut()
+        .append_pair("client_id", &config.oiclientid)
+        .append_pair("redirect_uri", &config.oiredirectendpoint)
+        .append_pair("response_type", "code")
+        .append_pair("scope", "openid email profile")
+        .append_pair("state", &oauth_state)
+        .append_pair("response_mode", "query")
+        .append_pair("prompt", "login");
+
+    if let Some(preferred_idp) = config.preferredidp.as_ref() {
+        auth_url.query_pairs_mut().append_pair("kc_idp_hint", preferred_idp);
+    }
+
+    Ok(rocket::response::Redirect::to(auth_url.to_string()))
+}
+
+#[get("/redirect?<query..>")]
+pub async fn redirect(
+    query: RedirectQuery,
+    state: &State<AppState>,
+    cookies: &rocket::http::CookieJar<'_>
+) -> Result<Redirector, NetworkResponse> {
+    if let Some(error) = query.error {
+        return Err(
+            NetworkResponse::BadRequest(
+                format!("Keycloak error: {}, description: {:?}", error, query.error_description)
+            )
+        );
+    }
+
+    let returned_state = query.state.ok_or_else(||
+        NetworkResponse::BadRequest("Missing OAuth state".to_owned())
+    )?;
+    let expected_state = cookies
+        .get_private("OIDC_STATE")
+        .map(|cookie| cookie.value().to_owned())
+        .ok_or_else(|| {
+            NetworkResponse::Unauthorized("Missing or expired OAuth state cookie".to_owned())
+        })?;
+
+    cookies.remove_private(state.cookie_policy().oidc_state_removal_cookie());
+
+    if !constant_time_equal(&returned_state, &expected_state) {
+        return Err(NetworkResponse::Unauthorized("OAuth state validation failed".to_owned()));
+    }
+
+    let code = query.code.ok_or_else(|| {
+        NetworkResponse::BadRequest(
+            "Missing authorization code. Expected /redirect?code=...".to_owned()
+        )
+    })?;
+
+    let config = state.config();
+    let path = state.deployment_path();
+    let tokens = crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::exchange_code_for_tokens(
+        config,
+        &path,
+        &code,
+        &config.oiclientid,
+        &config.oiclientsecret,
+        &config.oiredirectendpoint,
+        crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::kctokenurl(config).as_str()
+    ).await?;
+
+    if tokens.access_token.trim().is_empty() {
+        return Err(
+            NetworkResponse::Unauthorized("OIDC provider returned an empty access token".to_owned())
+        );
+    }
+
+    let mut given_name = "<first name>".to_owned();
+    let mut family_name = "<last name>".to_owned();
+    let cookie = state
+        .auth()
+        .authenticate(
+            state.user_service(),
+            &path,
+            &tokens.access_token,
+            tokens.id_token.as_ref(),
+            tokens.refresh_token.as_ref(),
+            Some(tokens.expires_in),
+            tokens.refresh_expires_in,
+            &mut given_name,
+            &mut family_name
+        ).await?;
+
+    cookies.add(cookie);
+    Ok(Redirector::to(config.redirectafterlogin.clone()))
+}
+
+#[get("/isAuthenticated")]
+pub async fn isAuthenticated(
+    token: Result<&AuthenticateToken, AuthError>
+) -> Result<Json<AuthenticationResponse>, NetworkResponse> {
+    let authenticated = token.map_err(|_| {
+        NetworkResponse::Unauthorized("Authentication failed".to_string())
+    })?;
+
+    let response = AuthenticationResponse {
+        authenticated: !authenticated.user_id.is_empty(),
+        user: format!(
+            "{} ({} {})",
+            authenticated.username,
+            authenticated.given_name,
+            authenticated.family_name
+        ),
+    };
+
+    Ok(Json(response))
+}
+
+#[function_name::named]
+#[openapi(tag = "Core functionality")]
+#[post("/persistLogFromUi", format = "json", data = "<message>")]
+pub fn persistLogFromUi(
+    token: Result<AuthorizeToken<'_>, NetworkResponse>,
+    message: Json<LogFromUx>
+) -> Result<(), NetworkResponse> {
+    let authorized = token?;
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
+
+    let user_prefix = format!(
+        "\x1b[31m{} ({} {})\x1b[0m",
+        authorized.user.username,
+        authorized.user.given_name,
+        authorized.user.family_name
+    );
+    persist_log_from_ui(message, Some(user_prefix))
+}
+
+#[cfg(test)]
+mod plugin_catalog_filter_tests {
+    use super::is_domain_plugin_catalog_manifest;
+    use PluginContracts::ApiContract::{ PluginEndpointDescriptor, PluginKind, PluginManifest };
+
+    #[test]
+    fn domain_catalog_includes_only_domain_plugins_with_endpoints() {
+        let mut domain_with_endpoint = PluginManifest::new(
+            "DomainApi",
+            "1.0.0",
+            PluginKind::Domain
+        );
+        domain_with_endpoint.endpoints.push(PluginEndpointDescriptor::get("list", "/list"));
+
+        let domain_without_endpoints = PluginManifest::new(
+            "DomainLibrary",
+            "1.0.0",
+            PluginKind::Domain
+        );
+
+        let mut data_source_with_endpoint = PluginManifest::new(
+            "Database",
+            "1.0.0",
+            PluginKind::DataSource
+        );
+        data_source_with_endpoint.endpoints.push(PluginEndpointDescriptor::get("query", "/query"));
+
+        assert!(is_domain_plugin_catalog_manifest(&domain_with_endpoint));
+        assert!(!is_domain_plugin_catalog_manifest(&domain_without_endpoints));
+        assert!(!is_domain_plugin_catalog_manifest(&data_source_with_endpoint));
+    }
+}

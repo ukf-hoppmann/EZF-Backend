@@ -11,9 +11,9 @@
 /// For preflight (OPTIONS) requests from disallowed origins, the response status is set to `403 Forbidden`.
 ///
 /// # Configuration
-/// Allowed origins are determined by the application's main configuration (`MainConfigFactory`).
+/// Allowed origins are read from the request-scoped `AppState`.
 use rocket::{ fairing::{ Fairing, Info, Kind }, http::Header, Build, Request, Response, Rocket };
-use Infrastructure::MainSetup::MainConfigFactory;
+use crate::ApiHelper::AppState::AppState;
 
 pub struct CORS;
 
@@ -33,9 +33,14 @@ impl Fairing for CORS {
             Header::new("Access-Control-Allow-Methods", "POST, GET, PATCH, OPTIONS")
         );
 
-        let mainConfig = MainConfigFactory::get_config();
+        let allowed_origins = request
+            .rocket()
+            .state::<AppState>()
+            .map(|state| state.config().allowedOrigins.clone())
+            .unwrap_or_default();
+
         if let Some(origin) = request.headers().get_one("Origin") {
-            if mainConfig.allowedOrigins.iter().any(|o| o.eq(origin)) {
+            if allowed_origins.iter().any(|o| o.eq(origin)) {
                 response.set_header(Header::new("Access-Control-Allow-Origin", origin));
                 // Prevent caches from mixing responses across different origins.
                 response.set_header(Header::new("Vary", "Origin"));

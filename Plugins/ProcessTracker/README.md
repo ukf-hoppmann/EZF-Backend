@@ -1,149 +1,141 @@
 # ProcessTracker plugin
 
-[Deutsche Dokumentation](README_DE.md) · [Main documentation](../../README.md)
+| Property | Current source value |
+|---|---|
+| Cargo package | `ProcessTracker` |
+| Package version | `2.0.4` |
+| Plugin kind | `Domain` |
+| Library type | `cdylib` |
+| ABI | Plugin ABI V2 (`2`) |
+| Manifest contract | version `9` |
+| Manifest endpoints | 14 (all 14 are in the API startup-required route list) |
 
-`ProcessTracker` is the primary domain-routing plugin in the checked-in deployment configuration. It converts configured function names into internal `Protocol` objects and delegates database-backed requests to the `MolgenDB` plugin.
+`ProcessTracker` owns the process/form domain capability: process templates, patient process instances, form trees and fields, process-oriented patient views, dataset import/export, and form persistence. It is a Domain plugin, not a Rocket service and not a database-driver plugin.
 
-## Status
+## Responsibility boundary
 
-| Property                           | Value                                                                              |
-| ---------------------------------- | ---------------------------------------------------------------------------------- |
-| Cargo package                      | `ProcessTracker`                                                                   |
-| Package version                    | `3.0.16`                                                                           |
-| Plugin kind                        | domain/orchestration plugin                                                        |
-| Library type                       | Rust `cdylib`                                                                      |
-| Runtime name                       | `ProcessTracker`                                                                   |
-| Plugin-specific configuration file | none                                                                               |
-| Current mapping                    | all process/form/view/import/export entries in every checked-in main configuration |
-| Database selected by its builders  | `MolgenDB`                                                                         |
+- The plugin owns the process/form endpoint contract, endpoint validation and request-to-use-case mapping.
+- `Application` contains use-case functions and source traits (ports).
+- `Entities` contains process, form, field, extension and view models.
+- `Adapters` implements the persistence/query ports using plugin-local SQL assets and `DatabaseContracts`.
+- `PluginHost` owns dynamic loading, endpoint routing, execution admission and lifecycle.
+- `UserApi` owns HTTP transport and the authenticated `PluginPrincipal` placed in `PluginEndpointRequest`.
+- The selected `DataSource` plugin (currently `MolgenDB`) owns MSSQL connectivity. ProcessTracker does not construct an MSSQL client and does not link to the MolgenDB crate.
 
-## Architecture
+## Request and data-flow diagram
 
 ```mermaid
-sequenceDiagram
-    autonumber
-    participant API as UserApi / ApiCalls
-    participant PM as PluginManager
-    participant PT as ProcessTracker clone
-    participant MDB as MolgenDB plugin
-    participant DB as Microsoft SQL Server
-
-    API->>PM: apply_plugin(function, params)
-    PM->>PT: buildProtocol(function, params)
-    PT->>PT: build MolgenDB|original-params protocol
-    PT->>PM: resolve/load MolgenDB
-    PM->>MDB: domainSetup(stripped protocol)
-    PT->>MDB: apply(user)
-    MDB->>DB: load or save
-    DB-->>MDB: rows / transaction result
-    MDB-->>PT: repository response
-    PT-->>API: IResponse
+flowchart TD
+  HTTP[HTTP request] --> UA["UserApi<br/>route from manifest + AuthorizeToken"]
+  UA --> HOST["PluginHostInstance<br/>endpoint index and executor"]
+  HOST --> PTLIB["ProcessTracker cdylib<br/>IPlugin::handle_endpoint"]
+  PTLIB --> API["Api<br/>manifest, parsing, validation, response mapping"]
+  API --> APP["Application<br/>use case + source trait"]
+  APP --> AD["Adapters<br/>Molgen-named read/write adapters"]
+  AD --> SQL["Embedded SQL assets<br/>RustEmbed"]
+  AD --> DC["DatabaseContracts<br/>Query / Execute"]
+  DC --> DBHOST[PluginHost DataSource capability]
+  DBHOST --> MDB[MolgenDB DataSource]
+  MDB --> MSSQL[(Microsoft SQL Server)]
 ```
 
-For every plugin-specific builder in the current source, `KindOfDataAccessType` is `DATABASE`. The builder prefixes the original parameter string with `MolgenDB|`. `domainSetup()` splits once at `|`, uses the first part as the database-plugin name, removes the prefix, and forwards the remaining protocol to the database plugin.
+The adapters' `Molgen*` names describe the current SQL/data-source implementation. Their boundary to the host is still the neutral `DatabaseContracts` request/response model. Changing the DataSource implementation should not require ProcessTracker to depend on that implementation's Rust types.
 
-Unknown function names fall back to `GeneralFunctionFactory`, which may create database or file protocols for shared operations.
+## Public endpoint manifest
 
-## Supported protocol functions
+The manifest is built in `src/Api/mod.rs` by `manifest()` and consumed by `PluginHost`/`UserApi` to generate the actual Rocket routes and OpenAPI entries.
 
-| Configured function              | Internal user function          | Repository     | Operation | Database   |
-| -------------------------------- | ------------------------------- | -------------- | --------- | ---------- |
-| `GetTemplateProcessList`         | `PROCESSLISTTEMPLATES`          | `COREDATAREPO` | Load      | `MolgenDB` |
-| `GetFormListByProcessId`         | `FORMLISTBYPROCESSID`           | `COREDATAREPO` | Load      | `MolgenDB` |
-| `GetFormFieldsByFormId`          | `FORMFIELDSBYFORMID`            | `COREDATAREPO` | Load      | `MolgenDB` |
-| `GetRecursiveFormFieldsByFormId` | `RECURSIVEFORMFIELDSBYFORMID`   | `COREDATAREPO` | Load      | `MolgenDB` |
-| `GetFieldExtension`              | `FIELDEXTENSION`                | `COREDATAREPO` | Load      | `MolgenDB` |
-| `GetProcessListByPatientId`      | `PROCESSLISTBYPATIENTID`        | `COREDATAREPO` | Load      | `MolgenDB` |
-| `GetViewByProcessIdRowCount`     | `VIEWBYPROCESSIDROWCOUNT`       | `RESULTREPO`   | Load      | `MolgenDB` |
-| `GetViewByProcessId`             | `VIEWBYPROCESSID`               | `COREDATAREPO` | Load      | `MolgenDB` |
-| `DatasetExporter`                | `DATASETEXPORTER`               | `RESULTREPO`   | Load      | `MolgenDB` |
-| `PersistProcessForm`             | `FORMBYPATIENTID`               | `PERSISTREPO`  | Save      | `MolgenDB` |
-| `PersistRecursiveProcessForm`    | `RECURSIVEFORMBYPATIENTID`      | `PERSISTREPO`  | Save      | `MolgenDB` |
-| `ProcessTemplateImporter`        | `PROCSSTEMPLATEIMPORTER`        | `RESULTREPO`   | Save      | `MolgenDB` |
-| `DatasetImporter`                | `DATASETIMPORTER`               | `RESULTREPO`   | Save      | `MolgenDB` |
-| `PersistAllPatientsForAnalysis`  | `PERSISTALLPATIENTSFORANALYSIS` | `PERSISTREPO`  | Save      | `MolgenDB` |
+| Method | Path | Contract summary |
+|---|---|---|
+| GET | `/getTreeByProcessId` | Returns one recursive process-template JSON object by process-definition UUID (`pid`), with `current_step`, process/form/field activation flags, form and field ordering, field types, `field_options`, `enum_options` (including option IDs, labels, positions and activation flags), and nested child-form definitions. Every field includes its `field_type`, including `FORM` fields; the relationship is additionally represented by `child_form_id` and `child_forms`. `child_formvalue_label` options include the option-definition `active` flag as well as the child-field ID list under `value.active`. Patient-specific `form_value_id` and `parent_form_value_id` keys are omitted entirely. Optional `includeInactives` (default `false`) includes the latest process, form, field and relationship definitions even when inactive. |
+| GET | `/getTreeByProcessValueId` | Returns one JSON object for exactly one process instance identified by process-value UUID (`pid`), with `process_value_id`, `process_name`, `current_step` and root forms (`form_id`, `form_label`, `form_position`, `form_value_id`). A form includes `form_fields` only when it has at least one instantiated child form; those child forms are nested under the corresponding field and recursively follow the same rule. Child forms expose their own `form_value_id` and direct `parent_form_value_id`; root forms omit the parent key. Forms without child instances stay flat. `process_id`, `form_name` and `field_name` are not part of this response. |
+| GET | `/getProcessListById` | Lists process templates or patient processes. `template` is required; `pid` is required when `template=false`; optional `includeInactives` applies to template lists. |
+| GET | `/getProcessById` | Reads one process template or process instance. `template` and `pid` are required; `includeInactives` applies to template reads. |
+| GET | `/getFormById` | Reads one template or process form. `template`, `pid` and `fid` are required; optional `includeInactives` applies to template reads. |
+| GET | `/getRecursiveFormById` | Reads recursive child forms for the process-value UUID `pid`. Requires `pid`, `fid` and `pfvid`; optional `cfvid` narrows the child form value. |
+| GET | `/getFieldExtension` | Reads dynamic field-extension values. Query fields include `formid`, `fieldid`, `optionnames` and optional `formvalueid`. |
+| GET | `/getViewByProcessIdRowCount` | Counts rows in the process-oriented view. Query fields include `table`, `pid` and optional Base64-encoded filter JSON. |
+| GET | `/getViewByProcessId` | Reads the process-oriented patient view. Query fields include `table`, `pid` and optional Base64-encoded filter JSON. |
+| POST | `/persistProcessTemplate` | Deserializes a JSON array of process templates and persists it. Success is `204 No Content`. |
+| POST | `/persistProcessForm` | Deserializes process/patient identifiers and a form payload, then persists it. Success is `204 No Content`. |
+| POST | `/persistRecursiveProcessForm` | Deserializes process/patient identifiers and a recursive child form, then persists it. Success is `204 No Content`. |
+| GET | `/exportDataset` | Exports a process dataset; `path` is required and optional `template` defaults to `false`. |
+| POST | `/importDataset` | Imports Base64-encoded JSON dataset data; `data` is required and optional `template` defaults to `false`. The payload is supplied as query parameters, not a JSON request body. |
 
-`PersistAllPatientsForAnalysis` is routed, but the current `MolgenDB` implementation returns an error stating that the analysis-database feature is not activated.
+The manifest exposes the business fields as direct URL query parameters, matching the handler behavior. The two tree endpoints also use direct query parameters (`pid`, and optional `includeInactives` for the process-definition tree). `getProcessListById` requires `pid` only for patient-process lists (`template=false`); it is omitted for template lists. For backwards compatibility, handlers that previously accepted `query=<encoded business query>` continue to accept legacy wrappers, including historical outer parameter names and an additional URL-encoding layer. Query values retain their original case (notably file-system paths and field option names); parameter names are matched case-insensitively. `importDataset` is query-based and does not consume a request body.
 
-## Main-configuration mapping
+### Startup-required routes
 
-A function becomes reachable through this plugin only when it is mapped in `function_modules`:
+`UserApi/src/ApiHelper/ApiStartUp.rs` currently requires these 14 ProcessTracker routes for application readiness:
 
-```json
-{
-  "function_modules": [
-    [{ "key": "GetTemplateProcessList" }, "ProcessTracker"],
-    [{ "key": "GetViewByProcessId" }, "ProcessTracker"],
-    [{ "key": "PersistProcessForm" }, "ProcessTracker"],
-    [{ "key": "DatasetImporter" }, "ProcessTracker"]
-  ]
-}
-```
+- `GET /getTreeByProcessId`
+- `GET /getTreeByProcessValueId`
+- `GET /getProcessListById`
+- `GET /getProcessById`
+- `GET /getFormById`
+- `GET /getRecursiveFormById`
+- `GET /getFieldExtension`
+- `GET /getViewByProcessIdRowCount`
+- `GET /getViewByProcessId`
+- `GET /exportDataset`
+- `POST /importDataset`
+- `POST /persistProcessTemplate`
+- `POST /persistProcessForm`
+- `POST /persistRecursiveProcessForm`
 
-The complete list is present in `Config/config.json`, the environment-specific variants, and `deployment/config.json`.
+Both tree routes are included in the startup-required list. The startup gate resolves route ownership by method/path in the plugin catalog rather than by checking the plugin name.
 
-## Runtime and directory layout
-
-```text
-deployment/<debug-or-release>/plugins/
-├── libProcessTracker.<ext>
-└── database/
-    └── MolgenDB/
-        ├── libMolgenDB.<ext>
-        ├── config.json
-        └── database.ini
-```
-
-`ProcessTracker` has no own configuration file. The selected database plugin owns its connection configuration.
-
-## Build and staging
-
-```bash
-cargo build -p ProcessTracker
-cargo build -p ProcessTracker --release
-```
-
-The repository's `make.sh` moves the resulting library from `target/<profile>/` into `deployment/<profile>/plugins/`.
-
-## Testing
-
-No plugin-local tests are present in `Plugins/ProcessTracker`. Add focused tests for the function factory, protocol fields, parameter-prefix handling, database delegation, error propagation, and concurrent requests.
-
-Useful checks:
-
-```bash
-cargo check -p ProcessTracker --all-targets
-cargo test -p ProcessTracker
-cargo test -p MolgenDB
-```
-
-Database integration tests require a disposable Microsoft SQL Server instance and non-production credentials.
-
-## Known limitations and safety notes
-
-- All plugin-specific builders hard-code `MolgenDB`; `Onkostar` is not selected by any current ProcessTracker protocol.
-- `UserApi::ApiCalls` currently invokes `ProcessTracker` through `apply_plugin()`. That function keeps the global plugin-manager mutex while `ProcessTracker::domainSetup()` and `ProcessTracker::apply()` resolve `MolgenDB` through the same manager. This is a re-entrant lock path and can deadlock. Use a request-scoped clone or redesign nested plugin resolution before relying on this path in production.
-- The plugin stores request-specific database and operation state. Request-scoped cloning is safer than sharing one mutable instance across concurrent requests.
-- `Send` and `Sync` are asserted manually with `unsafe`.
-- Dynamic Rust trait objects require host and plugins to be built with a compatible toolchain and dependency graph.
-- The current loader does not retain the `libloading::Library` handle for the lifetime of the plugin object.
-
-## Source layout
+## Layer and source layout
 
 ```text
 Plugins/ProcessTracker/
 ├── Cargo.toml
-├── build.rs
+├── sql/                         # Embedded query and persistence scripts
 └── src/
-    ├── lib.rs
-    └── Functions/
-        ├── Builder.rs
-        └── mod.rs
+    ├── lib.rs                   # IPlugin, host capability capture, ABI export
+    ├── Api/mod.rs               # Manifest, endpoint dispatch, parsing and response mapping
+    ├── Application/             # Use cases and source traits
+    ├── Entities/                # Process, form, field and view models
+    ├── Adapters/
+    │   ├── Reading/             # Query-side database adapters
+    │   └── Writing/             # Persistence and dataset-import adapters
+    └── Support/mod.rs           # Plugin-local RustEmbed SQL helper
 ```
 
-## Related documentation
+The application modules are split by use case: `process_tree`, `process_templates`, `patient_processes`, `form_lists`, `form_fields`, `recursive_form_fields`, `field_extensions`, `process_view`, `view_row_count`, `dataset_export`, `dataset_import`, `persist_process_template`, `persist_process_form` and `persist_recursive_process_form`.
 
-- [EZF-Backend plugin system](../../README.md#plugin-system)
-- [MolgenDB plugin](../Database/MolgenDB/README.md)
-- [Onkostar plugin](../Database/Onkostar/README.md)
-- [VariantFilter plugin](../VariantFilter/README.md)
+Read adapters include process-tree, form-tree, process-view, view-row, field and form-field operations. Write adapters cover dataset import, process-template persistence, form persistence and recursive-form persistence. SQL is embedded from `sql/` through `rust-embed`, so the plugin does not need to read source SQL files at runtime.
+
+## Database access
+
+At `IPlugin::on_load_with_host`, ProcessTracker stores the optional `PluginDatabaseCapability` from `PluginHostServices`. Endpoint execution is wrapped in `PluginContracts::ApiContract::with_database_executor`. Adapters build `DatabaseRequest::Query` or `DatabaseRequest::Execute` values and call the SDK database helpers.
+
+No `MssqlClient`, Welds type, Tiberius type or concrete MolgenDB symbol crosses the plugin boundary. The host resolves the single loaded `DataSource` plugin and forwards the neutral request. A missing/ambiguous DataSource becomes an explicit database capability error.
+Read-oriented handlers pass `request.principal.user_id` into their use cases. Dataset export/import and the process/form persistence handlers use `request.principal.username` for their write-side attribution. Authentication itself remains the responsibility of `UserApi` and its request guard.
+
+## Build and tests
+
+Run from the repository root:
+
+```bash
+cargo build -p ProcessTracker --locked
+cargo test -p ProcessTracker --locked
+```
+
+The package builds a platform-specific dynamic library (`cdylib`). The repository build scripts place it directly under `deployment/{debug|release}/plugins/` alongside the other Domain plugins.
+
+For an isolated test without starting `BackendSrv`, build the test host and worker and use the resulting library:
+
+```bash
+cargo build --manifest-path Plugin-Platform/Cargo.toml -p PluginTestHost -p PluginWorker --locked
+cargo run --manifest-path Plugin-Platform/Cargo.toml -p PluginTestHost -- inspect ./target/debug/libProcessTracker.so
+```
+
+Use the platform-specific library suffix (`.so`, `.dylib` or `.dll`). Scenario and live database options are documented in [`../../Plugin-Platform/PluginTestHost/README.md`](../../Plugin-Platform/PluginTestHost/README.md).
+
+## Contract details to keep aligned
+
+- The current plugin package version is `2.0.4`; the logical manifest contract is SDK contract version `9`; the binary ABI remains version `2`.
+- `GET /exportDataset` declares required `path` and optional `template`. `POST /importDataset` declares required `data` and optional `template`; it does not consume or deserialize a request body.
+- `GET /getTreeByProcessId` and `GET /getTreeByProcessValueId` are registered as separate manifest routes and both are required by the startup-readiness gate.
+- ProcessTracker is the fachliche Eigentümer of process/form tracking behavior; it consumes patient identity through identifiers/principal data but does not become the owner of patient master data.

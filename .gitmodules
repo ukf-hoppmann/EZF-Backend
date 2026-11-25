@@ -1,0 +1,8 @@
+[submodule "Plugins/VariantFilter"]
+	path = Plugins/VariantFilter
+	url = https://github.com/ukf-kohnke/EZF-VariantFilter.git
+	branch = main
+[submodule "Plugin-Platform"]
+	path = Plugin-Platform
+	url = https://github.com/ukf-kohnke/EZF-Plugin-Platform.git
+	branch = main

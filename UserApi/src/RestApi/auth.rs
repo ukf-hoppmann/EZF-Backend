@@ -50,9 +50,9 @@
 /// # Requires
 ///
 /// This function is only available when the `no_login_required` feature is enabled.
-
 use crate::ApiHelper::RequestGuards::NetworkResponse::NetworkResponse;
 use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
+
 pub(crate) fn authenticated_user_id(
     token: Result<&AuthorizeToken<'_>, &NetworkResponse>,
     function_name: &str

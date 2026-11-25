@@ -1,0 +1,264 @@
+{
+    "first_name": "Max",
+    "last_name": "Mustermann",
+    "date_of_birth": "1990-01-01",
+    "sex": "m",
+    "piz": "12345678",
+    "identifiers": [
+        {
+            "type": "master",
+            "value": "TEST-001"
+        }
+    ],
+    "analysis": {
+        "file": {
+            "host": "test-host",
+            "path": "/data/test-001.vcf"
+        },
+        "date_of_report": "2026-07-27T12:00:00",
+        "start_of_analysis": "2026-07-27T10:00:00",
+        "reference_genome": "GRCh38",
+        "qc": {
+            "status": "passed",
+            "fixture": "01_single_patient_single_analysis",
+            "expected_snv_count": 6,
+            "reload_strategy": "reset-test-database"
+        },
+        "sequences": [
+            {
+                "file": {
+                    "host": "test-host",
+                    "path": "/data/test-001.bam"
+                },
+                "seq_name": "TEST-001-SEQ-001",
+                "seq_metadata": {
+                    "technology": "Illumina",
+                    "read_length": 150
+                },
+                "sample": {
+                    "tissue_type": "blood",
+                    "tumor_cell_content": 0.0,
+                    "sample_id": "SAMPLE-001",
+                    "sample_type": "germline"
+                }
+            }
+        ],
+        "pipeline": {
+            "pipeline_name": "TestPipeline",
+            "pipeline_version": "1.0.0",
+            "pip_metadata": {
+                "fixture": "01_single_patient_single_analysis"
+            }
+        },
+        "callers": [
+            {
+                "tool_name": "TestCaller",
+                "tool_version": "1.0.0",
+                "tool_metadata": {},
+                "simple_variants": [
+                    {
+                        "reference_allele": "A",
+                        "alt_allele": "G",
+                        "chromosome": "1",
+                        "start_position": 100001,
+                        "end_position": 100001,
+                        "variant_type": "germline",
+                        "annotations": {
+                            "zygosity": "hom",
+                            "t_ref_count": 0,
+                            "t_alt_count": 48,
+                            "n_ref_count": 0,
+                            "n_alt_count": 48,
+                            "hugo_symbol": "TESTGENE1",
+                            "ensembl_id": "ENSG00000100001",
+                            "transcript": "NM_000001",
+                            "hgnc_id": "HGNC:1001",
+                            "CChange": "c.101A>G",
+                            "AAChange": "p.Lys34Arg",
+                            "is_tumorsuppressor": true,
+                            "is_oncogene": false,
+                            "is_hotspot": false,
+                            "is_flag": false,
+                            "sequence_ontology": "missense_variant",
+                            "is_gene_positive_list": true,
+                            "localization": "coding-region"
+                        }
+                    },
+                    {
+                        "reference_allele": "C",
+                        "alt_allele": "T",
+                        "chromosome": "2",
+                        "start_position": 200002,
+                        "end_position": 200002,
+                        "variant_type": "germline",
+                        "annotations": {
+                            "zygosity": "het",
+                            "t_ref_count": 26,
+                            "t_alt_count": 22,
+                            "n_ref_count": 26,
+                            "n_alt_count": 22,
+                            "hugo_symbol": "TESTGENE2",
+                            "ensembl_id": "ENSG00000100002",
+                            "transcript": "NM_000002",
+                            "hgnc_id": "HGNC:1002",
+                            "CChange": "c.202C>T",
+                            "AAChange": "p.Arg68Trp",
+                            "is_tumorsuppressor": false,
+                            "is_oncogene": true,
+                            "is_hotspot": true,
+                            "is_flag": false,
+                            "sequence_ontology": "stop_gained",
+                            "is_gene_positive_list": false,
+                            "localization": "splicing-region"
+                        }
+                    },
+                    {
+                        "reference_allele": "G",
+                        "alt_allele": "A",
+                        "chromosome": "7",
+                        "start_position": 300003,
+                        "end_position": 300003,
+                        "variant_type": "germline",
+                        "annotations": {
+                            "zygosity": "het",
+                            "t_ref_count": 24,
+                            "t_alt_count": 23,
+                            "n_ref_count": 24,
+                            "n_alt_count": 23,
+                            "hugo_symbol": "TESTGENE3",
+                            "ensembl_id": "ENSG00000100003",
+                            "transcript": "NM_000003",
+                            "hgnc_id": "HGNC:1003",
+                            "CChange": "c.303G>A",
+                            "AAChange": "p.Gly101Asp",
+                            "is_tumorsuppressor": false,
+                            "is_oncogene": false,
+                            "is_hotspot": false,
+                            "is_flag": true,
+                            "sequence_ontology": "splice_acceptor_variant",
+                            "is_gene_positive_list": false,
+                            "localization": "splicing-region"
+                        }
+                    },
+                    {
+                        "reference_allele": "T",
+                        "alt_allele": "C",
+                        "chromosome": "7",
+                        "start_position": 300004,
+                        "end_position": 300004,
+                        "variant_type": "somatic",
+                        "annotations": {
+                            "zygosity": "unk",
+                            "t_ref_count": 23,
+                            "t_alt_count": 24,
+                            "n_ref_count": 23,
+                            "n_alt_count": 24,
+                            "hugo_symbol": "TESTGENE3",
+                            "ensembl_id": "ENSG00000100003",
+                            "transcript": "NM_000003",
+                            "hgnc_id": "HGNC:1003",
+                            "CChange": "c.404T>C",
+                            "AAChange": "p.Leu135Pro",
+                            "is_tumorsuppressor": false,
+                            "is_oncogene": false,
+                            "is_hotspot": false,
+                            "is_flag": false,
+                            "sequence_ontology": "intergenic_variant",
+                            "is_gene_positive_list": false,
+                            "localization": "intergenic"
+                        }
+                    },
+                    {
+                        "reference_allele": "G",
+                        "alt_allele": "T",
+                        "chromosome": "X",
+                        "start_position": 400005,
+                        "end_position": 400005,
+                        "variant_type": "loh",
+                        "annotations": {
+                            "zygosity": "loh",
+                            "t_ref_count": 31,
+                            "t_alt_count": 19,
+                            "n_ref_count": 49,
+                            "n_alt_count": 1,
+                            "hugo_symbol": "TESTGENE4",
+                            "ensembl_id": "ENSG00000100004",
+                            "transcript": "NM_000004",
+                            "hgnc_id": "HGNC:1004",
+                            "CChange": "c.505G>T",
+                            "AAChange": "p.Gly169Val",
+                            "is_tumorsuppressor": true,
+                            "is_oncogene": false,
+                            "is_hotspot": false,
+                            "is_flag": false,
+                            "sequence_ontology": "intron_variant",
+                            "is_gene_positive_list": true,
+                            "localization": "intronic"
+                        }
+                    },
+                    {
+                        "reference_allele": "A",
+                        "alt_allele": "AT",
+                        "chromosome": "17",
+                        "start_position": 500006,
+                        "end_position": 500006,
+                        "variant_type": "tumor only",
+                        "annotations": {
+                            "zygosity": "unk",
+                            "t_ref_count": 35,
+                            "t_alt_count": 15,
+                            "n_ref_count": 50,
+                            "n_alt_count": 0,
+                            "hugo_symbol": "TESTGENE5",
+                            "ensembl_id": "ENSG00000100005",
+                            "transcript": "NM_000005",
+                            "hgnc_id": "HGNC:1005",
+                            "CChange": "c.606dupT",
+                            "AAChange": "p.Val203Cysfs",
+                            "is_tumorsuppressor": false,
+                            "is_oncogene": true,
+                            "is_hotspot": false,
+                            "is_flag": true,
+                            "sequence_ontology": "frameshift_variant",
+                            "is_gene_positive_list": true,
+                            "localization": "regulatory-region"
+                        }
+                    }
+                ],
+                "fusions": [
+                    {
+                        "site_1_chromosome": "8",
+                        "site_1_breakpoint": 128748315,
+                        "site_1_strand": "+",
+                        "site_2_chromosome": "14",
+                        "site_2_breakpoint": 105239651,
+                        "site_2_strand": "-"
+                    }
+                ],
+                "copy_number_variations": [
+                    {
+                        "chr": "17",
+                        "start": 43044295,
+                        "end": 43125482,
+                        "annotations": {
+                            "total_copy_number": 1,
+                            "cnv_type": "loss",
+                            "genes": [
+                                "TESTGENE4"
+                            ],
+                            "tissue_type": "germline"
+                        }
+                    }
+                ],
+                "biomarkers": [
+                    {
+                        "name": "tmb",
+                        "value": 4.2,
+                        "ci_lb": 3.1,
+                        "ci_ub": 5.4
+                    }
+                ]
+            }
+        ]
+    }
+}

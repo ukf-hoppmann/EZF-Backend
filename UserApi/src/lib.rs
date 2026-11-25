@@ -18,6 +18,13 @@
 //! Import the necessary modules as needed to build and extend the UserApi backend functionality.
 #![allow(non_snake_case)]
 
+#[cfg(target_os = "linux")]
+pub(crate) const LOGGER_TARGET: &str = "unix";
+#[cfg(target_os = "macos")]
+pub(crate) const LOGGER_TARGET: &str = "macos";
+#[cfg(target_os = "windows")]
+pub(crate) const LOGGER_TARGET: &str = "windows";
+
 pub mod ApiHelper;
 pub mod RestApi;
 pub(crate) mod Tests;
@@ -26,3 +33,5 @@ pub(crate) mod Tests;
 extern crate custom_derive;
 #[macro_use]
 extern crate enum_derive;
+
+pub(crate) const USERINTERFACE_LOGGER_TARGET: &str = "userinterface";

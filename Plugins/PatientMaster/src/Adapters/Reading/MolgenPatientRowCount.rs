@@ -1,0 +1,255 @@
+//! MolgenDB adapter for the PatientMaster patient-row-count source port.
+//!
+//! The SQL remains a database adapter concern. The adapter communicates with MolgenDB only
+//! through `DatabaseContracts` and reuses the PatientMaster's neutral patient-filter compiler.
+use super::Molgen::build_filter_conditions;
+use crate::{
+    Application::patient_row_count::{ GetPatientRowCountRequest, PatientRowCountSource },
+    Support::read_sql_asset,
+};
+use DatabaseContracts::{
+    DatabaseParameter,
+    DatabaseRequest,
+    DatabaseType,
+    DatabaseValue,
+    QueryRequest,
+    ResultColumn,
+    ResultSet,
+};
+use rust_embed::RustEmbed;
+
+const PATIENT_ROW_COUNT_SQL: &str = "patientRowCountResultData.sql";
+
+#[derive(RustEmbed)]
+#[folder = "sql/"]
+struct SqlAssets;
+
+fn build_patient_row_count_sql(
+    filter: &FilterContracts::FilterRoot
+) -> Result<(String, String), String> {
+    let filter_json = build_filter_conditions(filter)?;
+
+    let statement = read_sql_asset::<SqlAssets>(PATIENT_ROW_COUNT_SQL).ok_or_else(||
+        format!("PatientMaster SQL asset '{PATIENT_ROW_COUNT_SQL}' is missing")
+    )?;
+
+    // User visibility is evaluated by SQL against the same users table as the former
+    // ID-list query. This avoids an extra database round trip and dynamically-built SQL.
+    Ok((statement, filter_json))
+}
+
+fn build_patient_row_count_query(
+    filter: &FilterContracts::FilterRoot
+) -> Result<QueryRequest, String> {
+    let (statement, filter_json) = build_patient_row_count_sql(filter)?;
+
+    Ok(QueryRequest {
+        statement,
+        parameters: vec![DatabaseParameter::new(DatabaseValue::Text(filter_json))],
+        columns: vec![ResultColumn::new("totalCount", DatabaseType::I32)],
+    })
+}
+
+fn map_result(result_set: ResultSet) -> Result<u32, String> {
+    let row = result_set.rows
+        .first()
+        .ok_or_else(|| "patient row count query returned no row".to_owned())?;
+
+    match row.get("totalCount") {
+        Some(DatabaseValue::I32(value)) => {
+            u32::try_from(*value).map_err(|_|
+                format!("invalid negative patient row count '{value}'")
+            )
+        }
+        Some(DatabaseValue::Null(_)) =>
+            Err("patient row count column 'totalCount' is NULL".to_owned()),
+        Some(_) => Err("patient row count column 'totalCount' has an unexpected type".to_owned()),
+        None => Err("patient row count column 'totalCount' is missing".to_owned()),
+    }
+}
+
+fn execute_query(request: QueryRequest, operation: &str) -> Result<ResultSet, String> {
+    PluginContracts::ApiContract::execute_database_query(DatabaseRequest::Query(request), operation)
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct MolgenPatientRowCountSource;
+
+impl PatientRowCountSource for MolgenPatientRowCountSource {
+    fn get_patient_row_count(
+        &self,
+        _user_id: &str,
+        request: &GetPatientRowCountRequest
+    ) -> Result<u32, String> {
+        map_result(
+            execute_query(build_patient_row_count_query(&request.filter)?, "patient row count")?
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use FilterContracts::{ Column, FilterRoot, Filtering, Properties, Tablefilterquery };
+    use DatabaseContracts::{ DatabaseColumn, DatabaseRow };
+
+    fn root() -> FilterRoot {
+        FilterRoot {
+            tablefilterquery: Tablefilterquery {
+                type_field: "TABLE".to_owned(),
+                properties: Properties {
+                    filtering: Some(Filtering {
+                        type_field: "FILTERING".to_owned(),
+                        description: "patient filter".to_owned(),
+                        conjunctions: None,
+                        columns: vec![Column {
+                            type_field: "NAME".to_owned(),
+                            table: "STR".to_owned(),
+                            pivot: "first_name".to_owned(),
+                            expression: "EQUALS+Jane".to_owned(),
+                        }],
+                    }),
+                    ..Default::default()
+                },
+                required: Vec::new(),
+            },
+        }
+    }
+
+    #[test]
+    fn count_query_accepts_the_unfiltered_patient_table_contract() {
+        let query = build_patient_row_count_query(&FilterRoot::default()).expect(
+            "patient count without a filter should be valid"
+        );
+
+        assert!(query.statement.contains("pat.created_by IN (SELECT DISTINCT id FROM users)"));
+        assert!(!query.statement.contains("IN ({})"));
+        assert!(query.statement.contains("DECLARE @filterJson NVARCHAR(MAX) = @p1;"));
+        assert_eq!(
+            query.parameters,
+            vec![DatabaseParameter::new(DatabaseValue::Text("[]".to_owned()))]
+        );
+        assert_eq!(query.columns, vec![ResultColumn::new("totalCount", DatabaseType::I32)]);
+    }
+
+    #[test]
+    fn count_query_accepts_no_query_like_the_legacy_api() {
+        let query = build_patient_row_count_query(&FilterRoot::default()).expect(
+            "an omitted table query should stay compatible with the legacy API"
+        );
+
+        assert!(query.statement.contains("pat.created_by IN (SELECT DISTINCT id FROM users)"));
+        assert!(query.statement.contains("DECLARE @filterJson NVARCHAR(MAX) = @p1;"));
+        assert_eq!(
+            query.parameters,
+            vec![DatabaseParameter::new(DatabaseValue::Text("[]".to_owned()))]
+        );
+    }
+
+    #[test]
+    fn count_filter_values_are_bound_parameters_and_never_interpolated_into_sql() {
+        let mut malicious_root = root();
+        malicious_root.tablefilterquery.properties.filtering = Some(Filtering {
+            type_field: "FILTERING".to_owned(),
+            description: "SQL injection regression".to_owned(),
+            conjunctions: None,
+            columns: vec![Column {
+                type_field: "NAME".to_owned(),
+                table: "STR".to_owned(),
+                pivot: "first_name".to_owned(),
+                expression: "EQUALS+Jane'); DROP TABLE patients;--".to_owned(),
+            }],
+        });
+
+        let query = build_patient_row_count_query(&malicious_root).expect(
+            "malicious filter should remain valid input data"
+        );
+
+        assert!(query.statement.contains("DECLARE @filterJson NVARCHAR(MAX) = @p1;"));
+        assert!(!query.statement.contains("DROP TABLE patients"));
+        assert_eq!(query.parameters.len(), 1);
+        assert!(
+            matches!(
+            &query.parameters[0].value,
+            DatabaseValue::Text(value) if value.contains("DROP TABLE patients")
+        )
+        );
+    }
+
+    #[test]
+    fn filtered_count_contains_the_same_filter_contract_as_patient_list() {
+        let filters = build_filter_conditions(&root()).expect("patient filter should compile");
+
+        assert!(filters.contains("\"columnLabel\":\"STATIC\""));
+        assert!(filters.contains("\"jsonKey\":\"first_name\""));
+        assert!(filters.contains("\"value\":\"Jane\""));
+    }
+
+    #[test]
+    fn count_query_preserves_cross_column_or_for_quick_search() {
+        let mut quick_search = root();
+        quick_search.tablefilterquery.properties.filtering = Some(Filtering {
+            type_field: "FILTERING".to_owned(),
+            description: "patient quick search".to_owned(),
+            conjunctions: Some(vec!["OR".to_owned(), "OR".to_owned()]),
+            columns: vec![
+                Column {
+                    type_field: "NAME".to_owned(),
+                    table: "patients".to_owned(),
+                    pivot: "first_name".to_owned(),
+                    expression: "contains+andrea".to_owned(),
+                },
+                Column {
+                    type_field: "NAME".to_owned(),
+                    table: "patients".to_owned(),
+                    pivot: "last_name".to_owned(),
+                    expression: "contains+andrea".to_owned(),
+                },
+                Column {
+                    type_field: "NAME".to_owned(),
+                    table: "patients".to_owned(),
+                    pivot: "primary_hospital_id".to_owned(),
+                    expression: "contains+andrea".to_owned(),
+                }
+            ],
+        });
+
+        let query = build_patient_row_count_query(&quick_search).expect(
+            "quick search count query should build"
+        );
+
+        let DatabaseValue::Text(filter_json) = &query.parameters[0].value else {
+            panic!("filter parameter must be text JSON");
+        };
+        let json: serde_json::Value = serde_json
+            ::from_str(filter_json)
+            .expect("filter JSON should be valid");
+        assert_eq!(json[0]["joinLogic"], serde_json::Value::Null);
+        assert_eq!(json[1]["joinLogic"], "OR");
+        assert_eq!(json[2]["joinLogic"], "OR");
+    }
+
+    #[test]
+    fn result_maps_typed_count_and_rejects_invalid_results() {
+        let row = DatabaseRow {
+            columns: vec![DatabaseColumn {
+                name: "totalCount".to_owned(),
+                value: DatabaseValue::I32(7),
+            }],
+        };
+        assert_eq!(map_result(ResultSet { rows: vec![row] }).unwrap(), 7);
+
+        let empty = map_result(ResultSet::default()).expect_err("missing row must fail");
+        assert_eq!(empty, "patient row count query returned no row");
+
+        let null = map_result(ResultSet {
+            rows: vec![DatabaseRow {
+                columns: vec![DatabaseColumn {
+                    name: "totalCount".to_owned(),
+                    value: DatabaseValue::Null(DatabaseType::I32),
+                }],
+            }],
+        }).expect_err("NULL count must fail");
+        assert_eq!(null, "patient row count column 'totalCount' is NULL");
+    }
+}

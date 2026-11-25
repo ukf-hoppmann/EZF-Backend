@@ -6,6 +6,7 @@ use crate::errors::Result;
 use crate::ExecuteResult;
 use async_trait::async_trait;
 use std::sync::Arc;
+use std::time::Duration;
 
 use tiberius::{ Config, ToSql };
 mod pool;
@@ -29,9 +30,30 @@ impl TransactStart for MssqlClient {
     }
 }
 
+
+/// Configurable idle validation interval for pooled MSSQL connections.
+/// A value of 0 preserves validation on every checkout; larger values validate only
+/// connections that have been idle in the pool for at least that many seconds.
+fn pool_validation_interval() -> Duration {
+    const DEFAULT_SECONDS: u64 = 0;
+    match std::env::var("EZF_MSSQL_POOL_VALIDATION_INTERVAL_SECS") {
+        Ok(value) => match value.trim().parse::<u64>() {
+            Ok(seconds) => Duration::from_secs(seconds),
+            Err(_) => {
+                log::warn!(
+                    "Invalid EZF_MSSQL_POOL_VALIDATION_INTERVAL_SECS={:?}; using {} (validate every checkout)",
+                    value, DEFAULT_SECONDS
+                );
+                Duration::from_secs(DEFAULT_SECONDS)
+            }
+        },
+        Err(_) => Duration::from_secs(DEFAULT_SECONDS),
+    }
+}
+
 pub async fn connect(cs: &str, poolsize: usize) -> Result<MssqlClient> {
     let mgr = bb8_tiberius::ConnectionManager::build(cs)?;
-    let pool = Pool::new(mgr, poolsize);
+    let pool = Pool::new(mgr, poolsize, pool_validation_interval());
     Ok(MssqlClient { pool })
 }
 
@@ -40,7 +62,7 @@ impl MssqlClient {
     /// for more flexible handling e.g. to avoid TLS handshaking.
     pub fn new(cfg: Config, poolsize: usize) -> Result<MssqlClient> {
         let mgr = bb8_tiberius::ConnectionManager::new(cfg);
-        let pool = Pool::new(mgr, poolsize);
+        let pool = Pool::new(mgr, poolsize, pool_validation_interval());
         Ok(MssqlClient { pool })
     }
 

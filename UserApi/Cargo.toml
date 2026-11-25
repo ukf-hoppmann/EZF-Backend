@@ -1,23 +1,27 @@
 [package]
 name = "UserApi"
-version = "3.0.18"
+version = "3.5.9"
 edition = "2024"
-build = "build.rs"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
 description = "Backend service for domain specific use cases"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/hoppmann/EZF-Backend.git"
 
+[features]
+default = []
+# Debug-only, loopback-only synthetic principal for getPatientList capacity tests.
+backend-capacity-test = []
+# Debug-only cookie-backed synthetic sessions for automated Selenium/component UI tests.
+component-test-auth = []
+
 [dependencies]
-Common = {path = "../Common", features = ["docker"]}
-Entities = {path = "../Entities"}
+PluginHost = {path = "../Plugin-Platform/PluginHost"}
+PluginContracts = {path = "../Plugin-Platform/Plugin-SDK/PluginContracts"}
+ApplicationConfig = { path = "../ApplicationConfig" }
 UseCases = {path = "../UseCases"}
-Infrastructure = {path = "../Infrastructure"}
 function_name = "0.3.0"
-regex = "*"
-serde = "*"
-serde_json = "*"
-serde_derive = "*"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 rand = "^0.9.1"
 log = "0.4.20"
 dyn-fmt = "0.4.0"
@@ -25,15 +29,18 @@ enum_derive = "0.1.7"
 custom_derive = "0.1.7"
 urlencoding = "2.1.3"
 schemars = {version = "0.8.21"}
-uuid = { version = "*", features = ["v4", "serde"] }
+uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4.38", features = ["serde"] }
-async-std = { version = "1", features = ["attributes"] }
 rocket = { version = "0.5.1", features = ["secrets", "tls", "json"] }
 rocket_okapi = {version = "0.9.0", features = ["swagger"]}
-anyhow = "1.0.80"
 base64 = "0.22.0"
-reqwest = { version = "*", features = ["json"] }
+reqwest = { version = "0.13", features = ["json", "native-tls-vendored"] }
 jsonwebtoken = "9.3.1"
+http = "1.1.0"
+form_urlencoded = "1.2.2"
+openssl = { version = "0.10.68", features = ["vendored"] }
+tokio = { version = "1", features = ["fs", "rt"] }
+sha2 = "0.10"
 
-
-
+[dev-dependencies]
+Infrastructure = {path = "../Infrastructure"}

@@ -1,200 +1,152 @@
-# MolgenDB plugin
+# MolgenDB DataSource plugin
 
-[Deutsche Dokumentation](README_DE.md) · [Main documentation](../../../README.md)
+| Property | Current source value |
+|---|---|
+| Cargo package | `MolgenDB` |
+| Package version | `2.1.0` |
+| Plugin kind | `DataSource` |
+| Library type | `cdylib` |
+| ABI | Plugin ABI V2 (`2`) |
+| Manifest contract | version `9` |
+| HTTP endpoints | 0 |
+| Concrete database | Microsoft SQL Server |
 
-`MolgenDB` is the Microsoft SQL Server database plugin used by the current `ProcessTracker` protocols and by `VariantFilter`'s SNV source. It converts database requests into repository responses, executes read and write transformations, and optionally caches selected filtered result sets.
+`MolgenDB` is the current database-provider plugin. It implements the database-neutral `DatabaseContracts` capability using a plugin-local MSSQL connection/pool implementation. It is not a Domain plugin and does not publish REST endpoints.
 
-## Status
+## Architectural responsibility
 
-| Property            | Value                                             |
-| ------------------- | ------------------------------------------------- |
-| Cargo package       | `MolgenDB`                                        |
-| Package version     | `3.0.16`                                          |
-| Plugin kind         | database/data-source plugin                       |
-| Library type        | Rust `cdylib`                                     |
-| Runtime name        | `MolgenDB`                                        |
-| Database            | Microsoft SQL Server                              |
-| Default feature     | `support_cache`                                   |
-| Alternative feature | `no_cache_support`                                |
-| Runtime directory   | `deployment/<profile>/plugins/database/MolgenDB/` |
+- `DatabaseContracts` defines the portable request, response, value and error types.
+- `PluginHostInstance` selects the loaded plugin whose manifest kind is `DataSource` and brokers domain-plugin database requests to it.
+- `MolgenDB::execute_database` receives a `DatabaseRequest` and dispatches `Query` or `Execute` work.
+- `GenericDatabase` binds typed parameters, executes SQL, decodes declared result columns and returns typed `DatabaseResponse` values.
+- `database::connector` owns the MSSQL-specific client/pool lifecycle.
+- `welds`, `welds-connections` and `tiberius` are implementation dependencies and do not cross the plugin boundary.
+- `sqlx` is also declared in `Cargo.toml`, but the current `src/` implementation does not reference it; it is not part of the active connector path described here.
 
-Exactly one cache feature must be enabled. Building with both or neither is rejected at compile time.
-
-## Architecture
+## Data-source call path
 
 ```mermaid
-flowchart LR
-    Domain[ProcessTracker or VariantFilter source]
-    Protocol[Database Protocol]
-    Plugin[MolgenDB]
-    Request[BuildDatabaseRequestHandler]
-    Connector[MSSQL connector]
-    Load[LoadResponse]
-    Save[SaveResponse]
-    SQL[Embedded SQL and transformations]
-    DB[(Microsoft SQL Server)]
-    Repo[Core / Result / Persist / Error repository]
-
-    Domain --> Protocol --> Plugin
-    Plugin --> Request
-    Plugin --> Connector --> DB
-    Request --> Load
-    Request --> Save
-    Load --> SQL --> DB
-    Save --> SQL --> DB
-    Load --> Repo
-    Save --> Repo
+flowchart TD
+  DOMAIN[PatientMaster / ProcessTracker / VariantFilter] --> CONTRACT["DatabaseContracts<br/>DatabaseRequest"]
+  CONTRACT --> CAP["PluginContracts database capability<br/>ABI V2 callback"]
+  CAP --> HOST["PluginHostInstance<br/>per-host DataSource selection"]
+  HOST --> DS["MolgenDB IPlugin<br/>execute_database"]
+  DS --> GEN["GenericDatabase<br/>parameter binding and result decoding"]
+  GEN --> CON["database::connector<br/>MssqlClient pool"]
+  CON --> LIB[Welds / Welds Connections / Tiberius]
+  LIB --> DB[(Microsoft SQL Server)]
 ```
 
-`on_load()` reads and parses `config.json`; it does not prove that the database is reachable. A connector is established when `apply()` executes a request. `domainSetup()` converts the incoming `Protocol` into a database request.
+Domain plugins do not call MolgenDB by name and do not create a database client. They issue neutral `DatabaseContracts` requests through the host-supplied capability. The current `PluginHostInstance` selection succeeds only when exactly one DataSource is registered; no DataSource or multiple DataSources is an explicit error.
 
-## Configuration files
+## Plugin lifecycle and connection timing
 
-The plugin expects both files beside the staged library:
+`MolgenDb::on_load_with_host` performs the following work:
+
+1. Receives the plugin-specific directory through `PluginHostServices`.
+2. Reads `config.json` from that directory and parses the plugin-local `Config`.
+3. Resolves the path to the configured placeholder INI file relative to the plugin directory.
+4. Creates a Tokio multi-thread runtime and marks the plugin loaded.
+
+**It does not establish the SQL Server pool during `on_load_with_host`.** The connector is created lazily when the first database request is executed. It creates a `MssqlClient` with the configured `max_poolsize`, checks the connection with `SELECT 1`, and stores a clone in the `MssqlConnector` owned by that `MolgenDb` instance. Subsequent requests from the same plugin instance reuse that pool.
+
+Every `MolgenDb` instance owns an independent `MssqlConnector`. A `to_box()` clone receives a fresh connector and never inherits another instance's pool. During `on_unload`, the instance removes its own connector state and then drops its Tokio runtime. The host is responsible for quiescing active plugin calls before invoking unload, so the runtime is not dropped while a plugin operation is still executing.
+
+## Configuration files and placeholders
+
+The deployed directory must keep these files together:
 
 ```text
-deployment/<profile>/plugins/database/MolgenDB/
-├── libMolgenDB.<ext>
-├── config.json
-└── database.ini
+plugins/
+└── database/
+    └── MolgenDB/
+        ├── libMolgenDB.<so|dylib|dll>
+        ├── config.json
+        └── database.ini
 ```
 
-Sanitized `config.json` example:
+The checked-in `config.json` is a template. Values can contain `{PLACEHOLDER}` tokens resolved from `database.ini`. The currently recognized token names are:
 
-```json
-{
-  "user": "{USERNAME}",
-  "password": "{PASSWORD}",
-  "dbserver": "{DBSERVER}",
-  "port": "1433",
-  "tls": 3,
-  "auth_type": "serverauth",
-  "connection_string": null,
-  "database_name": "{DATABASENAME}",
-  "placeholderinifile": "database.ini",
-  "limitation": 30,
-  "max_connection_trials": 3,
-  "max_poolsize": 10
-}
-```
+| Token | Config field |
+|---|---|
+| `USERNAME` | `user` |
+| `PASSWORD` | `password` |
+| `DBSERVER` | `dbserver` |
+| `DATABASENAME` | `database_name` |
 
-Sanitized `database.ini` format:
+The INI parser in `database::config::resolve_placeholder` looks for a line containing `TOKEN|value` and substitutes the token in the configured string. It does not parse a general INI section/key format.
 
-```text
-USERNAME|service_account
-PASSWORD|replace-at-runtime
-DBSERVER|sql.example.org
-DATABASENAME|ezf
-```
+### Current configuration field usage
 
-The connector replaces the `{USERNAME}`, `{PASSWORD}`, `{DBSERVER}`, and `{DATABASENAME}` placeholders with values from that file. Keep `database.ini` outside version control and mount or generate it with restrictive permissions.
+| `config.json` field | Current implementation behavior |
+|---|---|
+| `tls` | Maps `0`, `1`, `2`, `3` to the Tiberius encryption modes `Off`, `On`, `NotSupported`, `Required`; other values fail. |
+| `auth_type` | Supports `auto`, `serverauth` and `ntlm` (case-insensitive). `auto` tries SQL Server authentication first, then NTLM. |
+| `user`, `password` | Placeholder-resolved credentials passed to the selected authentication method. |
+| `dbserver`, `port`, `database_name` | Placeholder-resolved host/database and configured port; an empty port defaults to `1433`. |
+| `placeholderinifile` | Resolved relative to the plugin directory received from host services. |
+| `max_poolsize` | Passed to `MssqlClient::new` as pool size. |
+| `connection_string` | Deserialized and retained in `Config`, but not used by the current connector creation path. |
+| `limitation` | Deserialized and retained in `Config`, but not used by the current connector path. |
+| `max_connection_trials` | Deserialized and retained in `Config`, but not used by the current connector path. Connection attempts are currently driven by `auth_type` choices, not this field. |
 
-Relevant fields:
+The source template currently sets `port` to `1433`, `tls` to `2`, `auth_type` to `auto`, and `max_poolsize` to `10`. These are template defaults, not recommendations for every environment. Do not place actual credentials in documentation or commit-local examples.
 
-| Field                   | Meaning                                                                                             |
-| ----------------------- | --------------------------------------------------------------------------------------------------- |
-| `tls`                   | Tiberius encryption level: source comments describe `0=Off`, `1=On`, `2=NotSupported`, `3=Required` |
-| `auth_type`             | `auto`, SQL Server authentication, or NTLM according to the connector parser                        |
-| `connection_string`     | optional explicit connection string; otherwise individual fields are used                           |
-| `limitation`            | default row/page limitation used by query handling                                                  |
-| `max_connection_trials` | connection retry count, with a minimum of one                                                       |
-| `max_poolsize`          | maximum pool size                                                                                   |
+## Database request contract
 
-## Supported load functions
+`GenericDatabase::execute` supports the two `DatabaseRequest` variants:
 
-The active `LoadResponse` dispatch supports these user functions:
+### Query
 
-| Repository     | User functions                                                                                                                                                                   |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `COREDATAREPO` | `PATIENTLIST`, `PROCESSLISTTEMPLATES`, `PROCESSLISTBYPATIENTID`, `FORMLISTBYPROCESSID`, `FORMFIELDSBYFORMID`, `RECURSIVEFORMFIELDSBYFORMID`, `FIELDEXTENSION`, `VIEWBYPROCESSID` |
-| `RESULTREPO`   | `SNVLOAD`, `DATASETEXPORTER`, `TABLEROWCOUNT`, `VIEWBYPROCESSIDROWCOUNT`                                                                                                         |
+`QueryRequest` contains:
 
-Both cache modes implement the same public dispatch; the cache-enabled path additionally stores selected patient-count and complex-patient-row filter results.
+- SQL `statement`;
+- typed `parameters` (`DatabaseParameter` / `DatabaseValue`);
+- ordered/declared result `columns` (`ResultColumn` with `DatabaseType`).
 
-## Supported save functions
+MolgenDB begins a transaction, binds parameters, fetches rows, decodes only the declared result columns into typed `DatabaseValue`s and commits. Decode or query failures are returned as categorized `DatabaseError`s; failed decode paths attempt rollback.
 
-| Repository    | User functions                                                 |
-| ------------- | -------------------------------------------------------------- |
-| `PERSISTREPO` | `FORMBYPATIENTID`, `RECURSIVEFORMBYPATIENTID`, `SINGLEPATIENT` |
-| `RESULTREPO`  | `DATASETIMPORTER`, `PROCSSTEMPLATEIMPORTER`, `SINGLEUSER`      |
+### Execute
 
-`PERSISTALLPATIENTSFORANALYSIS` currently returns an error repository because the analysis-database feature is not active in this codebase.
+`ExecuteRequest` contains an SQL statement and typed parameters. MolgenDB executes the statement in a transaction and returns `ExecutionResult { rows_affected }` after commit.
 
-Write operations run through repository transaction macros and invoke transformation modules for insert/update behavior.
+The contract supports `Bool`, `I16`, `I32`, `I64`, `F32`, `F64`, `Text`, `Bytes`, `Uuid`, `Date`, `Time` and `DateTime`, including typed null values. Driver-specific `MssqlClient`, Welds rows and Tiberius types remain inside MolgenDB.
 
-## SNV source path
+## Error and timing behavior
 
-For `SNVLOAD`, the plugin:
+Database failures are mapped to `DatabaseErrorKind`: `Unsupported`, `InvalidRequest`, `Connection`, `Query` or `Decode`. Empty SQL statements are rejected as invalid requests. The plugin logs operation duration and categorized errors. When `EZF_DB_TIMING` is enabled, it additionally emits `DB_QUERY_TIMING` stage measurements for parameter binding, transaction begin, SQL execution, decoding and commit/rollback where applicable.
 
-1. accepts the requested patient UUIDs;
-2. resolves one current analysis selection per patient using the current temporary selection logic;
-3. executes parameterized, read-only SQL against the SNV tables;
-4. normalizes rows into ID-keyed JSON maps and fixed-width hash values;
-5. returns `SnvLoadReadResult { raw_data, selections }` to `VariantFilter`;
-6. suppresses `raw_data` when any patient has no selected analysis, allowing VariantFilter to preserve the previous cache generation.
+`MolgenDB_TIMING` logs whether the `EZF_DB_TIMING` switch was enabled when the plugin was loaded. The timing switch is read once per relevant component through a local `OnceLock`.
 
-The plugin-local tests verify parameterization, read-only SQL intent, deterministic selection order, JSON normalization, and malformed hash rejection. They do not establish a live database connection.
+## Build and tests
 
-## Cache features
-
-Default build:
+From the repository root:
 
 ```bash
-cargo build -p MolgenDB
+cargo build -p MolgenDB --locked
+cargo test -p MolgenDB --locked
 ```
 
-Explicit cache-enabled build:
+The package builds as a platform-specific `cdylib`. The current build scripts place it under `deployment/{debug|release}/plugins/database/MolgenDB/` and copy `config.json` plus `database.ini` into the same directory.
 
-```bash
-cargo build -p MolgenDB --no-default-features --features support_cache
-```
+The plugin's config/placeholder tests can run without a live SQL Server. Backend integration/readiness tests that load the deployed MolgenDB library and issue SQL require a reachable database and the matching plugin-local configuration.
 
-Cache-free build:
-
-```bash
-cargo build -p MolgenDB --no-default-features --features no_cache_support
-```
-
-The cache implementation is process-local and keyed by user, function, page/start row, and filter URI. Sorting can disable cache reuse, and write events invalidate affected cached datasets.
-
-## SQL and transformation layout
+## Source layout
 
 ```text
 Plugins/Database/MolgenDB/
-├── sqlscripts/
-│   ├── read/                  # embedded/select queries
-│   └── write/                 # insert/update queries
+├── Cargo.toml
+├── build.rs
+├── config.json
+├── database.ini
 └── src/
-    ├── DataAccess/            # readers and embedded SQL assets
-    ├── Filtering/             # optional filter/result caches
-    ├── InternalData/          # database-facing models
-    ├── Transformation/        # query and write transformations
-    ├── LoadResponse.rs
-    ├── SaveResponse.rs
-    └── lib.rs
+    ├── lib.rs                 # IPlugin DataSource entry and lifecycle
+    ├── GenericDatabase.rs     # neutral Query/Execute implementation
+    ├── database/
+    │   ├── config.rs          # config parsing and placeholder resolution
+    │   ├── connector.rs       # MSSQL pool/client setup and teardown
+    │   └── mod.rs
+    └── tests/mod.rs
 ```
 
-## Build, runtime dependencies, and tests
-
-```bash
-cargo check -p MolgenDB --all-targets
-cargo test -p MolgenDB
-cargo build -p MolgenDB --release
-```
-
-A production build needs the platform's required SQL Server/ODBC libraries, network reachability, trusted TLS material, and a least-privilege database account. Execute live integration tests only against disposable or dedicated non-production databases.
-
-## Known limitations and safety notes
-
-- The checked-in archive contains database configuration files. Treat any real credentials that were ever stored there as exposed and rotate them.
-- `on_load()` marks the plugin loaded after configuration parsing, before a successful connection attempt.
-- Several request and transformation paths still use `unwrap()`, `expect()`, `unimplemented!()`, or leaked error strings. Malformed input can therefore become a panic or memory leak instead of a typed error.
-- Caches are process-local and are neither distributed nor durable.
-- `Send` and `Sync` are implemented manually with `unsafe`.
-- The shared Rust trait-object ABI and plugin-library lifetime limitations from the main README apply.
-
-## Related documentation
-
-- [ProcessTracker plugin](../../ProcessTracker/README.md)
-- [VariantFilter plugin](../../VariantFilter/README.md)
-- [EZF-Backend plugin system](../../../README.md#plugin-system)
+`GenericDatabase` and `database::connector` are deliberately inside the DataSource plugin. Domain-plugin SQL, business mapping and filter semantics remain in the Domain plugins that own those capabilities.

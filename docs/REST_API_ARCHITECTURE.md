@@ -1,0 +1,214 @@
+# REST API architecture
+
+> Source snapshot: 9 November 2026. This document describes the current Rocket API and dynamic plugin routing in this repository.
+
+
+> **Dependency source policy:** The nested `Plugin-Platform/Plugin-SDK` submodule and the immutable Git revision pinned by `Plugins/VariantFilter` both point to `f7ba132b2da273675d695984d947644cbb5a1d96`. The root `Cargo.toml` patches the SDK Git URL to the local `PluginContracts` package. Its `DatabaseContracts` and `PluginAbi` dependencies are local sibling paths, so the backend root dependency graph resolves one source identity per SDK crate. The root `Cargo.lock` is the single authoritative lockfile for the backend workspace.
+
+## 1. Architectural boundary
+
+The REST API is split into a static application/API layer and manifest-driven plugin endpoints.
+
+- `UserApi` owns Rocket, HTTP request/response translation, authentication guards, cookie/session policy, static endpoints, readiness and dynamic route mounting.
+- `PluginHostInstance` owns plugin loading, registry/catalog, execution admission, plugin lifecycle and per-host capabilities.
+- Domain plugins own business behavior and describe their HTTP surface through `PluginManifest` / `PluginEndpointDescriptor`.
+- DataSource plugins own database-driver behavior and do not publish REST endpoints.
+- `Plugin-Platform/Plugin-SDK/PluginContracts` defines the logical API and plugin contract; `PluginAbi` defines the binary boundary.
+
+The runtime receives a fully constructed `PluginHostConfig`. It does not read `ApplicationConfig`, environment variables or a global Factory. Backend-specific environment translation is in `BackendSrv/src/plugin_host_config.rs`; `AppState` receives the resulting host instance and application services explicitly.
+
+
+`Plugin-Platform` is a Git submodule with its own Cargo workspace and contains the runtime crates plus the nested `Plugin-SDK` submodule. The SDK packages have their own Cargo workspace. The backend root resolves SDK dependencies through local paths, including the root-level patch for VariantFilter.
+
+## 2. Route groups and mounting
+
+The static API is mounted in two route groups:
+
+### Root-mounted routes
+
+| Route | Purpose |
+|---|---|
+| `GET /login` | Normal OIDC login; in the debug-only `component-test-auth` build, the same GET route issues a synthetic test session |
+| `GET /logout` | Logout and session cleanup |
+| `GET /redirect` | Identity-provider callback |
+| `GET /isAuthenticated` | Current session authentication state |
+| `GET /healthz` | Liveness response (`ok`) |
+| `GET /readyz` | Full application/plugin/database readiness |
+| `OPTIONS /<_..>` | CORS/preflight catch-all |
+
+### Base-path-mounted static routes
+
+The following are mounted under the configured `MainConfig.baseUrlExtension` (normalized by the API):
+
+| Route | Purpose |
+|---|---|
+| `GET /getLogout` | Logout action used by the frontend |
+| `GET /getLogoutUrl` | Frontend/provider logout URL selection |
+| `GET /version` | Backend version information |
+| `GET /pluginCatalog` | Authenticated catalog of Domain plugins with endpoints |
+| `GET /getLoginUrl` | OpenAPI-described static login URL endpoint |
+| `POST /persistLogFromUi` | OpenAPI-described UI log endpoint |
+
+Dynamic plugin endpoints are mounted under the same base path. The plugin manifest path itself is relative; a plugin must not bake the environment's base prefix into the route descriptor.
+
+Swagger UI (when enabled) is mounted under `<baseUrlExtension>/docs`; the OpenAPI JSON is available at `<baseUrlExtension>/openapi.json` according to the API route configuration.
+
+## 3. Startup and route construction
+
+`UserApi::ApiHelper::ApiStartUp::startApi` performs the following composition steps before serving traffic:
+
+1. Receives an `AppState` that already contains the explicit `PluginHostInstance`.
+2. Loads Domain/API libraries from the configured plugin root using `PluginLoadPolicy::optional_all()` and the host's typed runtime configuration.
+3. Loads DataSource plugins from `<plugin_root>/database/<child-directory>`.
+4. Requires that exactly one DataSource plugin can be selected. A missing or ambiguous data source is treated as a startup composition error.
+5. Checks the required API endpoint set and health state of the owning plugins.
+6. Builds the catalog and dynamic Rocket routes from the validated manifests.
+7. Mounts static and dynamic routes and starts Rocket on its API thread.
+
+Optional plugin load failures are reported; they do not by themselves replace the required endpoint and health checks. The startup gate is the actual required API surface, not a hard-coded expectation that every optional library loaded successfully.
+
+The current required API set is:
+
+```text
+GET  /getTableRowCount
+GET  /getPatientList
+POST /persistPatient
+GET  /getProcessListById
+GET  /getProcessById
+GET  /getFormById
+GET  /getRecursiveFormById
+GET  /getFieldExtension
+GET  /getViewByProcessIdRowCount
+GET  /getViewByProcessId
+GET /exportDataset
+POST /importDataset
+POST /persistProcessTemplate
+POST /persistProcessForm
+POST /persistRecursiveProcessForm
+GET  /getSnvCache
+POST /filterSnvData
+POST /loadSnvData
+```
+
+The route owner and health state are resolved through the plugin catalog/runtime. The required list is maintained in `UserApi/src/ApiHelper/ApiStartUp.rs`; update the tests and documentation when the application contract changes.
+
+## 4. Dynamic endpoint contract
+
+The current `PLUGIN_CONTRACT_VERSION` is **8**. It is distinct from:
+
+- `PLUGIN_ABI_VERSION_V2 = 2` — binary dynamic-library ABI;
+- PluginIpc protocol version `1.0` — host/worker message framing;
+- SDK Cargo package version `1.0.2` — package release metadata.
+
+A manifest includes plugin name, plugin package version, `PluginKind` (`Domain` or `DataSource`) and endpoint descriptors. An endpoint descriptor declares at least a stable ID, HTTP method, path, response media type and metadata used for request-body/query handling and OpenAPI. The catalog validates contract version, normalized paths, duplicate plugin names, endpoint IDs and collisions by HTTP method plus path.
+
+Supported plugin HTTP methods are GET, POST, PUT, PATCH and DELETE. The current helper functions include `get` and `post`; endpoint descriptors can provide explicit query parameter and request-body metadata. A GET helper can describe the conventional `query` parameter. Special parameters such as `pid` are declared explicitly. The `post` helper defaults to `application/json` and a 2 MiB JSON body limit.
+
+Limits from `PluginContracts::ApiContract`:
+
+| Constant | Value | Meaning |
+|---|---:|---|
+| `JSON_BODY_LIMIT` | 2 MiB | Default JSON request body limit |
+| `MAX_PLUGIN_REQUEST_BODY_BYTES` | 64 MiB | Maximum declared plugin request body |
+| OpenAPI example cap | 128 KiB | Maximum example size |
+
+A plugin body limit must be in the accepted range; the API rejects oversized bodies with `413`. A request whose content type does not satisfy the endpoint descriptor is rejected before plugin invocation.
+
+## 5. Request lifecycle
+
+For a dynamic plugin route, the effective request sequence is:
+
+1. Rocket resolves the manifest-derived method/path route.
+2. `AuthorizeToken` authenticates the request and constructs the authenticated user context. The browser cookie and provider tokens remain in `UserApi`.
+3. The route checks the endpoint's declared content type and body limit. The plugin receives raw body bytes only within the declared bound.
+4. The route builds `PluginPrincipal` and `PluginEndpointRequest` from the authenticated context and HTTP request metadata.
+5. The API dispatch admission gate tries to acquire a permit before starting a blocking task. Saturation is rejected immediately rather than spawning a task that waits for capacity.
+6. The blocking dispatch calls `PluginHostInstance::handle_endpoint` and validates the plugin response against the descriptor.
+7. The neutral response is translated into a Rocket HTTP response.
+
+The route adapter is in `UserApi/src/RestApi/DynamicApi/mod.rs`. Static authentication and routing code is in `UserApi/src/RestApi/StaticApi/mod.rs` and `UserApi/src/ApiHelper/RequestGuards/`.
+
+### API dispatch admission versus runtime admission
+
+There are two separate capacity boundaries:
+
+- API dispatch gate: `EZF_API_PLUGIN_DISPATCH_CAPACITY`, default 32, bounded to 1–4096. It prevents creating excess `spawn_blocking` jobs before plugin dispatch.
+- Plugin runtime limits: `PluginRuntimeConfig` (`worker_threads`, `max_concurrent_calls`, `queue_capacity`, timeouts), owned by the `PluginHostInstance`.
+
+These values are not aliases. A request may be admitted by the API gate and subsequently be queued/rejected by the host runtime. Conversely, API admission can reject before a host runtime task is created.
+
+## 6. Response and error semantics
+
+`PluginEndpointResponse` represents status, content type, headers and body. The SDK provides helpers such as:
+
+- `json(status, value)` for a JSON response;
+- `no_content()` for HTTP 204 with an empty body;
+- `redirect(location)` for HTTP 303 with `Location`.
+
+A successful plugin response must use an accepted 2xx status or 303. A `204` must not contain a body. For other success responses, the content type must match the manifest's `produces` value. Plugin endpoint errors must use a 4xx or 5xx status and the structured `PluginEndpointError` contract.
+
+Do not represent failures as HTTP 200 with `null`, or with a successful response body that merely contains an error object. Use an actual HTTP error status and stable error code/message fields. The transport layer owns HTTP status mapping; plugin business logic should not depend on Rocket response types.
+
+## 7. Authentication, principal and session lifecycle
+
+`UserApi` owns OIDC/Keycloak login, cookie policy, session token storage, token refresh, authorization guards and logout. The plugin contract receives a `PluginPrincipal` with identity attributes and an opaque session identifier; it does not receive the browser cookie or raw provider token.
+
+`UserApi/src/ApiHelper/SessionContext.rs` derives the plugin session identifier as SHA-256 over the raw session token, encoded Base64URL without padding. It is stable for the backend session but does not expose the original token.
+
+On logout/session expiry, `PluginHostInstance::notify_session_closed` broadcasts a `PluginSessionContext` to loaded plugins. Plugins can implement `IPlugin::on_session_closed` to release session-owned resources. `VariantFilter` uses this to clear its session cache.
+
+`GET /pluginCatalog` requires authentication and returns only manifests where `kind == Domain` and the endpoint list is non-empty. DataSource plugins are not presented as frontend API plugins.
+
+## 8. Liveness and readiness
+
+`GET /healthz` is a lightweight liveness endpoint and returns `ok`. It does not prove that plugins or the database are ready.
+
+`GET /readyz` is the full readiness signal. It returns HTTP `503` while shutdown is in progress, required endpoints are missing, a required endpoint's owner plugin is unhealthy, or the database probe fails. Once the API composition is valid, readiness calls `PluginHostInstance::check_database_readiness`, which issues `SELECT 1` through the single selected DataSource and requires exactly one row.
+
+Database connectivity is intentionally not checked as a hard startup condition. The DataSource plugin must be loadable and unambiguous at startup, but SQL Server may become reachable later; `/readyz` remains `503` until the live query succeeds.
+
+The readiness response reports `status`, missing required endpoint names, unhealthy required plugin names and database state. Do not use `/healthz` as a readiness probe.
+
+## 9. OpenAPI
+
+The plugin catalog drives dynamic OpenAPI operations from endpoint descriptors. This keeps route metadata in the same manifest that is validated by the host. The API adds static OpenAPI-described endpoints such as `getLoginUrl` and `persistLogFromUi`, then attaches plugin routes. Query parameters named `query` are marked multiline in the generated OpenAPI spec where appropriate.
+
+Swagger UI is optional; the route and OpenAPI generation are implemented in `UserApi/src/ApiHelper/ApiStartUp.rs`. Updating a plugin descriptor should update the API surface documentation automatically; do not manually edit generated endpoint operations in an unrelated static file.
+
+## 10. Current plugin API surface
+
+| Plugin | Kind | Current routes |
+|---|---|---|
+| `PatientMaster` | Domain | `GET /getTableRowCount`, `GET /getPatientList`, `POST /persistPatient` |
+| `ProcessTracker` | Domain | `GET /getTreeByProcessId`, `GET /getTreeByProcessValueId`, `GET /getProcessListById`, `GET /getProcessById`, `GET /getFormById`, `GET /getRecursiveFormById`, `GET /getFieldExtension`, `GET /getViewByProcessIdRowCount`, `GET /getViewByProcessId`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistRecursiveProcessForm`, `GET /exportDataset`, `POST /importDataset` |
+| `VariantFilter` | Domain | `GET /getSnvCache`, `POST /filterSnvData`, `POST /loadSnvData` |
+| `MolgenDB` | DataSource | No REST endpoints |
+
+This table describes the checked-in plugin manifests; endpoint ownership is not inferred from a legacy static route map.
+
+
+`GET /getTreeByProcessId` accepts a process-definition UUID as `pid` and an optional `includeInactives` flag (default `false`) to include the latest process/form/field definitions and relationships even when they are inactive while building the recursive template from `process_forms` and `form_form_fields`. Every `form_fields` entry exposes the field definition's `active` flag and includes ordered `enum_options` for enum fields (`id`, `option`, `position` and `active`). With `includeInactives=true`, the latest revision of each enum option is returned even when inactive; otherwise active options are returned. For fields with type `form`, `field_type` is omitted; the relationship is represented by `child_form_id` and `child_forms`. Template responses omit `form_value_id` and `parent_form_value_id` entirely because they are patient-instance identifiers. `GET /getTreeByProcessValueId` accepts a process-value UUID as `pid` and returns one JSON object for exactly that process instance with `process_id`, `process_value_id`, `process_name` and `current_step`. The object exposes `active` for the process instance; the process-definition activation flag is not returned. Root and child forms expose the `active` flag of their form definition; each returned `form_fields` entry exposes the `active` flag of its field definition, and returned field-option objects also expose `active`. Root forms expose `form_id`, `form_label`, `form_position` and their concrete `form_value_id`. A form includes `form_fields` only when it has at least one instantiated child form; the corresponding child forms are nested below their parent field and follow the same rule recursively. Each `child_forms` list is sorted by the `created_at` timestamp of the form-value instance in descending order (newest first). Forms without child instances remain flat and do not contain `form_fields`. Child forms contain their own `form_value_id` and the direct `parent_form_value_id`; root forms omit the parent key. Unknown process-value IDs return 404. The routes have separate contracts; neither uses a `template` query parameter.
+
+## 11. Tests and source of truth
+
+Useful current tests and commands:
+
+```bash
+cargo test -p UserApi
+cargo test -p PluginHost --test dynamic_library_loader -- --test-threads=1
+cargo test -p PluginWorker --test process_executor_integration -- --test-threads=1
+cargo test -p PluginTestHost
+```
+
+Test names/targets may evolve; the source test modules are authoritative. API integration tests include public liveness/readiness routes, authenticated catalog behavior, dynamic route contracts and component-test auth behavior.
+
+Primary source references:
+
+- `UserApi/src/ApiHelper/ApiStartUp.rs` — plugin loading, required endpoint set and route construction.
+- `UserApi/src/ApiHelper/AppState.rs` — injected state and API dispatch gate.
+- `UserApi/src/RestApi/DynamicApi/mod.rs` — dynamic route adapter.
+- `UserApi/src/RestApi/StaticApi/mod.rs` — static routes and readiness.
+- `UserApi/src/ApiHelper/RequestGuards/` — authentication/session policy.
+- `Plugin-Platform/Plugin-SDK/PluginContracts/src/ApiContract.rs` — manifest, endpoint request/response and errors.
+- `Plugin-Platform/PluginHost/src/PluginHostInstance/` — explicit runtime instance, catalog and lifecycle.
+- `Plugins/*/src/Api/` — current plugin manifests and endpoint handlers.

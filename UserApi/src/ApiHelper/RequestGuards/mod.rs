@@ -28,9 +28,7 @@
 /// # Functions
 ///
 /// - `post_oi_endpoint`: Async POST request to OpenID endpoint with deserialization
-/// - `sync_post_oi_endpoint`: Synchronous wrapper for POST endpoint requests
 /// - `get_oi_endpoint`: Async GET request to OpenID endpoint with deserialization
-/// - `sync_get_oi_endpoint`: Synchronous wrapper for GET endpoint requests
 /// - `log_oidc_endpoint_failure`: Logs OIDC endpoint call failures
 ///
 /// All endpoint functions return `Option<T>` where T implements `Deserialize`, with `None` on failure.
@@ -41,10 +39,17 @@ pub(crate) mod AuthenticateManager;
 pub(crate) mod OidcVerifier;
 pub(crate) mod AuthHelper;
 pub(crate) mod AuthorizeToken;
+pub(crate) mod CookiePolicy;
+
+pub(crate) const SID_TOKEN: &str = "sid_token";
+
+/// Maximum lifetime for a synthetic Selenium/component-test session.
+#[cfg(all(feature = "component-test-auth", debug_assertions))]
+pub(crate) const COMPONENT_TEST_SESSION_TTL_SECONDS: i64 = 1800;
 
 use std::{ env, path::PathBuf };
-use Common::Net::NonBlockingSecureHttp::SecureHttpFactory;
-use Infrastructure::MainSetup::MainConfigFactory;
+use crate::ApiHelper::Http::SecureHttpFactory;
+use ApplicationConfig::MainConfig;
 use serde::Deserialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,7 +69,7 @@ custom_derive! {
 }
 
 impl IdentitySource {
-    pub(crate) fn from_configuration(main_config: &Entities::Data::ConfigCore::MainConfig) -> Self {
+    pub(crate) fn from_configuration(main_config: &ApplicationConfig::MainConfig) -> Self {
         let value = main_config.oiidentitysource.trim();
 
         match value.trim().to_ascii_lowercase().as_str() {
@@ -91,6 +96,10 @@ pub enum AuthError {
     TokenExpired,
     Forbidden,
     KeycloakError,
+    /// Refresh did not produce a usable replacement token; callers may revalidate the current
+    /// access token before rejecting a proactive refresh.
+    RefreshAttemptFailed(String),
+    PluginDispatcherOverloaded(String),
     OtherError(String),
 }
 
@@ -138,12 +147,7 @@ pub(crate) mod Urls {
 }
 
 fn log_oidc_endpoint_failure(endpoint: &str, reason: &str) {
-    Common::Logging::Logger::Log::Dump(
-        "OIDC endpoint call failed for {}: {}",
-        Common::Logging::LogConstants::LOGGERDEF,
-        log::LevelFilter::Warn,
-        &[endpoint, reason]
-    );
+    log::warn!(target: crate::LOGGER_TARGET, "OIDC endpoint call failed for {}: {}", endpoint, reason);
 }
 
 fn bool_from_env(value: &str) -> Option<bool> {
@@ -154,14 +158,15 @@ fn bool_from_env(value: &str) -> Option<bool> {
     }
 }
 
-fn oidc_allow_insecure_tls() -> bool {
+fn oidc_allow_insecure_tls(config: &MainConfig) -> bool {
     env::var("OIDC_ALLOW_INSECURE_TLS")
         .ok()
         .and_then(|value| bool_from_env(&value))
-        .unwrap_or_else(|| MainConfigFactory::get_config().oiallowinsecuretls)
+        .unwrap_or(config.oiallowinsecuretls)
 }
 
 pub(crate) async fn post_oi_endpoint<T>(
+    config: &MainConfig,
     path: &PathBuf,
     url_encoded_data: &[String],
     header: &str,
@@ -174,9 +179,7 @@ pub(crate) async fn post_oi_endpoint<T>(
     let issecured = false;
     let timeout = "10";
     let phrase = "";
-    let selfsignedcert = oidc_allow_insecure_tls();
-    let proxy = None;
-
+    let selfsignedcert = oidc_allow_insecure_tls(config);
     let path = path.to_string_lossy().into_owned();
     let response = SecureHttpFactory::Post(
         &path,
@@ -188,8 +191,7 @@ pub(crate) async fn post_oi_endpoint<T>(
         timeout,
         auth,
         phrase,
-        selfsignedcert,
-        proxy
+        selfsignedcert
     ).await?;
 
     if !response.issuccessstatuscode {
@@ -207,25 +209,8 @@ pub(crate) async fn post_oi_endpoint<T>(
     }
 }
 
-#[allow(dead_code)]
-pub(crate) fn sync_post_oi_endpoint<T>(
-    path: &PathBuf,
-    url_encoded_data: &[String],
-    header: &str,
-    auth_header: &str,
-    auth: &str,
-    endpoint: &str
-) -> Result<T, String>
-    where T: for<'a> Deserialize<'a> + std::fmt::Debug
-{
-    let responseResult = async_std::task::block_on(async {
-        post_oi_endpoint::<T>(path, url_encoded_data, header, auth_header, auth, endpoint).await
-    });
-
-    responseResult
-}
-
 pub(crate) async fn get_oi_endpoint<T>(
+    config: &MainConfig,
     path: &PathBuf,
     header: &str,
     auth_header: &str,
@@ -236,9 +221,7 @@ pub(crate) async fn get_oi_endpoint<T>(
     let issecured = false;
     let auth = "";
     let phrase = "";
-    let selfsignedcert = oidc_allow_insecure_tls();
-    let proxy = None;
-
+    let selfsignedcert = oidc_allow_insecure_tls(config);
     let path = path.to_string_lossy().into_owned();
     let response = SecureHttpFactory::Get(
         &path,
@@ -248,8 +231,7 @@ pub(crate) async fn get_oi_endpoint<T>(
         header,
         auth,
         phrase,
-        selfsignedcert,
-        proxy
+        selfsignedcert
     ).await?;
 
     if !response.issuccessstatuscode {
@@ -265,20 +247,4 @@ pub(crate) async fn get_oi_endpoint<T>(
             Err(error.to_string())
         }
     }
-}
-
-#[allow(dead_code)]
-pub(crate) fn sync_get_oi_endpoint<T>(
-    path: &PathBuf,
-    header: &str,
-    auth_header: &str,
-    endpoint: &str
-) -> Result<T, String>
-    where T: for<'a> Deserialize<'a> + std::fmt::Debug
-{
-    let responseResult = async_std::task::block_on(async {
-        get_oi_endpoint::<T>(path, header, auth_header, endpoint).await
-    });
-
-    responseResult
 }

@@ -64,6 +64,13 @@ pub(crate) struct Args {
     pub(crate) swagger: bool,
 
     #[arg(
+        long = "plugins-catalog",
+        action = ArgAction::SetTrue,
+        help = "Get all plugins catalog information and print it to stdout in JSON format."
+    )]
+    pub(crate) plugins_catalog: bool,
+
+    #[arg(
         long = "secret-key-file",
         value_name = "<file>",
         conflicts_with = "secret_key_stdin",
@@ -82,7 +89,11 @@ pub(crate) struct Args {
 
 impl Args {
     pub(crate) fn has_operational_command(&self) -> bool {
-        self.dbtest || self.sysuser || self.import_path.is_some() || self.export_path.is_some()
+        self.dbtest ||
+            self.sysuser ||
+            self.import_path.is_some() ||
+            self.export_path.is_some() ||
+            self.plugins_catalog
     }
 
     pub(crate) fn should_start_api(&self) -> bool {
