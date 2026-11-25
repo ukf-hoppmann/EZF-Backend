@@ -22,8 +22,9 @@
 ///
 /// # Permission Checking
 ///
-/// - Resources in the whitelist automatically grant access
-/// - For other resources, checks if the user's MV group has permission via Keycloak
+/// - Static resources in the configuration whitelist automatically grant access
+/// - Dynamic plugin resources use the authorization policy declared in their endpoint descriptor
+/// - For permission-checked resources, checks if the user's MV group has permission via Keycloak
 /// - Supports template-related and process-related resource blacklists
 /// - Encodes claim tokens containing process IDs for fine-grained access control
 ///
@@ -45,7 +46,12 @@ use dyn_fmt::AsStrFormatExt;
 use rocket::{ Request, http::Status, request::{ FromRequest, Outcome } };
 use rocket_okapi::request::{ OpenApiFromRequest, RequestHeaderInput };
 use serde_json::json;
-use PluginContracts::ApiContract::{ PluginEndpointRequest, PluginHttpMethod, PluginPrincipal };
+use PluginContracts::ApiContract::{
+    PluginEndpointAuthorization,
+    PluginEndpointRequest,
+    PluginHttpMethod,
+    PluginPrincipal,
+};
 use crate::{
     ApiHelper::{
         RequestGuards::{
@@ -463,11 +469,15 @@ impl<'r> OpenApiFromRequest<'r> for AuthorizeToken<'r> {
     }
 }
 
-#[rocket::async_trait]
-impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
-    type Error = NetworkResponse;
-
-    async fn from_request(request: &'r Request<'_>) -> Outcome<Self, Self::Error> {
+impl<'r> AuthorizeToken<'r> {
+    /// Runs the common authentication flow and applies the supplied endpoint authorization policy.
+    ///
+    /// Static routes continue to use the request guard's default `PermissionChecked` policy.
+    /// Dynamic plugin routes pass the policy declared by their `PluginEndpointDescriptor`.
+    pub(crate) async fn from_request_with_policy(
+        request: &'r Request<'_>,
+        endpoint_authorization: PluginEndpointAuthorization
+    ) -> Outcome<Self, NetworkResponse> {
         let state = match request.rocket().state::<AppState>() {
             Some(state) => state,
             None => {
@@ -508,7 +518,13 @@ impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
 
         let queries = parse_query_parameters(&uri);
         let scope = authorization_scope(request.method());
-        let permission_result = if backend_capacity_test {
+        let permission_result = if
+            endpoint_authorization == PluginEndpointAuthorization::AuthenticatedOnly
+        {
+            // The session has already been validated by AuthenticateToken above. This policy
+            // intentionally skips only the additional UMA permission check.
+            Ok(true)
+        } else if backend_capacity_test {
             // The legacy capacity-test principal remains limited to loopback GET /getPatientList.
             Ok(true)
         } else if user.component_test_session {
@@ -554,5 +570,14 @@ impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
                 Outcome::Error((status, response))
             }
         }
+    }
+}
+
+#[rocket::async_trait]
+impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
+    type Error = NetworkResponse;
+
+    async fn from_request(request: &'r Request<'_>) -> Outcome<Self, Self::Error> {
+        Self::from_request_with_policy(request, PluginEndpointAuthorization::PermissionChecked).await
     }
 }

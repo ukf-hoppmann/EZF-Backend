@@ -5,7 +5,7 @@
 ///
 /// - **Dynamic Route Registration**: Creates Rocket routes from plugin endpoint descriptors
 /// - **Request Handling**: Processes incoming HTTP requests and delegates to plugin implementations
-/// - **Authentication & Authorization**: Validates user identity and converts to plugin principals
+/// - **Authentication & Authorization**: Applies each plugin endpoint's declared policy and converts the authenticated user to a plugin principal
 /// - **Request Body Validation**: Enforces size limits and content-type validation
 /// - **Response Validation**: Ensures plugin responses conform to declared contracts
 /// - **OpenAPI Integration**: Extends OpenAPI specifications with plugin endpoint definitions
@@ -29,6 +29,7 @@ use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
 use PluginContracts::{
     ApiContract::{
         PluginCatalog,
+        PluginEndpointAuthorization,
         PluginEndpointDescriptor,
         PluginEndpointError,
         PluginEndpointRequest,
@@ -182,9 +183,13 @@ async fn read_request_body<'r>(
 }
 
 async fn authenticated_principal<'r>(
-    request: &'r Request<'_>
+    request: &'r Request<'_>,
+    endpoint_authorization: PluginEndpointAuthorization
 ) -> Result<PluginPrincipal, route::Outcome<'r>> {
-    let authorization = match request.guard::<AuthorizeToken<'_>>().await {
+    let authorization = match AuthorizeToken::from_request_with_policy(
+        request,
+        endpoint_authorization
+    ).await {
         request::Outcome::Success(authorization) => authorization,
         request::Outcome::Error((_status, response)) => {
             return Err(route::Outcome::from(request, response));
@@ -588,7 +593,10 @@ impl Handler for PluginEndpointHandler {
     async fn handle<'r>(&self, request: &'r Request<'_>, data: Data<'r>) -> route::Outcome<'r> {
         let mut timing = DynamicPluginRequestTiming::new(&self.endpoint.id);
         let principal_started = Instant::now();
-        let principal = match authenticated_principal(request).await {
+        let principal = match authenticated_principal(
+            request,
+            self.endpoint.authorization
+        ).await {
             Ok(principal) => {
                 timing.principal_guard_us = principal_started.elapsed().as_micros();
                 principal

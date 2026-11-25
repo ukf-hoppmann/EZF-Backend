@@ -230,6 +230,7 @@ pub(crate) fn manifest() -> PluginManifest {
     manifest.endpoints = vec![
         PluginContracts::ApiContract::PluginEndpointDescriptor
             ::get("get-tree-by-process-id", "/getTreeByProcessId")
+            .authenticated_only()
             .documented(
                 TITLE,
                 "Returns one recursive process-template JSON object by process-definition ID",
@@ -252,6 +253,7 @@ pub(crate) fn manifest() -> PluginManifest {
             ),
         PluginContracts::ApiContract::PluginEndpointDescriptor
             ::get("get-tree-by-process-value-id", "/getTreeByProcessValueId")
+            .authenticated_only()
             .documented(
                 TITLE,
                 "Returns one process instance with process/form/field activation flags; instantiated child forms are recursively sorted newest first by created_at",
@@ -264,6 +266,7 @@ pub(crate) fn manifest() -> PluginManifest {
             ),
         PluginContracts::ApiContract::PluginEndpointDescriptor
             ::get("get-process-list-by-id", "/getProcessListById")
+            .authenticated_only()
             .documented(
                 TITLE,
                 "Returns process templates or patient processes",
@@ -291,6 +294,7 @@ pub(crate) fn manifest() -> PluginManifest {
             ),
         PluginContracts::ApiContract::PluginEndpointDescriptor
             ::get("get-process-by-id", "/getProcessById")
+            .authenticated_only()
             .documented(
                 TITLE,
                 "Returns one process template or process instance",
@@ -354,6 +358,7 @@ pub(crate) fn manifest() -> PluginManifest {
             ),
         PluginContracts::ApiContract::PluginEndpointDescriptor
             ::get("get-recursive-form-by-id", "/getRecursiveFormById")
+            .authenticated_only()
             .documented(
                 TITLE,
                 "Returns recursive child forms",
@@ -385,6 +390,7 @@ pub(crate) fn manifest() -> PluginManifest {
             ),
         PluginContracts::ApiContract::PluginEndpointDescriptor
             ::get("get-field-extension", "/getFieldExtension")
+            .authenticated_only()
             .documented(
                 TITLE,
                 "Returns dynamic field extension values",
@@ -485,6 +491,7 @@ pub(crate) fn manifest() -> PluginManifest {
             "Persists a process template",
             None
         )
+            .authenticated_only()
             .request_body_description(
                 "A JSON array containing one or more process templates with their forms and fields"
             )
@@ -493,6 +500,7 @@ pub(crate) fn manifest() -> PluginManifest {
             .request_body_description(
                 "Process and patient identifiers together with the form values to persist"
             )
+            .authenticated_only()
             .request_body_example(persist_process_form_request_example()),
         post(
             TITLE,
@@ -501,6 +509,7 @@ pub(crate) fn manifest() -> PluginManifest {
             "Persists a recursive process form",
             None
         )
+            .authenticated_only()
             .request_body_description(
                 "Process and patient identifiers together with the recursive child form values to persist"
             )
@@ -1733,6 +1742,47 @@ mod tests {
             "business query fields must be declared directly, not through a query wrapper"
         );
         assert!(manifest.endpoints.iter().any(|endpoint| endpoint.path == "/persistProcessForm"));
+
+        let authenticated_only_paths = [
+            "/getTreeByProcessId",
+            "/getTreeByProcessValueId",
+            "/getProcessListById",
+            "/getProcessById",
+            "/getRecursiveFormById",
+            "/getFieldExtension",
+            "/persistProcessTemplate",
+            "/persistProcessForm",
+            "/persistRecursiveProcessForm",
+        ];
+        for path in authenticated_only_paths {
+            let endpoint = manifest.endpoints
+                .iter()
+                .find(|endpoint| endpoint.path == path)
+                .unwrap_or_else(|| panic!("expected endpoint {path} is missing"));
+            assert_eq!(
+                endpoint.authorization,
+                PluginContracts::ApiContract::PluginEndpointAuthorization::AuthenticatedOnly,
+                "{path} must retain the former WhiteList behavior"
+            );
+        }
+
+        for path in [
+            "/getFormById",
+            "/getViewByProcessIdRowCount",
+            "/getViewByProcessId",
+            "/exportDataset",
+            "/importDataset",
+        ] {
+            let endpoint = manifest.endpoints
+                .iter()
+                .find(|endpoint| endpoint.path == path)
+                .unwrap_or_else(|| panic!("expected endpoint {path} is missing"));
+            assert_eq!(
+                endpoint.authorization,
+                PluginContracts::ApiContract::PluginEndpointAuthorization::PermissionChecked,
+                "{path} must keep the normal UMA policy"
+            );
+        }
 
         let process_tree = manifest.endpoints
             .iter()
