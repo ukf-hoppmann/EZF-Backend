@@ -94,13 +94,15 @@ The route owner and health state are resolved through the plugin catalog/runtime
 
 ## 4. Dynamic endpoint contract
 
-The current `PLUGIN_CONTRACT_VERSION` is **8**. It is distinct from:
+The current `PLUGIN_CONTRACT_VERSION` is **11**. It is distinct from:
 
 - `PLUGIN_ABI_VERSION_V2 = 2` — binary dynamic-library ABI;
 - PluginIpc protocol version `1.0` — host/worker message framing;
-- SDK Cargo package version `1.0.2` — package release metadata.
+- SDK Cargo package version `1.0.3` — package release metadata.
 
 A manifest includes plugin name, plugin package version, `PluginKind` (`Domain` or `DataSource`) and endpoint descriptors. An endpoint descriptor declares at least a stable ID, HTTP method, path, response media type and metadata used for request-body/query handling and OpenAPI. The catalog validates contract version, normalized paths, duplicate plugin names, endpoint IDs and collisions by HTTP method plus path.
+
+Endpoint authorization is declared on each `PluginEndpointDescriptor`: `permission_checked` performs the resource/scope UMA check without a process claim; `authenticated_only` requires a valid backend session and skips the additional UMA check (contract v10); `process_scoped` adds a claim from `pid`; and `template_scoped` uses `pid` as a template ID when `template=true`, otherwise resolves the process owning the process-value ID (contract v11). Missing or unresolvable process IDs on scoped endpoints are denied; there is no configuration-based blacklist fallback.
 
 Supported plugin HTTP methods are GET, POST, PUT, PATCH and DELETE. The current helper functions include `get` and `post`; endpoint descriptors can provide explicit query parameter and request-body metadata. A GET helper can describe the conventional `query` parameter. Special parameters such as `pid` are declared explicitly. The `post` helper defaults to `application/json` and a 2 MiB JSON body limit.
 

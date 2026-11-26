@@ -17,7 +17,7 @@
 /// # Types
 ///
 /// - `IdentitySource`: Enum representing identity provider sources (LDAP, Keycloak, Auto)
-/// - `AuthorizeList`: Authorization list types (WhiteList, BlackLists)
+/// - `AuthorizeList`: Static resource whitelist types
 /// - `UserGroup`: User group classifications with bitflags
 /// - `AuthError`: Authentication error types
 /// - `AuthScope`: Available authorization scopes (Read, Write, Delete)
@@ -63,8 +63,6 @@ custom_derive! {
     #[derive(Debug, EnumDisplay, EnumFromStr, Clone, Copy, PartialEq, Eq)]
     pub enum AuthorizeList {
         WhiteList,
-        ResourceTemplateBlackList,
-        ResourceProcessRelatedBlackList,
     }
 }
 

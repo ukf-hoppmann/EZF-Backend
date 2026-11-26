@@ -131,7 +131,7 @@ Das Beispiel zeigt die Form; `Clone`, `Send`/`Sync`, State-Ownership und Fehlerb
 
 ## 5. Endpoints im Manifest beschreiben
 
-Ein API-Plugin liefert ein `PluginManifest` mit `PluginKind::Domain` und einer Liste von `PluginEndpointDescriptor`s. Die aktuelle Manifest-Vertragskonstante ist `PLUGIN_CONTRACT_VERSION = 8`.
+Ein API-Plugin liefert ein `PluginManifest` mit `PluginKind::Domain` und einer Liste von `PluginEndpointDescriptor`s. Die aktuelle Manifest-Vertragskonstante ist `PLUGIN_CONTRACT_VERSION = 11`.
 
 Beispiel:
 
@@ -163,6 +163,17 @@ Endpoint-IDs sind stabile Kennungen im Plugin-Vertrag. Pfade werden durch den Ka
 - Lange oder strukturierte Query-Inhalte sollten als multiline markiert werden, damit OpenAPI den Parameter entsprechend beschreibt.
 
 Manifest-Metadaten steuern die dynamische Routenregistrierung und OpenAPI-Erzeugung. Für Plugin-Endpoints darf keine zweite unabhängige Routentabelle in `UserApi` gepflegt werden.
+
+### Endpoint-Autorisierung
+
+Wenn ein Endpoint mehr als die standardmäßige Ressourcen-/Scope-Prüfung benötigt, wird die Autorisierungspolitik explizit gewählt:
+
+- `.permission_checked()` (Standard) prüft Ressource und HTTP-Scope über UMA ohne Prozess-Claim.
+- `.authenticated_only()` erfordert eine authentifizierte Backend-Session und überspringt die zusätzliche UMA-Prüfung (Contract v10).
+- `.process_scoped()` ergänzt die Prozess-ID aus dem Query-Parameter `pid` im UMA-Claim.
+- `.template_scoped()` verwendet `pid` bei `template=true` direkt; andernfalls löst das Backend den zugehörigen Prozess anhand der übergebenen Prozesswert-ID auf.
+
+Die prozess- und vorlagenbezogenen Policies erfordern Contract v11. Ein fehlendes oder nicht auflösbares `pid` wird abgewiesen; die Autorisierung wird nicht aus einer zentralen Endpoint-Blacklist abgeleitet.
 
 ## 6. Requests und Responses verarbeiten
 
@@ -253,7 +264,7 @@ Für Prozessmodus müssen Worker-Binary und passendes Sandbox-Profil gebaut/konf
 
 | Versionskennung | Aktueller Wert | Ebene |
 |---|---:|---|
-| `PLUGIN_CONTRACT_VERSION` | 9 | Logischer Manifest-/API-Vertrag |
+| `PLUGIN_CONTRACT_VERSION` | 11 | Logischer Manifest-/API-Vertrag |
 | `PLUGIN_ABI_VERSION_V2` | 2 | Binäre Plugin-ABI |
 | PluginIpc-Protokoll | 1.0 | Wire-Protokoll zwischen Host und Worker |
 

@@ -94,13 +94,15 @@ Route-Eigentümer und Health-Zustand werden über Plugin-Katalog und Runtime erm
 
 ## 4. Dynamischer Endpoint-Vertrag
 
-Die aktuelle `PLUGIN_CONTRACT_VERSION` ist **8**. Davon unabhängig sind:
+Die aktuelle `PLUGIN_CONTRACT_VERSION` ist **11**. Davon unabhängig sind:
 
 - `PLUGIN_ABI_VERSION_V2 = 2` – binäre Dynamic-Library-ABI;
 - PluginIpc-Protokollversion `1.0` – Nachrichtenframing zwischen Host und Worker;
-- SDK-Cargo-Paketversion `1.0.2` – Paketmetadaten.
+- SDK-Cargo-Paketversion `1.0.3` – Paketmetadaten.
 
 Ein Manifest enthält Plugin-Namen, Plugin-Paketversion, `PluginKind` (`Domain` oder `DataSource`) und Endpoint-Descriptors. Ein Descriptor enthält mindestens eine stabile ID, HTTP-Methode, Pfad, Response-Medientyp und Metadaten zur Verarbeitung von Request-Body/Query sowie zur OpenAPI-Erzeugung. Der Katalog validiert Contract-Version, normalisierte Pfade, doppelte Plugin-Namen, Endpoint-IDs und Kollisionen aus HTTP-Methode plus Pfad.
+
+Die Endpoint-Autorisierung wird je `PluginEndpointDescriptor` deklariert: `permission_checked` prüft Ressource und HTTP-Scope über UMA ohne Prozess-Claim; `authenticated_only` erfordert eine gültige Backend-Session und überspringt die zusätzliche UMA-Prüfung (Contract v10); `process_scoped` ergänzt einen Claim aus `pid`; `template_scoped` verwendet `pid` bei `template=true` als Vorlagen-ID, andernfalls wird der zugehörige Prozess zur Prozesswert-ID aufgelöst (Contract v11). Fehlende oder nicht auflösbare Prozess-IDs werden bei scoped Endpoints abgewiesen; einen konfigurationsbasierten Blacklist-Fallback gibt es nicht.
 
 Unterstützte HTTP-Methoden der Plugin-API sind GET, POST, PUT, PATCH und DELETE. Die aktuellen Helper umfassen `get` und `post`; Endpoint-Descriptors können explizite Query- und Request-Body-Metadaten enthalten. Ein GET-Helper kann den üblichen Parameter `query` beschreiben. Spezielle Parameter wie `pid` werden explizit deklariert. Der `post`-Helper verwendet standardmäßig `application/json` und ein JSON-Body-Limit von 2 MiB.
 

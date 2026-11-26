@@ -6,19 +6,19 @@ Das EZF-Backend ist ein Rust-Service mit einer Rocket-basierten REST-API und dyn
 
 ## Aktueller Quellstand
 
-| Merkmal                                     | Aktueller Wert                                                                         |
-| ------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Root-Cargo-Workspace                        | `EZF-Backend`                                                                          |
-| Rust-Edition                                | 2024                                                                                   |
-| Workspace-/Backend-Paketversion             | `3.5.7`                                                                                |
-| Plugin-Platform-Workspace-Version           | `1.0.3`                                                                                |
-| Verschachtelte Plugin-SDK-Workspace-Version | `1.0.2`                                                                                |
-| Plugin-ABI                                  | ABI V2 (`PLUGIN_ABI_VERSION_V2 = 2`)                                                   |
-| Logischer Plugin-Vertrag                    | `PLUGIN_CONTRACT_VERSION = 9` (Host akzeptiert ältere v8-Manifeste ohne `description`) |
-| Host/Worker-IPC                             | Protokoll `1.0`                                                                        |
-| Standard-Runtime-Executor                   | `InProcess`                                                                            |
-| Standard-Limits je Plugin-Runtime           | 16 Worker-Threads, 32 zugelassene Calls, Queue-Kapazität 24                            |
-| Standard-API-Dispatchlimit                  | 32 zugelassene Calls pro API-Prozess                                                   |
+| Merkmal                                     | Aktueller Wert                                                            |
+| ------------------------------------------- | ------------------------------------------------------------------------- |
+| Root-Cargo-Workspace                        | `EZF-Backend`                                                             |
+| Rust-Edition                                | 2024                                                                      |
+| Workspace-/Backend-Paketversion             | `3.5.11`                                                                  |
+| Plugin-Platform-Workspace-Version           | `1.0.3`                                                                   |
+| Verschachtelte Plugin-SDK-Workspace-Version | `1.0.3`                                                                   |
+| Plugin-ABI                                  | ABI V2 (`PLUGIN_ABI_VERSION_V2 = 2`)                                      |
+| Logischer Plugin-Vertrag                    | `PLUGIN_CONTRACT_VERSION = 11` (Host akzeptiert Manifeste von v8 bis v11) |
+| Host/Worker-IPC                             | Protokoll `1.0`                                                           |
+| Standard-Runtime-Executor                   | `InProcess`                                                               |
+| Standard-Limits je Plugin-Runtime           | 16 Worker-Threads, 32 zugelassene Calls, Queue-Kapazität 24               |
+| Standard-API-Dispatchlimit                  | 32 zugelassene Calls pro API-Prozess                                      |
 
 Diese Versionsnummern gehören zu unterschiedlichen Grenzen und dürfen nicht als eine gemeinsame Version interpretiert werden. Die Paketversionen der aktuell enthaltenen Plugins stehen weiter unten.
 

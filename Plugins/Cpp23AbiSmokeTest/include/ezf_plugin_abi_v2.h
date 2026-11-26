@@ -18,7 +18,7 @@
 namespace ezf::plugin_abi
 {
     inline constexpr std::uint32_t kAbiVersionV2 = 2;
-    inline constexpr std::uint32_t kPluginContractVersion = 8; // PluginContracts::ApiContract::PLUGIN_CONTRACT_VERSION
+    inline constexpr std::uint32_t kPluginContractVersion = 11; // PluginContracts::ApiContract::PLUGIN_CONTRACT_VERSION
     inline constexpr std::size_t kMaxAbiBufferBytes = 64u * 1024u * 1024u;
 
     inline constexpr std::int32_t kStatusOk = 0;
