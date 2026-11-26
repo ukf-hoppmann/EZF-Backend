@@ -463,6 +463,8 @@ mod tests {
             ::from_str(&body)
             .expect("readyz should return structured JSON");
         assert!(payload["status"].is_string());
+        assert!(payload["api_registry"].is_string());
+        assert!(payload["active_api_endpoints"].is_array());
         assert!(payload["missing_required_api_endpoints"].is_array());
         assert!(payload["unhealthy_required_api_plugins"].is_array());
         assert!(payload["database"].is_string());

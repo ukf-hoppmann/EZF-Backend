@@ -61,36 +61,14 @@ Swagger UI (sofern aktiviert) liegt unter `<baseUrlExtension>/docs`; das OpenAPI
 2. Lädt Domain-/API-Bibliotheken aus dem konfigurierten Plugin-Root mit `PluginLoadPolicy::optional_all()` und der typisierten Runtime-Konfiguration des Hosts.
 3. Lädt DataSource-Plugins aus `<plugin_root>/database/<Unterverzeichnis>`.
 4. Verlangt, dass genau ein DataSource-Plugin ausgewählt werden kann. Eine fehlende oder mehrdeutige DataSource ist ein Startup-Kompositionsfehler.
-5. Prüft die erforderlichen API-Endpoints und den Gesundheitszustand ihrer Plugin-Eigentümer.
-6. Erzeugt aus den validierten Manifesten den Katalog und dynamische Rocket-Routen.
-7. Mountet statische und dynamische Routen und startet Rocket im API-Thread.
+5. Erstellt den Snapshot der aktiven Domain-API aus den Manifesten erfolgreich geladener Domain-Plugins. Der PluginHost aktualisiert diesen unveränderlichen Snapshot unter demselben Manager-Lock wie seinen Endpoint-Route-Index.
+6. Prüft, ob jeder von einem aktiven Domain-Plugin deklarierte Endpoint im Route-Index vorhanden ist und ob alle Endpoint-besitzenden Domain-Plugins gesund sind.
+7. Erzeugt aus den validierten Manifesten den Katalog und dynamische Rocket-Routen.
+8. Mountet statische und dynamische Routen und startet Rocket im API-Thread.
 
-Fehler beim Laden optionaler Plugins werden protokolliert. Sie ersetzen nicht die Prüfung der erforderlichen Endpoints und deren Health-Zustand. Das Startup-Gate ist die tatsächlich benötigte API-Oberfläche und nicht die starre Annahme, dass jede optionale Bibliothek geladen sein muss.
+Es gibt keine zentral gepflegte Liste von API-Pfaden mehr. Der PluginHost-Snapshot ist die maßgebliche Quelle der aktiven Domain-API-Oberfläche. DataSource-Plugins und Domain-Plugins ohne Endpoints werden ausgeschlossen. Ein leerer oder intern inkonsistenter API-Snapshot verhindert den Start und führt bei `/readyz` zu HTTP `503`.
 
-Die aktuelle Liste erforderlicher API-Endpoints:
-
-```text
-GET  /getTableRowCount
-GET  /getPatientList
-POST /persistPatient
-GET  /getProcessListById
-GET  /getProcessById
-GET  /getFormById
-GET  /getRecursiveFormById
-GET  /getFieldExtension
-GET  /getViewByProcessIdRowCount
-GET  /getViewByProcessId
-GET /exportDataset
-POST /importDataset
-POST /persistProcessTemplate
-POST /persistProcessForm
-POST /persistRecursiveProcessForm
-GET  /getSnvCache
-POST /filterSnvData
-POST /loadSnvData
-```
-
-Route-Eigentümer und Health-Zustand werden über Plugin-Katalog und Runtime ermittelt. Die Liste wird in `UserApi/src/ApiHelper/ApiStartUp.rs` gepflegt; bei Änderungen am Anwendungsvertrag sind Tests und Dokumentation ebenfalls anzupassen.
+Fehler beim Laden optionaler Plugins werden protokolliert. Ein Plugin, dessen Manifest vor der Aktivierung nicht akzeptiert wird, kann keine Endpoints zum aktiven Snapshot beitragen. Ob ein solcher Ladefehler den Start blockiert, wird separat über die `PluginLoadPolicy` (required versus optional) entschieden. Der aktive Snapshot beschreibt bewusst den tatsächlich geladenen Zustand und nicht lediglich auf Datenträger entdeckte Bibliotheken.
 
 ## 4. Dynamischer Endpoint-Vertrag
 
@@ -165,11 +143,11 @@ Bei Logout/Session-Ablauf verteilt `PluginHostInstance::notify_session_closed` e
 
 `GET /healthz` ist ein leichtgewichtiger Liveness-Endpoint und liefert `ok`. Er beweist nicht, dass Plugins oder Datenbank bereit sind.
 
-`GET /readyz` ist das vollständige Readiness-Signal. Es liefert HTTP `503`, solange Shutdown läuft, erforderliche Endpoints fehlen, ein Plugin-Eigentümer eines erforderlichen Endpoints nicht gesund ist oder die Datenbankprobe scheitert. Wenn die API-Komposition gültig ist, ruft Readiness `PluginHostInstance::check_database_readiness` auf. Diese Methode führt `SELECT 1` über die ausgewählte DataSource aus und verlangt genau eine Zeile.
+`GET /readyz` ist das vollständige Readiness-Signal. Es verwendet den unveränderlichen Snapshot der aktiven Domain-API aus dem PluginHost. Es liefert HTTP `503`, solange Shutdown läuft, das aktive API-Registry leer oder inkonsistent ist, ein Endpoint-besitzendes Domain-Plugin nicht gesund ist oder die Datenbankprobe scheitert. Wenn die API-Komposition gültig ist, ruft Readiness `PluginHostInstance::check_database_readiness` auf. Diese Methode führt `SELECT 1` über die ausgewählte DataSource aus und verlangt genau eine Zeile.
 
 Die Datenbankverbindung ist absichtlich keine harte Startup-Bedingung. Die DataSource muss beim Start ladbar und eindeutig sein; SQL Server kann aber später erreichbar werden. `/readyz` bleibt bis zum erfolgreichen Live-Query auf `503`.
 
-Die Readiness-Response enthält `status`, fehlende erforderliche Endpoint-Namen, nicht gesunde erforderliche Plugin-Namen und den Datenbankstatus. `/healthz` darf nicht als Readiness-Probe verwendet werden.
+Die Readiness-Response enthält `status`, `api_registry` (`ok`, `empty` oder `inconsistent`), die aktiven API-Endpoints mit ihrem Plugin-Eigentümer, fehlende Route-Index-Registrierungen, nicht gesunde aktive Domain-Plugins und den Datenbankstatus. Ein Plugin, dessen Laden vor Annahme des Manifests scheitert, gehört nicht zum aktiven Snapshot; dieser separate Fall wird über die Required-/Optional-Load-Policy behandelt. `/healthz` darf nicht als Readiness-Probe verwendet werden.
 
 ## 9. OpenAPI
 

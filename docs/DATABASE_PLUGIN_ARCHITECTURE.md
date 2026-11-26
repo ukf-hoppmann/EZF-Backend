@@ -96,7 +96,7 @@ Startup distinguishes plugin composition from live database connectivity:
 1. API/domain plugins are loaded with the current optional-load policy.
 2. DataSource plugins are loaded from `<plugin_root>/database`.
 3. Startup requires exactly one DataSource plugin to be selectable. Missing or multiple DataSources are composition errors.
-4. Startup validates that the required API endpoint set exists and its owning plugins are healthy.
+4. PluginHost builds an immutable snapshot of every endpoint declared by successfully loaded Domain plugins and verifies that the route index contains each endpoint. Startup requires a non-empty, consistent snapshot and healthy endpoint-owning plugins.
 5. Startup deliberately does **not** run the SQL connectivity probe. This allows the backend process to start while SQL Server is still initializing.
 6. `/readyz` calls `PluginHostInstance::check_database_readiness`, which executes `SELECT 1` and expects exactly one result row. Until the query succeeds, `/readyz` returns `503`.
 

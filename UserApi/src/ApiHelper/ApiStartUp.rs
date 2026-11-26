@@ -31,79 +31,15 @@
 use super::ApiFairings::ApiCors;
 use crate::RestApi::query::mark_query_parameters_as_multiline;
 use crate::RestApi::{ StaticApi, DynamicApi::PluginRouteFactory };
-use PluginContracts::ApiContract::{ PluginCatalog, PluginHttpMethod };
-use PluginHost::PluginHostInstance::{ PluginHostInstance, PluginLoadPolicy, PluginManagerError };
+use PluginContracts::ApiContract::PluginCatalog;
+use PluginHost::PluginHostInstance::{ PluginLoadPolicy, PluginManagerError };
 use rocket::{ routes, Build, Config, Orbit, Rocket, Route, fairing::{ Fairing, Info, Kind } };
 use rocket_okapi::okapi::openapi3::{ OpenApi, Server };
 use rocket_okapi::{ get_openapi_route, openapi_get_routes_spec };
 use rocket_okapi::settings::OpenApiSettings;
 use rocket_okapi::swagger_ui::{ make_swagger_ui, SwaggerUIConfig };
-
 use crate::ApiHelper::AppState::AppState;
 use std::{ collections::HashMap, fmt, sync::Arc, thread, time::Duration };
-
-pub const REQUIRED_API_ENDPOINTS: &[(PluginHttpMethod, &str)] = &[
-    (PluginHttpMethod::Get, "/getTableRowCount"),
-    (PluginHttpMethod::Get, "/getPatientList"),
-    (PluginHttpMethod::Post, "/persistPatient"),
-    (PluginHttpMethod::Get, "/getTreeByProcessId"),
-    (PluginHttpMethod::Get, "/getTreeByProcessValueId"),
-    (PluginHttpMethod::Get, "/getProcessListById"),
-    (PluginHttpMethod::Get, "/getProcessById"),
-    (PluginHttpMethod::Get, "/getFormById"),
-    (PluginHttpMethod::Get, "/getRecursiveFormById"),
-    (PluginHttpMethod::Get, "/getFieldExtension"),
-    (PluginHttpMethod::Get, "/getViewByProcessIdRowCount"),
-    (PluginHttpMethod::Get, "/getViewByProcessId"),
-    (PluginHttpMethod::Get, "/exportDataset"),
-    (PluginHttpMethod::Post, "/importDataset"),
-    (PluginHttpMethod::Post, "/persistProcessTemplate"),
-    (PluginHttpMethod::Post, "/persistProcessForm"),
-    (PluginHttpMethod::Post, "/persistRecursiveProcessForm"),
-];
-
-pub fn missing_required_api_endpoints(catalog: &PluginCatalog) -> Vec<String> {
-    REQUIRED_API_ENDPOINTS.iter()
-        .filter_map(|(method, path)| {
-            catalog
-                .plugin_for_endpoint(*method, path)
-                .is_none()
-                .then(|| format!("{} {}", method, path))
-        })
-        .collect()
-}
-
-pub fn required_api_plugin_names(catalog: &PluginCatalog) -> Vec<String> {
-    let mut names = REQUIRED_API_ENDPOINTS.iter()
-        .filter_map(|(method, path)|
-            catalog.plugin_for_endpoint(*method, path).map(ToOwned::to_owned)
-        )
-        .collect::<Vec<_>>();
-    names.sort_by_key(|name| name.to_ascii_lowercase());
-    names.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
-    names
-}
-
-/// Resolves the required endpoint set directly through the precomputed PluginHost route index.
-/// This is used by per-request readiness checks so they do not clone the full plugin catalog.
-pub fn required_api_endpoint_status(
-    plugin_host: &PluginHostInstance
-) -> (Vec<String>, Vec<String>) {
-    let owners = plugin_host.plugin_names_for_endpoints(REQUIRED_API_ENDPOINTS);
-    let mut missing = Vec::new();
-    let mut names = Vec::new();
-
-    for ((method, path), owner) in REQUIRED_API_ENDPOINTS.iter().zip(owners) {
-        match owner {
-            Some(name) => names.push(name),
-            None => missing.push(format!("{} {}", method, path)),
-        }
-    }
-
-    names.sort_by_key(|name| name.to_ascii_lowercase());
-    names.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
-    (missing, names)
-}
 
 #[derive(Debug)]
 pub enum ApiStartupError {
@@ -270,8 +206,9 @@ pub fn startApi(
         return Err(
             ApiStartupError::PluginReadiness(
                 format!(
-                    "startup API readiness failed: status={}, missing_required_api_endpoints=[{}], unhealthy_required_api_plugins=[{}]",
+                    "startup API readiness failed: status={}, api_registry={}, missing_required_api_endpoints=[{}], unhealthy_required_api_plugins=[{}]",
                     readiness.status,
+                    readiness.api_registry,
                     readiness.missing_required_api_endpoints.join(", "),
                     readiness.unhealthy_required_api_plugins.join(", ")
                 )

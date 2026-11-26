@@ -96,7 +96,7 @@ Der Startvorgang unterscheidet Plugin-Komposition und tatsächliche Datenbankver
 1. API-/Domain-Plugins werden mit der aktuellen optionalen Load-Policy geladen.
 2. DataSource-Plugins werden aus `<plugin_root>/database` geladen.
 3. Für die Komposition muss genau ein DataSource-Plugin ausgewählt werden können. Kein oder mehrere Provider sind ein Kompositionsfehler.
-4. Der Start validiert die benötigten API-Endpoints und den Gesundheitszustand ihrer Plugin-Eigentümer.
+4. Der PluginHost baut einen unveränderlichen Snapshot aller Endpoints erfolgreich geladener Domain-Plugins auf und prüft, ob jeder deklarierte Endpoint im Route-Index registriert ist. Der Start verlangt einen nicht leeren, konsistenten Snapshot und gesunde Plugin-Eigentümer.
 5. Beim Start wird bewusst **keine** SQL-Verbindungsprobe ausgeführt. Dadurch kann der Backend-Prozess starten, während SQL Server noch initialisiert.
 6. `/readyz` ruft `PluginHostInstance::check_database_readiness` auf. Diese Methode führt `SELECT 1` aus und erwartet genau eine Ergebniszeile. Bis die Abfrage erfolgreich ist, liefert `/readyz` HTTP `503`.
 

@@ -64,7 +64,13 @@ pub struct RedirectQuery {
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct ReadinessResponse {
     pub status: String,
+    /// `ok`, `empty`, `inconsistent`, `unavailable` or `not_checked`.
+    pub api_registry: String,
+    /// Active Domain API endpoint routes, including the owning plugin name.
+    pub active_api_endpoints: Vec<String>,
+    /// Kept as a stable response key; contains active manifest endpoints missing from the route index.
     pub missing_required_api_endpoints: Vec<String>,
+    /// Kept as a stable response key; contains unhealthy owners of active Domain API endpoints.
     pub unhealthy_required_api_plugins: Vec<String>,
     pub database: String,
 }
@@ -276,21 +282,46 @@ fn is_domain_plugin_catalog_manifest(manifest: &PluginManifest) -> bool {
     manifest.kind == PluginKind::Domain && !manifest.endpoints.is_empty()
 }
 
-fn required_api_readiness_state(plugin_host: &PluginHostInstance) -> (Vec<String>, Vec<String>) {
-    let (missing_required_api_endpoints, required_api_plugins) =
-        crate::ApiHelper::ApiStartUp::required_api_endpoint_status(plugin_host);
-    let unhealthy_required_api_plugins = required_api_plugins
+fn active_domain_api_readiness_state(
+    plugin_host: &PluginHostInstance
+) -> (String, Vec<String>, Vec<String>, Vec<String>) {
+    let snapshot = plugin_host.active_domain_api_snapshot();
+    let active_api_endpoints = snapshot
+        .endpoints()
+        .iter()
+        .map(|endpoint| format!("{} {} [{}]", endpoint.method, endpoint.path, endpoint.plugin_name))
+        .collect::<Vec<_>>();
+    let missing_route_registrations = snapshot
+        .missing_registrations()
+        .iter()
+        .map(|endpoint| format!("{} {} [{}]", endpoint.method, endpoint.path, endpoint.plugin_name))
+        .collect::<Vec<_>>();
+    let unhealthy_domain_plugins = snapshot
+        .plugin_names()
         .iter()
         .filter_map(|required| {
             match plugin_host.plugin_health_by_name(required) {
                 Some(snapshot) if snapshot.state == PluginHealthState::Ready => None,
-                // A required endpoint without a corresponding runtime-health entry is not ready.
+                // An active API endpoint without a healthy runtime owner is not ready.
                 Some(_) | None => Some(required.clone()),
             }
         })
         .collect::<Vec<_>>();
 
-    (missing_required_api_endpoints, unhealthy_required_api_plugins)
+    // Keep readiness fail-closed when no Domain API plugin has been activated. The old fixed
+    // endpoint list also made an empty API registry unready; this preserves that operational
+    // guarantee without hard-coding individual plugin routes.
+    let api_registry = (
+        if snapshot.is_empty() {
+            "empty"
+        } else if !missing_route_registrations.is_empty() {
+            "inconsistent"
+        } else {
+            "ok"
+        }
+    ).to_owned();
+
+    (api_registry, active_api_endpoints, missing_route_registrations, unhealthy_domain_plugins)
 }
 
 /// Checks only the API/plugin composition needed to start serving HTTP.
@@ -300,14 +331,22 @@ fn required_api_readiness_state(plugin_host: &PluginHostInstance) -> (Vec<String
 pub(crate) fn build_startup_readiness_report(
     plugin_host: &PluginHostInstance
 ) -> (Status, Json<ReadinessResponse>) {
-    let (missing_required_api_endpoints, unhealthy_required_api_plugins) =
-        required_api_readiness_state(plugin_host);
+    let (
+        api_registry,
+        active_api_endpoints,
+        missing_route_registrations,
+        unhealthy_domain_plugins,
+    ) = active_domain_api_readiness_state(plugin_host);
     let ready =
-        missing_required_api_endpoints.is_empty() && unhealthy_required_api_plugins.is_empty();
+        api_registry == "ok" &&
+        missing_route_registrations.is_empty() &&
+        unhealthy_domain_plugins.is_empty();
     let response = ReadinessResponse {
         status: (if ready { "ready" } else { "not_ready" }).to_owned(),
-        missing_required_api_endpoints,
-        unhealthy_required_api_plugins,
+        api_registry,
+        active_api_endpoints,
+        missing_required_api_endpoints: missing_route_registrations,
+        unhealthy_required_api_plugins: unhealthy_domain_plugins,
         database: "deferred".to_owned(),
     };
 
@@ -323,12 +362,17 @@ pub(crate) fn build_startup_readiness_report(
 pub(crate) fn build_readiness_report(
     plugin_host: &PluginHostInstance
 ) -> (Status, Json<ReadinessResponse>) {
-    let (missing_required_api_endpoints, unhealthy_required_api_plugins) =
-        required_api_readiness_state(plugin_host);
+    let (
+        api_registry,
+        active_api_endpoints,
+        missing_route_registrations,
+        unhealthy_domain_plugins,
+    ) = active_domain_api_readiness_state(plugin_host);
 
     let database = if
-        missing_required_api_endpoints.is_empty() &&
-        unhealthy_required_api_plugins.is_empty()
+        api_registry == "ok" &&
+        missing_route_registrations.is_empty() &&
+        unhealthy_domain_plugins.is_empty()
     {
         match plugin_host.check_database_readiness() {
             Ok(()) => "ok".to_owned(),
@@ -342,13 +386,16 @@ pub(crate) fn build_readiness_report(
     };
 
     let ready =
-        missing_required_api_endpoints.is_empty() &&
-        unhealthy_required_api_plugins.is_empty() &&
+        api_registry == "ok" &&
+        missing_route_registrations.is_empty() &&
+        unhealthy_domain_plugins.is_empty() &&
         database == "ok";
     let response = ReadinessResponse {
         status: (if ready { "ready" } else { "not_ready" }).to_owned(),
-        missing_required_api_endpoints,
-        unhealthy_required_api_plugins,
+        api_registry,
+        active_api_endpoints,
+        missing_required_api_endpoints: missing_route_registrations,
+        unhealthy_required_api_plugins: unhealthy_domain_plugins,
         database,
     };
 
@@ -373,6 +420,8 @@ pub async fn readyz(state: &State<AppState>) -> (Status, Json<ReadinessResponse>
             Status::ServiceUnavailable,
             Json(ReadinessResponse {
                 status: "shutting_down".to_owned(),
+                api_registry: "not_checked".to_owned(),
+                active_api_endpoints: Vec::new(),
                 missing_required_api_endpoints: Vec::new(),
                 unhealthy_required_api_plugins: Vec::new(),
                 database: "not_checked".to_owned(),
@@ -392,6 +441,8 @@ pub async fn readyz(state: &State<AppState>) -> (Status, Json<ReadinessResponse>
                 Status::ServiceUnavailable,
                 Json(ReadinessResponse {
                     status: "not_ready".to_owned(),
+                    api_registry: "unavailable".to_owned(),
+                    active_api_endpoints: Vec::new(),
                     missing_required_api_endpoints: Vec::new(),
                     unhealthy_required_api_plugins: Vec::new(),
                     database: "unavailable".to_owned(),
@@ -648,8 +699,11 @@ pub fn persistLogFromUi(
 
 #[cfg(test)]
 mod plugin_catalog_filter_tests {
+    use crate::RestApi::StaticApi::build_startup_readiness_report;
+
     use super::is_domain_plugin_catalog_manifest;
     use PluginContracts::ApiContract::{ PluginEndpointDescriptor, PluginKind, PluginManifest };
+    use rocket::http::Status;
 
     #[test]
     fn domain_catalog_includes_only_domain_plugins_with_endpoints() {
@@ -676,5 +730,18 @@ mod plugin_catalog_filter_tests {
         assert!(is_domain_plugin_catalog_manifest(&domain_with_endpoint));
         assert!(!is_domain_plugin_catalog_manifest(&domain_without_endpoints));
         assert!(!is_domain_plugin_catalog_manifest(&data_source_with_endpoint));
+    }
+
+    #[test]
+    fn startup_readiness_fails_closed_without_active_domain_api_endpoints() {
+        use PluginHost::PluginHostInstance::{ PluginHostConfig, PluginHostInstance };
+
+        let plugin_host = PluginHostInstance::new(PluginHostConfig::default());
+        let (status, response) = build_startup_readiness_report(&plugin_host);
+        let response = response.into_inner();
+
+        assert_eq!(status, Status::ServiceUnavailable);
+        assert_eq!(response.api_registry, "empty");
+        assert!(response.active_api_endpoints.is_empty());
     }
 }

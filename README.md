@@ -149,14 +149,14 @@ flowchart TD
   F --> G[Load API/domain libraries from plugin_root]
   G --> H[Load DataSource libraries from plugin_root/database child directories]
   H --> I[Require exactly one selectable DataSource]
-  I --> J[Resolve catalog; validate required endpoints and provider health]
+  I --> J[Build active Domain API snapshot; validate route index and provider health]
   J --> K[Build Rocket dynamic routes and OpenAPI]
   K --> L[Launch API]
   L --> M[/healthz liveness]
   L --> N[/readyz full readiness plus SELECT 1]
 ```
 
-API/domain libraries are discovered directly under the configured plugin root. DataSource libraries are discovered under each child directory of `<plugin_root>/database`. API startup uses `PluginLoadPolicy::optional_all()` for the general plugin scan, then separately loads the DataSource directories. Optional load failures are reported, but the startup gate still requires the configured API endpoint set, healthy endpoint providers and an unambiguous DataSource selection.
+API/domain libraries are discovered directly under the configured plugin root. DataSource libraries are discovered under each child directory of `<plugin_root>/database`. API startup uses `PluginLoadPolicy::optional_all()` for the general plugin scan, then separately loads the DataSource directories. Optional load failures are reported. The PluginHost maintains an immutable snapshot of the endpoints declared by successfully loaded Domain plugins and their route-index registration state; startup and `/readyz` require a non-empty, consistent snapshot, healthy endpoint owners and an unambiguous DataSource selection.
 
 The host's catalog is built from plugin manifests. `PluginRouteFactory` creates one Rocket route for each manifest endpoint and extends OpenAPI from the same descriptors. The plugin route path is relative to the configured `MainConfig.baseUrlExtension`; plugins must not hard-code that application prefix into their manifest paths.
 
@@ -223,22 +223,14 @@ The database capability is selected by `PluginHostInstance` from loaded plugins 
 | `VariantFilter`  |        `0.9.94` | `Domain`     | Session-scoped SNV data loading and filtering.                                                                      |
 | `MolgenDB`       |         `2.1.0` | `DataSource` | MSSQL implementation of the neutral database contract.                                                              |
 
-Plugin endpoints are registered dynamically. API startup readiness validates the required method/path contracts and the health of their owning plugins. Both process-tree routes (`GET /getTreeByProcessId` and `GET /getTreeByProcessValueId`) are required at startup.
-
-### Selected required API method/path contracts
-
-| Plugin         | Required routes                                                                                                                                                                                                                                                                                                                                                                                    |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PatientMaster  | `GET /getTableRowCount`, `GET /getPatientList`, `POST /persistPatient`                                                                                                                                                                                                                                                                                                                             |
-| ProcessTracker | `GET /getTreeByProcessId`, `GET /getTreeByProcessValueId`, `GET /getProcessListById`, `GET /getProcessById`, `GET /getFormById`, `GET /getRecursiveFormById`, `GET /getFieldExtension`, `GET /getViewByProcessIdRowCount`, `GET /getViewByProcessId`, `GET /exportDataset`, `POST /importDataset`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistRecursiveProcessForm` |
-
-The required list is based on method and path lookup in the catalog, not a hard-coded plugin-name check. The health of every plugin that owns one of those routes is also checked.
+Plugin endpoints are registered dynamically from the active Domain plugin manifests. PluginHost maintains the immutable `ActiveDomainApiSnapshot`, containing each endpoint's HTTP method, path, endpoint ID and owning plugin. `/readyz` checks the consistency of that snapshot with the route index and the health of all endpoint-owning Domain plugins. There is no separate backend-maintained list of required API paths.
 
 ## Health, readiness and shutdown
 
 - `GET /healthz` is a public liveness endpoint and returns `ok`. It does not perform a database probe.
-- `GET /readyz` checks required route presence, health of their owning plugins and a live database-readiness query through the selected DataSource. The database probe executes `SELECT 1` and expects one row. A temporary database outage returns `503`; a later probe can recover without restarting the API.
-- Startup validates API/plugin composition and DataSource cardinality but deliberately defers the live SQL connectivity check to `/readyz`.
+- `GET /readyz` consumes the cached active-Domain-API snapshot maintained by PluginHost. It reports the active API endpoints, checks that every declared endpoint has a route-index entry, checks the health of every active endpoint-owning Domain plugin and then performs a live database-readiness query through the selected DataSource. The database probe executes `SELECT 1` and expects one row. A temporary database outage returns `503`; a later probe can recover without restarting the API.
+- An empty or internally inconsistent active Domain API registry is not ready. Startup validates this API/plugin composition and DataSource cardinality but deliberately defers the live SQL connectivity check to `/readyz`.
+- The snapshot describes successfully loaded Domain plugins. A plugin that fails before its manifest is accepted is not represented in the active endpoint snapshot; required-versus-optional plugin load policy remains the separate mechanism for deciding whether such a load failure blocks startup.
 - The API lifecycle fairing marks `AppState` as shutting down and attempts plugin unload/shutdown during Rocket shutdown. CLI-only operations perform their own explicit plugin shutdown before exit.
 
 ## Plugin artifact layout

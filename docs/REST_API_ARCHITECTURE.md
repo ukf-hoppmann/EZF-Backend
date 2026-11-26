@@ -61,36 +61,14 @@ Swagger UI (when enabled) is mounted under `<baseUrlExtension>/docs`; the OpenAP
 2. Loads Domain/API libraries from the configured plugin root using `PluginLoadPolicy::optional_all()` and the host's typed runtime configuration.
 3. Loads DataSource plugins from `<plugin_root>/database/<child-directory>`.
 4. Requires that exactly one DataSource plugin can be selected. A missing or ambiguous data source is treated as a startup composition error.
-5. Checks the required API endpoint set and health state of the owning plugins.
-6. Builds the catalog and dynamic Rocket routes from the validated manifests.
-7. Mounts static and dynamic routes and starts Rocket on its API thread.
+5. Builds the active Domain API snapshot from successfully loaded Domain plugin manifests. PluginHost rebuilds this immutable snapshot under the same manager lock as its endpoint route index.
+6. Verifies that every endpoint declared by an active Domain plugin has a route-index entry and that every endpoint-owning Domain plugin is healthy.
+7. Builds the catalog and dynamic Rocket routes from the validated manifests.
+8. Mounts static and dynamic routes and starts Rocket on its API thread.
 
-Optional plugin load failures are reported; they do not by themselves replace the required endpoint and health checks. The startup gate is the actual required API surface, not a hard-coded expectation that every optional library loaded successfully.
+There is no centrally maintained list of API paths. The PluginHost snapshot is the source of truth for the active Domain API surface. DataSource plugins and Domain plugins without endpoints are excluded. An empty or internally inconsistent active API snapshot blocks startup and `/readyz`.
 
-The current required API set is:
-
-```text
-GET  /getTableRowCount
-GET  /getPatientList
-POST /persistPatient
-GET  /getProcessListById
-GET  /getProcessById
-GET  /getFormById
-GET  /getRecursiveFormById
-GET  /getFieldExtension
-GET  /getViewByProcessIdRowCount
-GET  /getViewByProcessId
-GET /exportDataset
-POST /importDataset
-POST /persistProcessTemplate
-POST /persistProcessForm
-POST /persistRecursiveProcessForm
-GET  /getSnvCache
-POST /filterSnvData
-POST /loadSnvData
-```
-
-The route owner and health state are resolved through the plugin catalog/runtime. The required list is maintained in `UserApi/src/ApiHelper/ApiStartUp.rs`; update the tests and documentation when the application contract changes.
+Optional plugin load failures are reported. A plugin that fails before its manifest is accepted cannot contribute endpoints to the active snapshot; whether such a failure blocks startup is governed separately by `PluginLoadPolicy` (required versus optional). This distinction is intentional: the active snapshot describes what is loaded, not what was merely discovered on disk.
 
 ## 4. Dynamic endpoint contract
 
@@ -165,11 +143,11 @@ On logout/session expiry, `PluginHostInstance::notify_session_closed` broadcasts
 
 `GET /healthz` is a lightweight liveness endpoint and returns `ok`. It does not prove that plugins or the database are ready.
 
-`GET /readyz` is the full readiness signal. It returns HTTP `503` while shutdown is in progress, required endpoints are missing, a required endpoint's owner plugin is unhealthy, or the database probe fails. Once the API composition is valid, readiness calls `PluginHostInstance::check_database_readiness`, which issues `SELECT 1` through the single selected DataSource and requires exactly one row.
+`GET /readyz` is the full readiness signal. It consumes the immutable active-Domain-API snapshot maintained by PluginHost. It returns HTTP `503` while shutdown is in progress, the active API registry is empty or inconsistent, an endpoint-owning Domain plugin is unhealthy, or the database probe fails. Once the API composition is valid, readiness calls `PluginHostInstance::check_database_readiness`, which issues `SELECT 1` through the single selected DataSource and requires exactly one row.
 
 Database connectivity is intentionally not checked as a hard startup condition. The DataSource plugin must be loadable and unambiguous at startup, but SQL Server may become reachable later; `/readyz` remains `503` until the live query succeeds.
 
-The readiness response reports `status`, missing required endpoint names, unhealthy required plugin names and database state. Do not use `/healthz` as a readiness probe.
+The readiness response reports `status`, `api_registry` (`ok`, `empty` or `inconsistent`), the active API endpoints with their owning plugin, missing route-index registrations, unhealthy active Domain plugins and database state. A plugin that fails before its manifest is accepted is not part of the active snapshot; required-versus-optional load policy handles that separate case. Do not use `/healthz` as a readiness probe.
 
 ## 9. OpenAPI
 
@@ -206,7 +184,7 @@ Test names/targets may evolve; the source test modules are authoritative. API in
 
 Primary source references:
 
-- `UserApi/src/ApiHelper/ApiStartUp.rs` — plugin loading, required endpoint set and route construction.
+- `Plugin-Platform/PluginHost/src/PluginManager/mod.rs` — atomic active Domain API snapshot and route-index rebuild; `UserApi/src/ApiHelper/ApiStartUp.rs` — plugin loading and route construction.
 - `UserApi/src/ApiHelper/AppState.rs` — injected state and API dispatch gate.
 - `UserApi/src/RestApi/DynamicApi/mod.rs` — dynamic route adapter.
 - `UserApi/src/RestApi/StaticApi/mod.rs` — static routes and readiness.

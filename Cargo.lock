@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "ApplicationConfig"
-version = "3.5.11"
+version = "3.5.12"
 dependencies = [
  "serde",
  "serde_json",
@@ -12,7 +12,7 @@ dependencies = [
 
 [[package]]
 name = "BackendSrv"
-version = "3.5.11"
+version = "3.5.12"
 dependencies = [
  "ApplicationConfig",
  "Infrastructure",
@@ -42,7 +42,7 @@ dependencies = [
 
 [[package]]
 name = "FilterContracts"
-version = "1.0.6"
+version = "1.0.7"
 dependencies = [
  "serde",
  "serde_json",
@@ -50,7 +50,7 @@ dependencies = [
 
 [[package]]
 name = "Infrastructure"
-version = "3.5.11"
+version = "3.5.12"
 dependencies = [
  "ApplicationConfig",
  "DatabaseContracts",
@@ -127,7 +127,7 @@ dependencies = [
 
 [[package]]
 name = "PluginExecutionCore"
-version = "1.0.6"
+version = "1.0.7"
 dependencies = [
  "PluginAbi",
  "libloading 0.9.1",
@@ -135,7 +135,7 @@ dependencies = [
 
 [[package]]
 name = "PluginHost"
-version = "1.0.6"
+version = "1.0.7"
 dependencies = [
  "DatabaseContracts",
  "PluginAbi",
@@ -151,7 +151,7 @@ dependencies = [
 
 [[package]]
 name = "PluginIpc"
-version = "1.0.6"
+version = "1.0.7"
 dependencies = [
  "serde",
  "serde_json",
@@ -191,7 +191,7 @@ dependencies = [
 
 [[package]]
 name = "UseCases"
-version = "3.5.11"
+version = "3.5.12"
 dependencies = [
  "schemars",
  "serde",
@@ -200,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "UserApi"
-version = "3.5.11"
+version = "3.5.12"
 dependencies = [
  "ApplicationConfig",
  "Infrastructure",
@@ -2880,7 +2880,7 @@ dependencies = [
 
 [[package]]
 name = "odbc"
-version = "3.5.11"
+version = "3.5.12"
 dependencies = [
  "chrono",
  "doc-comment",
@@ -5403,7 +5403,7 @@ dependencies = [
 
 [[package]]
 name = "welds"
-version = "3.5.11"
+version = "3.5.12"
 dependencies = [
  "anyhow",
  "async-std",
@@ -5421,7 +5421,7 @@ dependencies = [
 
 [[package]]
 name = "welds-connections"
-version = "3.5.11"
+version = "3.5.12"
 dependencies = [
  "async-mutex",
  "async-trait",
@@ -5441,7 +5441,7 @@ dependencies = [
 
 [[package]]
 name = "welds-macros"
-version = "3.5.11"
+version = "3.5.12"
 dependencies = [
  "log",
  "proc-macro2",
