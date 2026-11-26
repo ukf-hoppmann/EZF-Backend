@@ -25,7 +25,7 @@
 /// - Static resources in the configuration whitelist automatically grant access
 /// - Dynamic plugin resources use the authorization policy declared in their endpoint descriptor
 /// - For permission-checked resources, checks if the user's MV group has permission via Keycloak
-/// - Supports template-related and process-related resource blacklists
+/// - Supports declarative process-scoped and template-scoped endpoint claims
 /// - Encodes claim tokens containing process IDs for fine-grained access control
 ///
 /// # Errors
@@ -65,7 +65,6 @@ use crate::{
             post_oi_endpoint,
         },
     },
-    RestApi::query::UriQueryKey,
 };
 use crate::ApiHelper::RequestGuards::AuthenticateToken::{
     AuthenticateToken,
@@ -79,26 +78,47 @@ pub struct AuthorizeToken<'r> {
     pub permission: bool,
 }
 
-fn get_white_list<'a>(authorization_lists: &'a HashMap<MappingKey, String>) -> Vec<&'a MappingKey> {
+fn get_white_list<'a>(
+    authorization_lists: &'a HashMap<MappingKey, String>
+) -> Vec<&'a MappingKey> {
     let descriptor = AuthorizeList::WhiteList.to_string();
-    let list = find_keys_for_value(authorization_lists, &descriptor);
-    list
+    find_keys_for_value(authorization_lists, &descriptor)
 }
 
-fn get_resource_template_related_list<'a>(
-    authorization_lists: &'a HashMap<MappingKey, String>
-) -> Vec<&'a MappingKey> {
-    let descriptor = AuthorizeList::ResourceTemplateBlackList.to_string();
-    let list = find_keys_for_value(authorization_lists, &descriptor);
-    list
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ProcessClaimSource {
+    Direct(String),
+    ProcessValue(String),
 }
 
-fn get_resource_process_related_list<'a>(
-    authorization_lists: &'a HashMap<MappingKey, String>
-) -> Vec<&'a MappingKey> {
-    let descriptor = AuthorizeList::ResourceProcessRelatedBlackList.to_string();
-    let list = find_keys_for_value(authorization_lists, &descriptor);
-    list
+/// Determines how a declared endpoint policy obtains the process identifier used in its UMA
+/// claim. `TemplateScoped` uses a template ID directly for templates and resolves process-value
+/// IDs to their owning process for instances. `ProcessScoped` uses the supplied process ID directly.
+fn process_claim_source(
+    authorization: PluginEndpointAuthorization,
+    queries: &HashMap<String, String>
+) -> Option<ProcessClaimSource> {
+    let process_id = queries.get("pid")?.trim();
+    if process_id.is_empty() {
+        return None;
+    }
+    let process_id = process_id.to_owned();
+    match authorization {
+        PluginEndpointAuthorization::ProcessScoped =>
+            Some(ProcessClaimSource::Direct(process_id)),
+        PluginEndpointAuthorization::TemplateScoped => {
+            let is_template = queries
+                .get("template")
+                .is_some_and(|value| value.eq_ignore_ascii_case("true"));
+            if is_template {
+                Some(ProcessClaimSource::Direct(process_id))
+            } else {
+                Some(ProcessClaimSource::ProcessValue(process_id))
+            }
+        }
+        PluginEndpointAuthorization::PermissionChecked |
+        PluginEndpointAuthorization::AuthenticatedOnly => None,
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -176,53 +196,18 @@ async fn get_process_id(
 
 async fn get_process_id_from_query(
     state: &AppState,
-    resource: &str,
     user_id: &str,
     queries: &HashMap<String, String>,
-    authorization_lists: &HashMap<MappingKey, String>
-) -> Result<Option<String>, AuthError> {
-    let template_key = UriQueryKey::Template.to_string().to_ascii_lowercase();
-    let process_id_key = UriQueryKey::PId.to_string().to_ascii_lowercase();
-    let template_binding = get_resource_template_related_list(authorization_lists);
-    let found_template_resource = template_binding
-        .iter()
-        .find(|candidate| resource.eq(&candidate.key));
-
-    let result = if found_template_resource.is_some() {
-        let is_template = queries
-            .get(&template_key)
-            .is_some_and(|value| value.eq_ignore_ascii_case("true"));
-        let Some(id) = queries.get(&process_id_key).cloned() else {
-            return Ok(None);
-        };
-
-        if is_template {
-            Some(id)
-        } else {
-            get_process_id(state, user_id, &id, false).await.map_err(|failure| {
-                match failure {
-                    ProcessLookupFailure::DispatcherOverloaded(detail) =>
-                        AuthError::PluginDispatcherOverloaded(detail),
-                }
-            })?
-        }
-    } else {
-        let process_binding = get_resource_process_related_list(authorization_lists);
-        let found_process_resource = process_binding
-            .iter()
-            .find(|candidate| resource.eq(&candidate.key));
-
-        if found_process_resource.is_some() {
-            let Some(id) = queries.get(&process_id_key).cloned() else {
-                return Ok(None);
-            };
-            Some(id)
-        } else {
-            None
-        }
-    };
-
-    Ok(result.map(|id| id.to_uppercase()))
+    authorization: PluginEndpointAuthorization
+) -> Result<Option<String>, ProcessLookupFailure> {
+    match process_claim_source(authorization, queries) {
+        Some(ProcessClaimSource::Direct(process_id)) => Ok(Some(process_id.to_uppercase())),
+        Some(ProcessClaimSource::ProcessValue(process_value_id)) =>
+            get_process_id(state, user_id, &process_value_id, false).await.map(|process_id|
+                process_id.map(|id| id.to_uppercase())
+            ),
+        None => Ok(None),
+    }
 }
 
 async fn prepare_resource_claims(
@@ -231,47 +216,41 @@ async fn prepare_resource_claims(
     user_id: &str,
     user_group: &str,
     queries: &HashMap<String, String>,
-    authorization_lists: &HashMap<MappingKey, String>
-) -> Result<Option<(String, String)>, AuthError> {
-    let resource_uri = match
-        get_resource_template_related_list(authorization_lists)
-            .iter()
-            .find(|candidate| resource.eq(&candidate.key))
-            .copied()
-    {
-        Some(found_resource) => found_resource.key.clone(),
-        None =>
-            match
-                get_resource_process_related_list(authorization_lists)
-                    .iter()
-                    .find(|candidate| resource.eq(&candidate.key))
-                    .copied()
-            {
-                Some(found_resource) => found_resource.key.clone(),
-                None => {
-                    return Ok(None);
-                }
-            }
-    };
-
-    let Some(claim_part) = resource_uri.strip_prefix('/') else {
-        return Ok(None);
-    };
+    authorization: PluginEndpointAuthorization
+) -> Result<(String, String), AuthError> {
     let Some(process_id) = get_process_id_from_query(
         state,
-        resource,
         user_id,
         queries,
-        authorization_lists
-    ).await? else {
-        return Ok(None);
+        authorization
+    ).await.map_err(|failure| match failure {
+        ProcessLookupFailure::DispatcherOverloaded(detail) =>
+            AuthError::PluginDispatcherOverloaded(detail),
+    })? else {
+        // A scoped endpoint without a resolvable process identifier must never fall back to
+        // the unscoped UMA check. Treat it as a denied authorization decision.
+        return Err(AuthError::Forbidden);
     };
 
-    let claim_name = format!("claim-{claim_part}-{user_group}").to_lowercase();
-    let claim_json = json!({ claim_name: [process_id] });
-    let claim_token = general_purpose::STANDARD.encode(claim_json.to_string());
+    build_resource_claim(resource, user_group, &process_id).ok_or(AuthError::Forbidden)
+}
 
-    Ok(Some((format!("{resource_uri}-{user_group}").to_lowercase(), claim_token)))
+/// Builds the same Keycloak UMA resource name and base64-encoded process claim used by the
+/// previous configuration-driven blacklist implementation.
+fn build_resource_claim(
+    resource: &str,
+    user_group: &str,
+    process_id: &str
+) -> Option<(String, String)> {
+    let claim_part = resource.strip_prefix('/')?;
+    let claim_name = format!("claim-{claim_part}-{user_group}").to_lowercase();
+    let mut claim_payload = serde_json::Map::new();
+    claim_payload.insert(claim_name, json!([process_id]));
+    let claim_token = general_purpose::STANDARD.encode(
+        serde_json::Value::Object(claim_payload).to_string()
+    );
+
+    Some((format!("{resource}-{user_group}").to_lowercase(), claim_token))
 }
 
 fn decode_query_component(value: &str) -> String {
@@ -383,7 +362,8 @@ async fn check_permission_with_keycloak(
     user: &AuthenticateToken,
     resource: &str,
     queries: &HashMap<String, String>,
-    scope: AuthScope
+    scope: AuthScope,
+    endpoint_authorization: PluginEndpointAuthorization
 ) -> Result<bool, AuthError> {
     let main_config = config;
 
@@ -405,19 +385,31 @@ async fn check_permission_with_keycloak(
         let Some(user_group) = is_mv_group(group) else {
             continue;
         };
-        let resource_claim = prepare_resource_claims(
-            state,
-            resource,
-            &user.user_id,
-            user_group,
-            queries,
-            &main_config.authorization_lists
-        ).await?.ok_or(AuthError::KeycloakError)?;
+        let resource_claim = match endpoint_authorization {
+            PluginEndpointAuthorization::PermissionChecked => None,
+            PluginEndpointAuthorization::AuthenticatedOnly => return Ok(true),
+            PluginEndpointAuthorization::ProcessScoped |
+            PluginEndpointAuthorization::TemplateScoped =>
+                Some(
+                    prepare_resource_claims(
+                        state,
+                        resource,
+                        &user.user_id,
+                        user_group,
+                        queries,
+                        endpoint_authorization
+                    ).await?
+                ),
+        };
+        let permission_resource = match resource_claim.as_ref() {
+            Some(claim) => claim.0.clone(),
+            None => format!("{resource}-{user_group}"),
+        };
 
         let keycloak_resource = match scope {
-            AuthScope::Read => format!("{}#read", resource_claim.0),
-            AuthScope::Write => format!("{}#write", resource_claim.0),
-            AuthScope::Delete => format!("{}#delete", resource_claim.0),
+            AuthScope::Read => format!("{permission_resource}#read"),
+            AuthScope::Write => format!("{permission_resource}#write"),
+            AuthScope::Delete => format!("{permission_resource}#delete"),
         };
 
         let params = [
@@ -429,14 +421,16 @@ async fn check_permission_with_keycloak(
             ("permission_resource_matching_uri", "true"),
         ];
         let mut url_encoded_data = build_form_pairs(&params);
-        url_encoded_data.extend(
-            build_form_pairs(
-                &[
-                    ("claim_token_format", "urn:ietf:params:oauth:token-type:jwt"),
-                    ("claim_token", resource_claim.1.as_str()),
-                ]
-            )
-        );
+        if let Some((_, claim_token)) = resource_claim.as_ref() {
+            url_encoded_data.extend(
+                build_form_pairs(
+                    &[
+                        ("claim_token_format", "urn:ietf:params:oauth:token-type:jwt"),
+                        ("claim_token", claim_token.as_str()),
+                    ]
+                )
+            );
+        }
 
         let authorization_basic = general_purpose::STANDARD.encode(
             format!("{}:{}", main_config.oiclientid, main_config.oiclientsecret)
@@ -539,7 +533,8 @@ impl<'r> AuthorizeToken<'r> {
                 user,
                 &resource,
                 &queries,
-                scope
+                scope,
+                endpoint_authorization
             ).await
         };
 
@@ -579,5 +574,106 @@ impl<'r> FromRequest<'r> for AuthorizeToken<'r> {
 
     async fn from_request(request: &'r Request<'_>) -> Outcome<Self, Self::Error> {
         Self::from_request_with_policy(request, PluginEndpointAuthorization::PermissionChecked).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn query_map(uri: &str) -> HashMap<String, String> {
+        parse_query_parameters(uri)
+    }
+
+    #[test]
+    fn process_scoped_policy_uses_pid_directly() {
+        let queries = query_map("/getViewByProcessId?table=patients&pid=abc-123");
+        assert_eq!(
+            process_claim_source(PluginEndpointAuthorization::ProcessScoped, &queries),
+            Some(ProcessClaimSource::Direct("abc-123".to_owned()))
+        );
+
+        let nested_queries = query_map(
+            "/getViewByProcessId?query=table%3Dpatients%26pid%3Dabc-123"
+        );
+        assert_eq!(
+            process_claim_source(PluginEndpointAuthorization::ProcessScoped, &nested_queries),
+            Some(ProcessClaimSource::Direct("abc-123".to_owned()))
+        );
+    }
+
+    #[test]
+    fn template_scoped_policy_uses_template_id_when_template_is_true() {
+        let queries = query_map("/getFormById?query=template%3Dtrue%26pid%3Dtemplate-123");
+        assert_eq!(
+            process_claim_source(PluginEndpointAuthorization::TemplateScoped, &queries),
+            Some(ProcessClaimSource::Direct("template-123".to_owned()))
+        );
+    }
+
+    #[test]
+    fn template_scoped_policy_marks_process_value_for_resolution_when_not_template() {
+        let queries = query_map("/getFormById?query=template%3Dfalse%26pid%3Dprocess-value-123");
+        assert_eq!(
+            process_claim_source(PluginEndpointAuthorization::TemplateScoped, &queries),
+            Some(ProcessClaimSource::ProcessValue("process-value-123".to_owned()))
+        );
+    }
+
+    #[test]
+    fn scoped_policies_require_pid_and_unscoped_policies_do_not_create_process_claims() {
+        let no_pid = query_map("/getViewByProcessId?query=table%3Dpatients");
+        assert_eq!(
+            process_claim_source(PluginEndpointAuthorization::ProcessScoped, &no_pid),
+            None
+        );
+        let empty_pid = query_map("/getViewByProcessId?pid=%20%20");
+        assert_eq!(
+            process_claim_source(PluginEndpointAuthorization::ProcessScoped, &empty_pid),
+            None
+        );
+
+        let queries = query_map("/items?pid=123");
+        assert_eq!(
+            process_claim_source(PluginEndpointAuthorization::PermissionChecked, &queries),
+            None
+        );
+        assert_eq!(
+            process_claim_source(PluginEndpointAuthorization::AuthenticatedOnly, &queries),
+            None
+        );
+    }
+
+    #[test]
+    fn resource_claim_uses_endpoint_resource_and_group_as_dynamic_json_key() {
+        let (permission_resource, claim_token) = build_resource_claim(
+            "/getviewbyprocessid",
+            "mv-clinical",
+            "PROCESS-123"
+        ).expect("resource path must produce a claim");
+
+        assert_eq!(permission_resource, "/getviewbyprocessid-mv-clinical");
+        let decoded = general_purpose::STANDARD
+            .decode(claim_token)
+            .expect("claim token must be base64");
+        let payload: serde_json::Value = serde_json::from_slice(&decoded)
+            .expect("claim token payload must be JSON");
+        assert_eq!(
+            payload["claim-getviewbyprocessid-mv-clinical"],
+            json!(["PROCESS-123"])
+        );
+    }
+
+    #[test]
+    fn resource_claim_requires_an_absolute_resource_path() {
+        assert!(build_resource_claim("getviewbyprocessid", "mv-clinical", "PROCESS-123").is_none());
+    }
+
+    #[test]
+    fn resource_path_normalizes_case_and_base_prefix() {
+        assert_eq!(
+            resource_path("/api/GetViewByProcessId?pid=1", Some("/api")),
+            "/getviewbyprocessid"
+        );
     }
 }

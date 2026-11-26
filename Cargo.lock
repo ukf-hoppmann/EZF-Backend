@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "ApplicationConfig"
-version = "3.5.10"
+version = "3.5.11"
 dependencies = [
  "serde",
  "serde_json",
@@ -12,7 +12,7 @@ dependencies = [
 
 [[package]]
 name = "BackendSrv"
-version = "3.5.10"
+version = "3.5.11"
 dependencies = [
  "ApplicationConfig",
  "Infrastructure",
@@ -50,7 +50,7 @@ dependencies = [
 
 [[package]]
 name = "Infrastructure"
-version = "3.5.10"
+version = "3.5.11"
 dependencies = [
  "ApplicationConfig",
  "DatabaseContracts",
@@ -191,7 +191,7 @@ dependencies = [
 
 [[package]]
 name = "UseCases"
-version = "3.5.10"
+version = "3.5.11"
 dependencies = [
  "schemars",
  "serde",
@@ -200,7 +200,7 @@ dependencies = [
 
 [[package]]
 name = "UserApi"
-version = "3.5.10"
+version = "3.5.11"
 dependencies = [
  "ApplicationConfig",
  "Infrastructure",
@@ -2880,7 +2880,7 @@ dependencies = [
 
 [[package]]
 name = "odbc"
-version = "3.5.10"
+version = "3.5.11"
 dependencies = [
  "chrono",
  "doc-comment",
@@ -3758,7 +3758,7 @@ version = "8.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "915e33dccbe7deb2b8a342dc4c517503fe85e0230ddbae40a4fb0220493dad9b"
 dependencies = [
- "sha2 0.11.1",
+ "sha2 0.11.2",
  "walkdir",
 ]
 
@@ -4156,9 +4156,9 @@ dependencies = [
 
 [[package]]
 name = "sha2"
-version = "0.11.1"
+version = "0.11.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "47d7069beb7d6ac7b9acd1039986e73443f24234f41074da099d6f994ac9ad19"
+checksum = "5b0e5c7d67bc53f435386b2130fdc900488c5703770f6d8a4633060e34288a27"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
@@ -5403,7 +5403,7 @@ dependencies = [
 
 [[package]]
 name = "welds"
-version = "3.5.10"
+version = "3.5.11"
 dependencies = [
  "anyhow",
  "async-std",
@@ -5421,7 +5421,7 @@ dependencies = [
 
 [[package]]
 name = "welds-connections"
-version = "3.5.10"
+version = "3.5.11"
 dependencies = [
  "async-mutex",
  "async-trait",
@@ -5441,7 +5441,7 @@ dependencies = [
 
 [[package]]
 name = "welds-macros"
-version = "3.5.10"
+version = "3.5.11"
 dependencies = [
  "log",
  "proc-macro2",
@@ -5803,18 +5803,18 @@ dependencies = [
 
 [[package]]
 name = "zerocopy"
-version = "0.8.65"
+version = "0.8.66"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "32bc8a75f879cd6fe53a6bedf3c28f0e1b914c77424fc2be9e2ec85d7d25aff5"
+checksum = "cba8a86aee14fc8cc6c208af60854b3d4ab7185a9a369a12c648faa2716ff42a"
 dependencies = [
  "zerocopy-derive",
 ]
 
 [[package]]
 name = "zerocopy-derive"
-version = "0.8.65"
+version = "0.8.66"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b8bfd2644ea1681f60cf95029ff18aa8ad1cc3f7b8fe37286f8e473bb29f816b"
+checksum = "f89bca3b96ceb3cfcb4572790402f977442270d252b9a8504ebc258760c55f94"
 dependencies = [
  "proc-macro2",
  "quote",

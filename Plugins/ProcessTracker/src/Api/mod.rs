@@ -324,6 +324,7 @@ pub(crate) fn manifest() -> PluginManifest {
             ),
         PluginContracts::ApiContract::PluginEndpointDescriptor
             ::get("get-form-by-id", "/getFormById")
+            .template_scoped()
             .documented(
                 TITLE,
                 "Returns one template or process form",
@@ -420,6 +421,7 @@ pub(crate) fn manifest() -> PluginManifest {
             ),
         PluginContracts::ApiContract::PluginEndpointDescriptor
             ::get("get-view-row-count", "/getViewByProcessIdRowCount")
+            .process_scoped()
             .documented(
                 TITLE,
                 "Returns the process view row count",
@@ -444,6 +446,7 @@ pub(crate) fn manifest() -> PluginManifest {
             ),
         PluginContracts::ApiContract::PluginEndpointDescriptor
             ::get("get-view", "/getViewByProcessId")
+            .process_scoped()
             .documented(
                 TITLE,
                 "Returns the process-oriented patient view",
@@ -1766,22 +1769,33 @@ mod tests {
             );
         }
 
-        for path in [
-            "/getFormById",
-            "/getViewByProcessIdRowCount",
-            "/getViewByProcessId",
-            "/exportDataset",
-            "/importDataset",
+        for (path, expected_policy) in [
+            (
+                "/getFormById",
+                PluginContracts::ApiContract::PluginEndpointAuthorization::TemplateScoped,
+            ),
+            (
+                "/getViewByProcessIdRowCount",
+                PluginContracts::ApiContract::PluginEndpointAuthorization::ProcessScoped,
+            ),
+            (
+                "/getViewByProcessId",
+                PluginContracts::ApiContract::PluginEndpointAuthorization::ProcessScoped,
+            ),
+            (
+                "/exportDataset",
+                PluginContracts::ApiContract::PluginEndpointAuthorization::PermissionChecked,
+            ),
+            (
+                "/importDataset",
+                PluginContracts::ApiContract::PluginEndpointAuthorization::PermissionChecked,
+            ),
         ] {
             let endpoint = manifest.endpoints
                 .iter()
                 .find(|endpoint| endpoint.path == path)
                 .unwrap_or_else(|| panic!("expected endpoint {path} is missing"));
-            assert_eq!(
-                endpoint.authorization,
-                PluginContracts::ApiContract::PluginEndpointAuthorization::PermissionChecked,
-                "{path} must keep the normal UMA policy"
-            );
+            assert_eq!(endpoint.authorization, expected_policy, "unexpected policy for {path}");
         }
 
         let process_tree = manifest.endpoints

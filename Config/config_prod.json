@@ -5,13 +5,7 @@
     [{ "key": "/isauthenticated" }, "WhiteList"],
     [{ "key": "/getlogouturl" }, "WhiteList"],
     [{ "key": "/getlogout" }, "WhiteList"],
-    [{ "key": "/persistlogfromui" }, "WhiteList"],
-    [{ "key": "/getformbyid" }, "ResourceTemplateBlackList"],
-    [
-      { "key": "/getviewbyprocessidrowcount" },
-      "ResourceProcessRelatedBlackList"
-    ],
-    [{ "key": "/getviewbyprocessid" }, "ResourceProcessRelatedBlackList"]
+    [{ "key": "/persistlogfromui" }, "WhiteList"]
   ],
   "allowedOrigins": ["https://et-ibsm.uniklinik-freiburg.de"],
   "servicelocation": "/",

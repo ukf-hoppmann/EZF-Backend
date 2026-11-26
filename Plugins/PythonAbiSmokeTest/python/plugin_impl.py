@@ -10,7 +10,7 @@ import sys
 PLUGIN_NAME = "PythonAbiSmokeTest"
 ENDPOINT_ID = "python-abi-ping"
 ENDPOINT_PATH = "/python-abi-smoke/ping"
-CONTRACT_VERSION = 8
+CONTRACT_VERSION = 11
 
 
 def plugin_name() -> str:
@@ -28,6 +28,7 @@ def manifest_json() -> str:
                 "id": ENDPOINT_ID,
                 "method": "Get",
                 "path": ENDPOINT_PATH,
+                "authorization": "authenticated_only",
                 "consumes": None,
                 "produces": "application/json",
                 "max_body_bytes": None,

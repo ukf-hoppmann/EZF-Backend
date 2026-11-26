@@ -17,6 +17,9 @@ namespace
     constexpr char kEndpointId[] = "cpp23-abi-ping";
     constexpr char kEndpointPath[] = "/cpp23-abi-smoke/ping";
 
+    static_assert(kPluginContractVersion == 11,
+                  "Keep contract_version in manifest_json() synchronized with the ABI mirror.");
+
     struct PluginContext
     {
         bool loaded{true};
@@ -296,7 +299,7 @@ namespace
     {
         // contract_version must match PluginContracts::ApiContract::PLUGIN_CONTRACT_VERSION.
         return R"json({
-"contract_version":8,
+"contract_version":11,
 "name":"Cpp23AbiSmokeTest",
 "version":"0.1.0",
 "kind":"Domain",
@@ -304,6 +307,7 @@ namespace
 "id":"cpp23-abi-ping",
 "method":"Get",
 "path":"/cpp23-abi-smoke/ping",
+"authorization":"authenticated_only",
 "consumes":null,
 "produces":"application/json",
 "max_body_bytes":null,

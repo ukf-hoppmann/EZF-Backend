@@ -131,7 +131,7 @@ The snippet is a shape example; adapt `Clone`, `Send`/`Sync`, state ownership an
 
 ## 5. Describe endpoints in the manifest
 
-Each API plugin returns a `PluginManifest` with `PluginKind::Domain` and a list of `PluginEndpointDescriptor`s. The current manifest contract constant is `PLUGIN_CONTRACT_VERSION = 8`.
+Each API plugin returns a `PluginManifest` with `PluginKind::Domain` and a list of `PluginEndpointDescriptor`s. The current manifest contract constant is `PLUGIN_CONTRACT_VERSION = 11`.
 
 Example:
 
@@ -163,6 +163,17 @@ Endpoint IDs are stable identifiers within the plugin contract. Paths are normal
 - For long or structured query payloads, mark the query descriptor as multiline so the generated OpenAPI parameter reflects it.
 
 Manifest metadata drives dynamic route registration and OpenAPI generation. Do not duplicate a second route table in `UserApi` for plugin endpoints.
+
+### Endpoint authorization
+
+Choose the authorization policy explicitly when an endpoint needs more than the default resource/scope check:
+
+- `.permission_checked()` (default) checks the resource and HTTP scope through UMA without a process claim.
+- `.authenticated_only()` requires an authenticated backend session and skips the additional UMA check (contract v10).
+- `.process_scoped()` adds the process ID from the endpoint's `pid` query parameter to the UMA claim.
+- `.template_scoped()` uses `pid` directly when `template=true`; otherwise the backend resolves the owning process from the supplied process-value ID.
+
+The process- and template-scoped policies require contract v11. A missing or unresolved `pid` is denied; authorization is not inferred from a central endpoint blacklist.
 
 ## 6. Handle endpoint requests and responses
 
@@ -253,7 +264,7 @@ For process mode, build the worker and configure an appropriate worker path and 
 
 | Version identifier | Current value | Layer |
 |---|---:|---|
-| `PLUGIN_CONTRACT_VERSION` | 9 | Logical manifest/API contract |
+| `PLUGIN_CONTRACT_VERSION` | 11 | Logical manifest/API contract |
 | `PLUGIN_ABI_VERSION_V2` | 2 | Binary plugin ABI |
 | PluginIpc protocol | 1.0 | Host/worker wire protocol |
 
