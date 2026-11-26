@@ -33,7 +33,7 @@ dependencies = [
 
 [[package]]
 name = "DatabaseContracts"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "chrono",
  "serde",
@@ -42,7 +42,7 @@ dependencies = [
 
 [[package]]
 name = "FilterContracts"
-version = "1.0.5"
+version = "1.0.6"
 dependencies = [
  "serde",
  "serde_json",
@@ -112,11 +112,11 @@ dependencies = [
 
 [[package]]
 name = "PluginAbi"
-version = "1.0.3"
+version = "1.0.4"
 
 [[package]]
 name = "PluginContracts"
-version = "1.0.3"
+version = "1.0.4"
 dependencies = [
  "DatabaseContracts",
  "PluginAbi",
@@ -127,7 +127,7 @@ dependencies = [
 
 [[package]]
 name = "PluginExecutionCore"
-version = "1.0.5"
+version = "1.0.6"
 dependencies = [
  "PluginAbi",
  "libloading 0.9.1",
@@ -135,7 +135,7 @@ dependencies = [
 
 [[package]]
 name = "PluginHost"
-version = "1.0.5"
+version = "1.0.6"
 dependencies = [
  "DatabaseContracts",
  "PluginAbi",
@@ -151,7 +151,7 @@ dependencies = [
 
 [[package]]
 name = "PluginIpc"
-version = "1.0.5"
+version = "1.0.6"
 dependencies = [
  "serde",
  "serde_json",
@@ -233,7 +233,7 @@ dependencies = [
 
 [[package]]
 name = "VariantFilter"
-version = "0.12.1"
+version = "0.12.2"
 dependencies = [
  "PluginContracts",
  "base64 0.22.1",
@@ -4639,7 +4639,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand 2.5.0",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.6",
  "windows-sys 0.61.2",
