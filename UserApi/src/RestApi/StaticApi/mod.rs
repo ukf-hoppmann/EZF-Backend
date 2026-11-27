@@ -25,7 +25,6 @@
 /// - State cookies are HTTP-only, secure, and SameSite=Lax
 /// - State cookies expire after 10 minutes
 /// - Bearer token validation on protected endpoints
-use std::process::Command;
 #[cfg(all(feature = "component-test-auth", debug_assertions))]
 use std::env;
 use crate::ApiHelper::RequestGuards::NetworkResponse::NetworkResponse;
@@ -160,27 +159,6 @@ fn component_test_client_is_allowed(request: &ComponentTestAuthRequest) -> bool 
                 domain.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
         });
     loopback_peer && loopback_host
-}
-
-fn read_backend_version(config: &ApplicationConfig::MainConfig) -> Result<String, NetworkResponse> {
-    let backend_service = format!(
-        "{}{}BackendSrv",
-        ApplicationConfig::home_dir(),
-        config.servicelocation
-    );
-
-    let output = Command::new(backend_service)
-        .arg("-V")
-        .output()
-        .map_err(|error| {
-            log::error!(target: crate::LOGGER_TARGET, "Backend version command failed: {}", error);
-            NetworkResponse::InternalServerError("Backend version is unavailable".to_owned())
-        })?;
-
-    String::from_utf8(output.stdout).map_err(|error| {
-        log::error!(target: crate::LOGGER_TARGET, "Backend version output was invalid UTF-8: {}", error);
-        NetworkResponse::InternalServerError("Backend version is unavailable".to_owned())
-    })
 }
 
 fn resolve_log_level(log_level: &str) -> Option<log::LevelFilter> {
@@ -481,14 +459,8 @@ pub fn swagger_initializer() -> RawJavaScript<&'static str> {
 
 #[function_name::named]
 #[get("/version")]
-pub async fn getVersion(state: &State<AppState>) -> Result<String, NetworkResponse> {
-    let config = state.config().clone();
-    rocket::tokio::task
-        ::spawn_blocking(move || read_backend_version(&config)).await
-        .map_err(|error| {
-            log::error!(target: crate::LOGGER_TARGET, "Backend version worker failed: {}", error);
-            NetworkResponse::InternalServerError("Backend version is unavailable".to_owned())
-        })?
+pub fn getVersion(state: &State<AppState>) -> String {
+    state.backend_version().to_owned()
 }
 
 #[openapi(skip = true)]

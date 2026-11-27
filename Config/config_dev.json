@@ -8,7 +8,6 @@
     [{ "key": "/persistlogfromui" }, "WhiteList"]
   ],
   "allowedOrigins": ["https://et.localhost"],
-  "servicelocation": "/target/release/",
   "deploymentlocation": "deployment",
   "loglevel": "info",
   "domain": "et.localhost",

@@ -64,7 +64,6 @@ mod tests {
     fn test_config() -> MainConfig {
         MainConfig {
             allowedOrigins: vec!["https://et.localhost".into()],
-            servicelocation: "/target/release/".into(),
             deploymentlocation: "deployment".into(),
             loglevel: "info".into(),
             domain: Some("localhost".into()),
@@ -172,7 +171,8 @@ mod tests {
         let app_state = AppState::from_shared_config_with_plugin_host(
             Arc::new(main_config),
             user_service,
-            plugin_host
+            plugin_host,
+            "BackendSrv test-version\n".to_owned()
         );
         let rocket = ApiStartUp::preapreRocketRestApi(
             false,
@@ -471,11 +471,15 @@ mod tests {
     }
 
     #[test]
-    fn version_endpoint_is_registered() {
+    fn version_endpoint_returns_the_version_injected_by_the_composition_root() {
         let client = client();
         let response = client.get("/version").dispatch();
 
-        assert_ne!(response.status(), Status::NotFound);
+        assert_eq!(response.status(), Status::Ok);
+        assert_eq!(
+            response.into_string().unwrap_or_default(),
+            "BackendSrv test-version\n"
+        );
     }
 
     #[cfg(not(all(feature = "component-test-auth", debug_assertions)))]

@@ -88,6 +88,7 @@ use ApplicationConfig::MainConfig;
 use Infrastructure::{ MainSetup::prepare_startup, UserIdentity };
 use UserApi::ApiHelper::{ ApiStartUp, AppState::AppState };
 use PluginHost::PluginHostInstance::PluginHostInstance;
+use std::process::Command;
 use std::sync::Arc;
 
 #[cfg(target_os = "linux")]
@@ -307,12 +308,21 @@ fn resolve_user_name(
 }
 
 fn start_api(swagger: bool, config: MainConfig, plugin_host: Arc<PluginHostInstance>) -> i32 {
+    let backend_version = match read_backend_version_from_current_executable() {
+        Ok(version) => version,
+        Err(error) => {
+            eprintln!("Failed to determine backend version: {error}");
+            return EXIT_API_START_FAILED;
+        }
+    };
+
     let user_service = UserIdentity::build_service_with_host(Arc::clone(&plugin_host));
     let config = std::sync::Arc::new(config);
     let app_state = AppState::from_shared_config_with_plugin_host(
         config,
         user_service,
-        plugin_host
+        plugin_host,
+        backend_version
     );
 
     match ApiStartUp::startApi(swagger, app_state) {
@@ -329,6 +339,49 @@ fn start_api(swagger: bool, config: MainConfig, plugin_host: Arc<PluginHostInsta
             EXIT_API_START_FAILED
         }
     }
+}
+
+fn read_backend_version_from_current_executable() -> Result<String, String> {
+    let executable = std::env
+        ::current_exe()
+        .map_err(|error| {
+            format!("could not resolve the running BackendSrv executable: {error}")
+        })?;
+
+    let output = Command::new(&executable)
+        .arg("-V")
+        .output()
+        .map_err(|error| {
+            format!("could not execute '{}' with -V: {error}", executable.display())
+        })?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(
+            format!(
+                "'{} -V' exited with {}: {}",
+                executable.display(),
+                output.status,
+                stderr.trim()
+            )
+        );
+    }
+
+    let version = String::from_utf8(output.stdout).map_err(|error|
+        format!("BackendSrv -V returned invalid UTF-8: {error}")
+    )?;
+    if version.trim().is_empty() {
+        return Err("BackendSrv -V returned an empty version string".to_owned());
+    }
+
+    let number_only = format!(
+        "v{}",
+        version.split_once(' ').unwrap_or_else(|| {
+            panic!("Unexpected version format: {}", version);
+        }).1
+    );
+
+    Ok(number_only)
 }
 
 fn print_error(prefix: &str, error: &functions::CliError) {

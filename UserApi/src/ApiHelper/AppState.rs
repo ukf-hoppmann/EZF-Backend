@@ -233,6 +233,7 @@ impl Drop for PluginDispatchPermit {
 #[derive(Clone)]
 pub struct AppState {
     config: Arc<MainConfig>,
+    backend_version: Arc<str>,
     user_service: UserService,
     auth: Arc<AuthService>,
     cookie_policy: CookiePolicy,
@@ -246,7 +247,8 @@ impl AppState {
     pub fn from_shared_config_with_plugin_host(
         config: Arc<MainConfig>,
         user_service: UserService,
-        plugin_host: Arc<PluginHostInstance>
+        plugin_host: Arc<PluginHostInstance>,
+        backend_version: String
     ) -> Self {
         let cookie_policy = CookiePolicy::from_config(config.as_ref());
         let auth = Arc::new(
@@ -259,6 +261,7 @@ impl AppState {
 
         Self {
             config,
+            backend_version: Arc::from(backend_version),
             user_service,
             auth,
             cookie_policy,
@@ -274,6 +277,10 @@ impl AppState {
 
     pub(crate) fn config(&self) -> &MainConfig {
         self.config.as_ref()
+    }
+
+    pub(crate) fn backend_version(&self) -> &str {
+        self.backend_version.as_ref()
     }
 
     pub(crate) fn user_service(&self) -> &UserService {

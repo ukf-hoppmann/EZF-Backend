@@ -159,7 +159,6 @@ pub(crate) mod e2e_tests {
         MainConfig {
             authorization_lists,
             allowedOrigins: vec!["https://et.localhost".to_owned()],
-            servicelocation: "/target/debug/".to_owned(),
             deploymentlocation: "deployment".to_owned(),
             loglevel: "info".to_owned(),
             domain: Some("localhost".to_owned()),
@@ -276,7 +275,12 @@ pub(crate) mod e2e_tests {
         let user_service = Infrastructure::UserIdentity::build_service_with_host(
             Arc::clone(&plugin_host)
         );
-        AppState::from_shared_config_with_plugin_host(Arc::new(config), user_service, plugin_host)
+        AppState::from_shared_config_with_plugin_host(
+            Arc::new(config),
+            user_service,
+            plugin_host,
+            "BackendSrv test-version\n".to_owned()
+        )
     }
 
     struct PluginGuard {

@@ -8,7 +8,6 @@
     [{ "key": "/persistlogfromui" }, "WhiteList"]
   ],
   "allowedOrigins": ["https://et-ibsm.uniklinik-freiburg.de"],
-  "servicelocation": "/",
   "deploymentlocation": "deployment",
   "loglevel": "info",
   "domain": "et-ibsm.uniklinik-freiburg.de",
