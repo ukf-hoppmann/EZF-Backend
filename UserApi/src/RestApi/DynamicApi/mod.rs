@@ -650,6 +650,7 @@ impl Handler for PluginEndpointHandler {
         };
 
         let plugin_request = PluginEndpointRequest {
+            request_id: Some(request_id),
             endpoint_id: self.endpoint.id.clone(),
             method: self.endpoint.method,
             raw_path: request.uri().path().as_str().to_owned(),

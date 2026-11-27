@@ -453,6 +453,7 @@ mod response_contract_tests {
 
     fn request_without_query() -> PluginEndpointRequest {
         PluginEndpointRequest {
+            request_id: None,
             endpoint_id: "get-table-row-count".to_owned(),
             method: PluginHttpMethod::Get,
             raw_path: "/getTableRowCount".to_owned(),

@@ -22,6 +22,7 @@ impl DatasetTransferPort for PluginDatasetTransfer {
         let payload = base64::engine::general_purpose::STANDARD.encode(data.to_string());
         let inner_query = format!("data={}&template={}", urlencoding::encode(&payload), template);
         let request = PluginEndpointRequest {
+            request_id: None,
             endpoint_id: "import-dataset".to_owned(),
             method: PluginHttpMethod::Post,
             raw_path: "/importDataset".to_owned(),
@@ -43,6 +44,7 @@ impl DatasetTransferPort for PluginDatasetTransfer {
             template
         );
         let request = PluginEndpointRequest {
+            request_id: None,
             endpoint_id: "export-dataset".to_owned(),
             method: PluginHttpMethod::Get,
             raw_path: "/exportDataset".to_owned(),

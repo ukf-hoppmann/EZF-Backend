@@ -143,6 +143,7 @@ mod infrastructure_integration_tests {
 
         let user = test_user();
         let request = PluginEndpointRequest {
+            request_id: None,
             endpoint_id: endpoint_id.to_owned(),
             method: PluginHttpMethod::Get,
             raw_path: raw_path.to_owned(),

@@ -1943,6 +1943,7 @@ mod business_query_contract_tests {
 
     fn request_with_query(raw_query: &str) -> PluginEndpointRequest {
         PluginEndpointRequest {
+            request_id: None,
             endpoint_id: "get-process-list-by-id".to_owned(),
             method: PluginHttpMethod::Get,
             raw_path: "/getProcessListById".to_owned(),
@@ -2303,6 +2304,7 @@ mod response_contract_tests {
     #[test]
     fn missing_query_is_a_bad_request_not_a_200_null_response() {
         let request = PluginEndpointRequest {
+            request_id: None,
             endpoint_id: "get-process-list-by-id".to_owned(),
             method: PluginHttpMethod::Get,
             raw_path: "/getProcessListById".to_owned(),

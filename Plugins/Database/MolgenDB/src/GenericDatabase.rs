@@ -347,6 +347,7 @@ async fn wait_for_cancellation(cancellation: PluginCancellation) {
 pub(crate) fn execute(
     config: &Config,
     request: DatabaseRequest,
+    request_id: Option<Uuid>,
     runtime: &tokio::runtime::Runtime,
     cancellation: &PluginCancellation,
     connector: &MssqlConnector
@@ -367,17 +368,22 @@ pub(crate) fn execute(
     })?;
 
     let cancellation = *cancellation;
-    runtime.block_on(async move {
-        tokio::select! {
-            result = async {
-                match request {
-                    DatabaseRequest::Query(request) => query(&connector, request).await,
-                    DatabaseRequest::Execute(request) => execute_statement(&connector, request).await,
+    runtime.block_on(
+        PluginContracts::ApiContract::with_request_correlation_id_async(
+            request_id,
+            async move {
+                tokio::select! {
+                    result = async {
+                        match request {
+                            DatabaseRequest::Query(request) => query(&connector, request).await,
+                            DatabaseRequest::Execute(request) => execute_statement(&connector, request).await,
+                        }
+                    } => result,
+                    _ = wait_for_cancellation(cancellation) => {
+                        Err(DatabaseError::new(DatabaseErrorKind::Query, "database request cancelled"))
+                    }
                 }
-            } => result,
-            _ = wait_for_cancellation(cancellation) => {
-                Err(DatabaseError::new(DatabaseErrorKind::Query, "database request cancelled"))
-            }
-        }
-    })
+            },
+        ),
+    )
 }

@@ -138,7 +138,8 @@ async fn get_process_id(
     state: &AppState,
     user_id: &str,
     process_value_id: &str,
-    include_inactives: bool
+    include_inactives: bool,
+    request_id: uuid::Uuid
 ) -> Result<Option<String>, ProcessLookupFailure> {
     let inner_query = format!(
         "template=false&pid={}&includeInactives={}",
@@ -146,6 +147,7 @@ async fn get_process_id(
         include_inactives
     );
     let request = PluginEndpointRequest {
+        request_id: Some(request_id),
         endpoint_id: "get-process-by-id".to_owned(),
         method: PluginHttpMethod::Get,
         raw_path: "/getProcessById".to_owned(),
@@ -200,12 +202,13 @@ async fn get_process_id_from_query(
     state: &AppState,
     user_id: &str,
     queries: &HashMap<String, String>,
-    authorization: PluginEndpointAuthorization
+    authorization: PluginEndpointAuthorization,
+    request_id: uuid::Uuid
 ) -> Result<Option<String>, ProcessLookupFailure> {
     match process_claim_source(authorization, queries) {
         Some(ProcessClaimSource::Direct(process_id)) => Ok(Some(process_id.to_uppercase())),
         Some(ProcessClaimSource::ProcessValue(process_value_id)) =>
-            get_process_id(state, user_id, &process_value_id, false).await.map(|process_id|
+            get_process_id(state, user_id, &process_value_id, false, request_id).await.map(|process_id|
                 process_id.map(|id| id.to_uppercase())
             ),
         None => Ok(None),
@@ -218,13 +221,15 @@ async fn prepare_resource_claims(
     user_id: &str,
     user_group: &str,
     queries: &HashMap<String, String>,
-    authorization: PluginEndpointAuthorization
+    authorization: PluginEndpointAuthorization,
+    request_id: uuid::Uuid
 ) -> Result<(String, String), AuthError> {
     let Some(process_id) = get_process_id_from_query(
         state,
         user_id,
         queries,
-        authorization
+        authorization,
+        request_id
     ).await.map_err(|failure| match failure {
         ProcessLookupFailure::DispatcherOverloaded(detail) =>
             AuthError::PluginDispatcherOverloaded(detail),
@@ -400,7 +405,8 @@ async fn check_permission_with_keycloak(
                         &user.user_id,
                         user_group,
                         queries,
-                        endpoint_authorization
+                        endpoint_authorization,
+                        request_id
                     ).await?
                 ),
         };

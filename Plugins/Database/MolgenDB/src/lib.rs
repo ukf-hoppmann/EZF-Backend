@@ -74,9 +74,11 @@ impl IPlugin for MolgenDb {
                 )
             );
         }
+        let request_id = PluginContracts::ApiContract::current_request_correlation_id();
         let result = GenericDatabase::execute(
             &self.config,
             request,
+            request_id,
             runtime,
             cancellation,
             &self.connector

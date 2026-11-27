@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "ApplicationConfig"
-version = "3.5.13"
+version = "3.5.14"
 dependencies = [
  "serde",
  "serde_json",
@@ -12,7 +12,7 @@ dependencies = [
 
 [[package]]
 name = "BackendSrv"
-version = "3.5.13"
+version = "3.5.14"
 dependencies = [
  "ApplicationConfig",
  "Infrastructure",
@@ -33,7 +33,7 @@ dependencies = [
 
 [[package]]
 name = "DatabaseContracts"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "chrono",
  "serde",
@@ -50,7 +50,7 @@ dependencies = [
 
 [[package]]
 name = "Infrastructure"
-version = "3.5.13"
+version = "3.5.14"
 dependencies = [
  "ApplicationConfig",
  "DatabaseContracts",
@@ -112,17 +112,19 @@ dependencies = [
 
 [[package]]
 name = "PluginAbi"
-version = "1.0.4"
+version = "1.0.5"
 
 [[package]]
 name = "PluginContracts"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "DatabaseContracts",
  "PluginAbi",
  "log",
  "serde",
  "serde_json",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]
@@ -170,6 +172,7 @@ dependencies = [
  "libc",
  "serde",
  "serde_json",
+ "uuid",
 ]
 
 [[package]]
@@ -191,7 +194,7 @@ dependencies = [
 
 [[package]]
 name = "UseCases"
-version = "3.5.13"
+version = "3.5.14"
 dependencies = [
  "schemars",
  "serde",
@@ -200,7 +203,7 @@ dependencies = [
 
 [[package]]
 name = "UserApi"
-version = "3.5.13"
+version = "3.5.14"
 dependencies = [
  "ApplicationConfig",
  "Infrastructure",
@@ -233,7 +236,7 @@ dependencies = [
 
 [[package]]
 name = "VariantFilter"
-version = "0.12.2"
+version = "0.12.3"
 dependencies = [
  "PluginContracts",
  "base64 0.22.1",
@@ -2880,7 +2883,7 @@ dependencies = [
 
 [[package]]
 name = "odbc"
-version = "3.5.13"
+version = "3.5.14"
 dependencies = [
  "chrono",
  "doc-comment",
@@ -5403,7 +5406,7 @@ dependencies = [
 
 [[package]]
 name = "welds"
-version = "3.5.13"
+version = "3.5.14"
 dependencies = [
  "anyhow",
  "async-std",
@@ -5421,7 +5424,7 @@ dependencies = [
 
 [[package]]
 name = "welds-connections"
-version = "3.5.13"
+version = "3.5.14"
 dependencies = [
  "async-mutex",
  "async-trait",
@@ -5441,9 +5444,8 @@ dependencies = [
 
 [[package]]
 name = "welds-macros"
-version = "3.5.13"
+version = "3.5.14"
 dependencies = [
- "log",
  "proc-macro2",
  "quote",
  "syn 1.0.109",
