@@ -35,6 +35,7 @@ use rocket::serde::json::Json;
 use crate::RestApi::LogFromUx;
 use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
 use crate::ApiHelper::RequestGuards::AuthenticateToken::AuthenticateToken;
+use crate::ApiHelper::ApiFairings::RequestCorrelation::RequestCorrelationId;
 use crate::ApiHelper::RequestGuards::{ AuthError, SID_TOKEN };
 use crate::{ ApiHelper::RequestGuards::{ Redirector::Redirector } };
 use PluginContracts::ApiContract::{ PluginKind, PluginManifest };
@@ -114,7 +115,8 @@ impl<'r> rocket::request::FromRequest<'r> for ComponentTestAuthRequest {
 pub fn component_test_login(
     request: ComponentTestAuthRequest,
     state: &State<AppState>,
-    cookies: &rocket::http::CookieJar<'_>
+    cookies: &rocket::http::CookieJar<'_>,
+    correlation: RequestCorrelationId
 ) -> Result<Redirector, NetworkResponse> {
     if env::var("EZF_COMPONENT_TEST_AUTH_AUTO_LOGIN").ok().as_deref() != Some("1") {
         return Err(
@@ -130,7 +132,7 @@ pub fn component_test_login(
         );
     }
 
-    let session_token = state.auth().create_component_test_session();
+    let session_token = state.auth().create_component_test_session(Some(correlation.0));
     cookies.add(state.cookie_policy().component_test_session_cookie(&session_token));
 
     Ok(Redirector::to(state.config().redirectafterlogin.clone()))
@@ -173,11 +175,22 @@ fn resolve_log_level(log_level: &str) -> Option<log::LevelFilter> {
     }
 }
 
-fn log_invalid_level(log_level: &str) {
-    log::error!(target: crate::USERINTERFACE_LOGGER_TARGET, "Wrong log level: {}", log_level);
+fn log_invalid_level(log_level: &str, request_id: uuid::Uuid) {
+    log::error!(
+        target: crate::USERINTERFACE_LOGGER_TARGET,
+        "request_id={} Wrong log level: {}",
+        request_id,
+        log_level
+    );
 }
 
-fn log_ux_part(level: log::LevelFilter, label: &str, value: &str, user_prefix: Option<&str>) {
+fn log_ux_part(
+    level: log::LevelFilter,
+    label: &str,
+    value: &str,
+    user_prefix: Option<&str>,
+    request_id: uuid::Uuid
+) {
     let message = match user_prefix {
         Some(prefix) =>
             format!(
@@ -191,41 +204,42 @@ fn log_ux_part(level: log::LevelFilter, label: &str, value: &str, user_prefix: O
 
     match level {
         log::LevelFilter::Error =>
-            log::error!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
+            log::error!(target: crate::USERINTERFACE_LOGGER_TARGET, "request_id={} {}", request_id, message),
         log::LevelFilter::Warn =>
-            log::warn!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
+            log::warn!(target: crate::USERINTERFACE_LOGGER_TARGET, "request_id={} {}", request_id, message),
         log::LevelFilter::Info =>
-            log::info!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
+            log::info!(target: crate::USERINTERFACE_LOGGER_TARGET, "request_id={} {}", request_id, message),
         log::LevelFilter::Debug =>
-            log::debug!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
+            log::debug!(target: crate::USERINTERFACE_LOGGER_TARGET, "request_id={} {}", request_id, message),
         log::LevelFilter::Trace =>
-            log::trace!(target: crate::USERINTERFACE_LOGGER_TARGET, "{}", message),
+            log::trace!(target: crate::USERINTERFACE_LOGGER_TARGET, "request_id={} {}", request_id, message),
         log::LevelFilter::Off => {}
     }
 }
 
 fn persist_log_from_ui(
     message: Json<LogFromUx>,
-    user_prefix: Option<String>
+    user_prefix: Option<String>,
+    request_id: uuid::Uuid
 ) -> Result<(), NetworkResponse> {
     let log_objects = message.into_inner();
 
     let Some(level) = resolve_log_level(&log_objects.logLevel) else {
-        log_invalid_level(&log_objects.logLevel);
+        log_invalid_level(&log_objects.logLevel, request_id);
         return Ok(());
     };
 
     if let Some(action) = log_objects.action.as_ref() {
-        log_ux_part(level, "Action", action, user_prefix.as_deref());
+        log_ux_part(level, "Action", action, user_prefix.as_deref(), request_id);
     }
     if let Some(element) = log_objects.element.as_ref() {
-        log_ux_part(level, "Element", element, user_prefix.as_deref());
+        log_ux_part(level, "Element", element, user_prefix.as_deref(), request_id);
     }
     if let Some(message) = log_objects.message.as_ref() {
-        log_ux_part(level, "Message", message, user_prefix.as_deref());
+        log_ux_part(level, "Message", message, user_prefix.as_deref(), request_id);
     }
     if let Some(log_object) = log_objects.logObject.as_ref() {
-        log_ux_part(level, "Object", &log_object.to_string(), user_prefix.as_deref());
+        log_ux_part(level, "Object", &log_object.to_string(), user_prefix.as_deref(), request_id);
     }
 
     Ok(())
@@ -338,7 +352,8 @@ pub(crate) fn build_startup_readiness_report(
 /// Full runtime readiness includes a live database connectivity probe. It is used by `/readyz`,
 /// not as a process-start gate, so a temporary database startup delay does not terminate the API.
 pub(crate) fn build_readiness_report(
-    plugin_host: &PluginHostInstance
+    plugin_host: &PluginHostInstance,
+    request_id: uuid::Uuid
 ) -> (Status, Json<ReadinessResponse>) {
     let (
         api_registry,
@@ -355,7 +370,12 @@ pub(crate) fn build_readiness_report(
         match plugin_host.check_database_readiness() {
             Ok(()) => "ok".to_owned(),
             Err(error) => {
-                log::warn!(target: crate::LOGGER_TARGET, "Readiness database probe failed: {}", error);
+                log::warn!(
+                    target: crate::LOGGER_TARGET,
+                    "READINESS_DATABASE_PROBE_FAILED request_id={} error={}",
+                    request_id,
+                    error
+                );
                 "unavailable".to_owned()
             }
         }
@@ -392,7 +412,10 @@ pub fn healthz() -> &'static str {
 
 #[openapi(skip = true)]
 #[get("/readyz")]
-pub async fn readyz(state: &State<AppState>) -> (Status, Json<ReadinessResponse>) {
+pub async fn readyz(
+    state: &State<AppState>,
+    correlation: RequestCorrelationId
+) -> (Status, Json<ReadinessResponse>) {
     if state.is_shutting_down() {
         return (
             Status::ServiceUnavailable,
@@ -408,13 +431,19 @@ pub async fn readyz(state: &State<AppState>) -> (Status, Json<ReadinessResponse>
     }
 
     let plugin_host = std::sync::Arc::clone(state.plugin_host());
+    let request_id = correlation.0;
     let report = rocket::tokio::task::spawn_blocking(move ||
-        build_readiness_report(plugin_host.as_ref())
+        build_readiness_report(plugin_host.as_ref(), request_id)
     ).await;
     match report {
         Ok(response) => response,
         Err(error) => {
-            log::error!(target: crate::LOGGER_TARGET, "Readiness worker failed: {}", error);
+            log::error!(
+                target: crate::LOGGER_TARGET,
+                "READINESS_WORKER_FAILED request_id={} error={}",
+                request_id,
+                error
+            );
             (
                 Status::ServiceUnavailable,
                 Json(ReadinessResponse {
@@ -438,7 +467,7 @@ pub fn getPluginCatalog(
     token: Result<AuthorizeToken<'_>, NetworkResponse>
 ) -> Result<Json<Vec<PluginManifest>>, NetworkResponse> {
     let authorized = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user, authorized.request_id);
 
     let manifests = state.plugin_host().plugin_manifests();
     Ok(Json(manifests.into_iter().filter(is_domain_plugin_catalog_manifest).collect()))
@@ -480,7 +509,7 @@ pub fn getLogoutUrl(
     token: Result<AuthorizeToken<'_>, NetworkResponse>
 ) -> Result<Json<String>, NetworkResponse> {
     let authorized = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user, authorized.request_id);
 
     // A synthetic component-test session has no identity-provider session to terminate. Return
     // directly to the configured frontend instead of navigating Selenium to Keycloak/LDAP.
@@ -506,7 +535,7 @@ pub fn getLogout(
     cookies: &rocket::http::CookieJar<'_>
 ) -> Result<(), NetworkResponse> {
     let authorized = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user, authorized.request_id);
 
     let session_token = cookies.get(SID_TOKEN).map(|cookie| cookie.value().to_owned());
     if state.auth().logout(session_token.as_deref()) {
@@ -516,7 +545,12 @@ pub fn getLogout(
             authorized.user.given_name,
             authorized.user.family_name
         );
-        log::info!(target: crate::LOGGER_TARGET, "Authorized user {} logged out successfully.", user_label);
+        log::info!(
+            target: crate::LOGGER_TARGET,
+            "USER_LOGOUT_COMPLETED request_id={} user={}",
+            authorized.request_id,
+            user_label
+        );
     }
     cookies.add(state.cookie_policy().removal_cookie());
     Ok(())
@@ -559,7 +593,8 @@ pub(crate) async fn login(
 pub async fn redirect(
     query: RedirectQuery,
     state: &State<AppState>,
-    cookies: &rocket::http::CookieJar<'_>
+    cookies: &rocket::http::CookieJar<'_>,
+    correlation: RequestCorrelationId
 ) -> Result<Redirector, NetworkResponse> {
     if let Some(error) = query.error {
         return Err(
@@ -600,7 +635,8 @@ pub async fn redirect(
         &config.oiclientid,
         &config.oiclientsecret,
         &config.oiredirectendpoint,
-        crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::kctokenurl(config).as_str()
+        crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::kctokenurl(config).as_str(),
+        correlation.0
     ).await?;
 
     if tokens.access_token.trim().is_empty() {
@@ -622,7 +658,8 @@ pub async fn redirect(
             Some(tokens.expires_in),
             tokens.refresh_expires_in,
             &mut given_name,
-            &mut family_name
+            &mut family_name,
+            correlation.0
         ).await?;
 
     cookies.add(cookie);
@@ -658,7 +695,7 @@ pub fn persistLogFromUi(
     message: Json<LogFromUx>
 ) -> Result<(), NetworkResponse> {
     let authorized = token?;
-    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user);
+    crate::RestApi::LogAuthorizedUser(function_name!(), &authorized.user, authorized.request_id);
 
     let user_prefix = format!(
         "\x1b[31m{} ({} {})\x1b[0m",
@@ -666,7 +703,7 @@ pub fn persistLogFromUi(
         authorized.user.given_name,
         authorized.user.family_name
     );
-    persist_log_from_ui(message, Some(user_prefix))
+    persist_log_from_ui(message, Some(user_prefix), authorized.request_id)
 }
 
 #[cfg(test)]

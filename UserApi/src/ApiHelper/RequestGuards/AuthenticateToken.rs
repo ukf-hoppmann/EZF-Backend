@@ -13,6 +13,7 @@ use crate::ApiHelper::{
     },
 };
 use crate::ApiHelper::RequestGuards::SID_TOKEN;
+use crate::ApiHelper::ApiFairings::RequestCorrelation;
 use jsonwebtoken::{ errors::ErrorKind, TokenData };
 use rocket::{ http::Status, request::{ FromRequest, Outcome }, Request };
 use rocket_okapi::request::{ OpenApiFromRequest, RequestHeaderInput };
@@ -109,7 +110,8 @@ pub(crate) fn is_backend_capacity_test_request(request: &Request<'_>) -> bool {
         if !ACTIVATION_LOGGED.swap(true, Ordering::Relaxed) {
             log::warn!(
                 target: crate::LOGGER_TARGET,
-                "BACKEND-CAPACITY TEST MODE ENABLED: synthetic principal is allowed only for loopback GET /getPatientList; external auth and Keycloak permission checks are bypassed for this route."
+                "BACKEND-CAPACITY TEST MODE ENABLED request_id={}: synthetic principal is allowed only for loopback GET /getPatientList; external auth and Keycloak permission checks are bypassed for this route.",
+                RequestCorrelation::request_id(request)
             );
         }
         true
@@ -162,7 +164,8 @@ fn build_authenticate_token(
     token: String,
     groups: Vec<String>,
     session_token: &str,
-    userkeys: &str
+    userkeys: &str,
+    request_id: uuid::Uuid
 ) -> AuthenticateToken {
     let user_id = auth.get_user_identifier(&jwt, userkeys);
     let username = user_id
@@ -173,7 +176,8 @@ fn build_authenticate_token(
 
     log::debug!(
         target: crate::LOGGER_TARGET,
-        "Validation of user {} successfully done.",
+        "AUTHENTICATION_VALIDATED request_id={} user={}",
+        request_id,
         username
     );
 
@@ -192,7 +196,8 @@ fn build_authenticate_token(
 async fn validate_session(
     state: &AppState,
     path: &PathBuf,
-    session_token: &str
+    session_token: &str,
+    request_id: uuid::Uuid
 ) -> Result<(TokenData<HashMap<String, Value>>, String, Vec<String>), AuthError> {
     let auth = state.auth();
     let config = state.config();
@@ -208,7 +213,8 @@ async fn validate_session(
         Err(error) => {
             log::warn!(
                 target: crate::LOGGER_TARGET,
-                "OIDC_TOKEN_VALIDATION component=identity_token identity_source={:?} result=failed error={:?}",
+                "OIDC_TOKEN_VALIDATION request_id={} component=identity_token identity_source={:?} result=failed error={:?}",
+                request_id,
                 identity_source,
                 error
             );
@@ -226,7 +232,8 @@ async fn validate_session(
         Err(error) => {
             log::warn!(
                 target: crate::LOGGER_TARGET,
-                "OIDC_TOKEN_VALIDATION component=keycloak_access_token result=failed error={:?}",
+                "OIDC_TOKEN_VALIDATION request_id={} component=keycloak_access_token result=failed error={:?}",
+                request_id,
                 error
             );
             return Err(map_jwt_error(error));
@@ -237,7 +244,8 @@ async fn validate_session(
         .fetch_user_info(
             path,
             &keycloak_access_token,
-            crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::userinfourl(config).as_str()
+            crate::ApiHelper::RequestGuards::AuthHelper::AuthHelper::userinfourl(config).as_str(),
+            request_id
         ).await
         .map_err(AuthError::OtherError)?;
 
@@ -264,6 +272,7 @@ fn may_fallback_to_current_access_token(
 async fn authenticate_user_from_request(
     request: &Request<'_>
 ) -> Result<AuthenticateToken, AuthError> {
+    let request_id = RequestCorrelation::request_id(request);
     #[cfg(all(feature = "backend-capacity-test", debug_assertions))]
     if is_backend_capacity_test_request(request) {
         return Ok(backend_capacity_test_token());
@@ -312,7 +321,7 @@ async fn authenticate_user_from_request(
     let validation_result = if refresh_was_proactive {
         Err(AuthError::TokenExpired)
     } else {
-        validate_session(state, &path, &session_token).await
+        validate_session(state, &path, &session_token, request_id).await
     };
 
     let auth_token_result = match validation_result {
@@ -324,13 +333,14 @@ async fn authenticate_user_from_request(
                     token,
                     groups,
                     &session_token,
-                    &config.oiuserkeys
+                    &config.oiuserkeys,
+                    request_id
                 )
             ),
         Err(AuthError::TokenExpired) => {
-            match auth.refresh(&path, &session_token).await {
+            match auth.refresh(&path, &session_token, request_id).await {
                 Ok(_) => {
-                    validate_session(state, &path, &session_token).await.map(
+                    validate_session(state, &path, &session_token, request_id).await.map(
                         |(jwt, token, groups)| {
                             build_authenticate_token(
                                 auth,
@@ -338,7 +348,8 @@ async fn authenticate_user_from_request(
                                 token,
                                 groups,
                                 &session_token,
-                                &config.oiuserkeys
+                                &config.oiuserkeys,
+                                request_id
                             )
                         }
                     )
@@ -348,10 +359,11 @@ async fn authenticate_user_from_request(
                 => {
                     log::warn!(
                         target: crate::LOGGER_TARGET,
-                        "Proactive OIDC token refresh failed; revalidating the current access token before rejecting the session: {:?}",
+                        "AUTHENTICATION_REFRESH_FALLBACK request_id={} error={:?}",
+                        request_id,
                         refresh_error
                     );
-                    validate_session(state, &path, &session_token).await.map(
+                    validate_session(state, &path, &session_token, request_id).await.map(
                         |(jwt, token, groups)| {
                             build_authenticate_token(
                                 auth,
@@ -359,7 +371,8 @@ async fn authenticate_user_from_request(
                                 token,
                                 groups,
                                 &session_token,
-                                &config.oiuserkeys
+                                &config.oiuserkeys,
+                                request_id
                             )
                         }
                     )

@@ -114,7 +114,8 @@ pub(crate) mod AuthHelper {
         client_id: &str,
         client_secret: &str,
         redirect_endpoint: &str,
-        kc_tokenurl_endpoint: &str
+        kc_tokenurl_endpoint: &str,
+        request_id: uuid::Uuid
     ) -> Result<TokenResponse, NetworkResponse> {
         let params = [
             ("grant_type", "authorization_code"),
@@ -134,7 +135,9 @@ pub(crate) mod AuthHelper {
                 FORM_HEADER,
                 "",
                 &auth,
-                kc_tokenurl_endpoint
+                kc_tokenurl_endpoint,
+                "TOKEN_EXCHANGE",
+                request_id
             ).await
         {
             Ok(tokens) => Ok(tokens),
@@ -148,7 +151,8 @@ pub(crate) mod AuthHelper {
         config: &MainConfig,
         path: &PathBuf,
         refresh_token: &str,
-        endpoint: &str
+        endpoint: &str,
+        request_id: uuid::Uuid
     ) -> Result<TokenResponse, NetworkResponse> {
         let main_config = config;
         let params = [
@@ -168,7 +172,9 @@ pub(crate) mod AuthHelper {
                 FORM_HEADER,
                 "",
                 &auth,
-                endpoint
+                endpoint,
+                "TOKEN_REFRESH",
+                request_id
             ).await
         {
             Ok(tokens) => Ok(tokens),

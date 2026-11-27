@@ -629,6 +629,37 @@ mod tests {
         assert!(response.headers().get_one("Location").is_none());
     }
 
+
+    #[test]
+    fn each_http_request_receives_a_unique_server_generated_correlation_id() {
+        let client = client();
+
+        let first = client.get("/healthz").dispatch();
+        assert_eq!(first.status(), Status::Ok);
+        let first_id = first
+            .headers()
+            .get_one("X-Request-ID")
+            .expect("response must contain X-Request-ID")
+            .to_owned();
+        assert!(uuid::Uuid::parse_str(&first_id).is_ok());
+        drop(first);
+
+        // The server intentionally ignores caller-supplied IDs and always creates a fresh one.
+        let second = client
+            .get("/healthz")
+            .header(Header::new("X-Request-ID", "client-controlled-id"))
+            .dispatch();
+        assert_eq!(second.status(), Status::Ok);
+        let second_id = second
+            .headers()
+            .get_one("X-Request-ID")
+            .expect("response must contain X-Request-ID")
+            .to_owned();
+
+        assert_ne!(first_id, second_id);
+        assert_ne!(second_id, "client-controlled-id");
+    }
+
     #[test]
     fn cors_preflight_allows_configured_origin() {
         let client = client();
@@ -643,6 +674,10 @@ mod tests {
             Some("https://et.localhost")
         );
         assert_eq!(response.headers().get_one("Vary"), Some("Origin"));
+        assert_eq!(
+            response.headers().get_one("Access-Control-Expose-Headers"),
+            Some("X-Request-ID")
+        );
     }
 
     #[test]

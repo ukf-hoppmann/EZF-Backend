@@ -29,6 +29,7 @@ impl Fairing for CORS {
     async fn on_response<'r>(&self, request: &'r Request<'_>, response: &mut Response<'r>) {
         response.set_header(Header::new("Access-Control-Allow-Credentials", "true"));
         response.set_header(Header::new("Access-Control-Allow-Headers", "content-type, x-api-key"));
+        response.set_header(Header::new("Access-Control-Expose-Headers", "X-Request-ID"));
         response.set_header(
             Header::new("Access-Control-Allow-Methods", "POST, GET, PATCH, OPTIONS")
         );

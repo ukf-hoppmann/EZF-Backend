@@ -82,6 +82,7 @@ struct DynamicPluginRequestTiming {
     enabled: bool,
     started: Instant,
     endpoint_id: String,
+    request_id: uuid::Uuid,
     principal_guard_us: u128,
     body_read_us: u128,
     dispatch_gate_us: u128,
@@ -92,11 +93,12 @@ struct DynamicPluginRequestTiming {
 }
 
 impl DynamicPluginRequestTiming {
-    fn new(endpoint_id: &str) -> Self {
+    fn new(endpoint_id: &str, request_id: uuid::Uuid) -> Self {
         Self {
             enabled: crate::ApiHelper::PerformanceTiming::enabled(),
             started: Instant::now(),
             endpoint_id: endpoint_id.to_owned(),
+            request_id,
             principal_guard_us: 0,
             body_read_us: 0,
             dispatch_gate_us: 0,
@@ -115,7 +117,8 @@ impl Drop for DynamicPluginRequestTiming {
         }
         log::info!(
             target: crate::LOGGER_TARGET,
-            "API_PLUGIN_TIMING stage=dynamic_endpoint endpoint_id={} outcome={} total_us={} principal_guard_us={} body_read_us={} dispatch_gate_us={} blocking_schedule_us={} plugin_host_call_us={} response_validation_us={}",
+            "API_PLUGIN_TIMING request_id={} stage=dynamic_endpoint endpoint_id={} outcome={} total_us={} principal_guard_us={} body_read_us={} dispatch_gate_us={} blocking_schedule_us={} plugin_host_call_us={} response_validation_us={}",
+            self.request_id,
             self.endpoint_id,
             self.outcome,
             self.started.elapsed().as_micros(),
@@ -199,7 +202,7 @@ async fn authenticated_principal<'r>(
         }
     };
 
-    crate::RestApi::LogAuthorizedUser(request.uri().path().as_str(), authorization.user);
+    crate::RestApi::LogAuthorizedUser(request.uri().path().as_str(), authorization.user, authorization.request_id);
     Ok(PluginPrincipal {
         user_id: authorization.user.user_id.clone(),
         username: authorization.user.username.clone(),
@@ -591,7 +594,8 @@ impl PluginRouteFactory {
 #[rocket::async_trait]
 impl Handler for PluginEndpointHandler {
     async fn handle<'r>(&self, request: &'r Request<'_>, data: Data<'r>) -> route::Outcome<'r> {
-        let mut timing = DynamicPluginRequestTiming::new(&self.endpoint.id);
+        let request_id = crate::ApiHelper::ApiFairings::RequestCorrelation::request_id(request);
+        let mut timing = DynamicPluginRequestTiming::new(&self.endpoint.id, request_id);
         let principal_started = Instant::now();
         let principal = match authenticated_principal(
             request,

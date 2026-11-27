@@ -29,9 +29,9 @@
 ///
 /// - `post_oi_endpoint`: Async POST request to OpenID endpoint with deserialization
 /// - `get_oi_endpoint`: Async GET request to OpenID endpoint with deserialization
-/// - `log_oidc_endpoint_failure`: Logs OIDC endpoint call failures
-///
-/// All endpoint functions return `Option<T>` where T implements `Deserialize`, with `None` on failure.
+/// - `post_uma_decision_endpoint`: Handles Keycloak UMA decision responses, including the
+///   documented `403 access_denied` permission-denial outcome
+/// - `log_oidc_endpoint_failure`: Logs classified OIDC endpoint failures
 pub(crate) mod Redirector;
 pub(crate) mod NetworkResponse;
 pub(crate) mod AuthenticateToken;
@@ -48,7 +48,7 @@ pub(crate) const SID_TOKEN: &str = "sid_token";
 pub(crate) const COMPONENT_TEST_SESSION_TTL_SECONDS: i64 = 1800;
 
 use std::{ env, path::PathBuf };
-use crate::ApiHelper::Http::SecureHttpFactory;
+use crate::ApiHelper::Http::{ SecureHttpFactory, SecureHttpResponse };
 use ApplicationConfig::MainConfig;
 use serde::Deserialize;
 
@@ -102,7 +102,7 @@ pub enum AuthError {
 }
 
 #[allow(unused)]
-#[derive(Debug, Clone, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub enum AuthScope {
     Read,
     Write,
@@ -144,10 +144,6 @@ pub(crate) mod Urls {
     }
 }
 
-fn log_oidc_endpoint_failure(endpoint: &str, reason: &str) {
-    log::warn!(target: crate::LOGGER_TARGET, "OIDC endpoint call failed for {}: {}", endpoint, reason);
-}
-
 fn bool_from_env(value: &str) -> Option<bool> {
     match value.trim().to_ascii_lowercase().as_str() {
         "1" | "true" | "yes" | "y" | "on" => Some(true),
@@ -163,23 +159,70 @@ fn oidc_allow_insecure_tls(config: &MainConfig) -> bool {
         .unwrap_or(config.oiallowinsecuretls)
 }
 
-pub(crate) async fn post_oi_endpoint<T>(
+fn log_oidc_endpoint_failure(
+    operation: &str,
+    endpoint: &str,
+    reason: &str,
+    is_server_error: bool,
+    request_id: uuid::Uuid
+) {
+    if is_server_error {
+        log::error!(
+            target: crate::LOGGER_TARGET,
+            "OIDC_{} outcome=failed request_id={} endpoint={} reason={}",
+            operation,
+            request_id,
+            endpoint,
+            reason
+        );
+    } else {
+        log::warn!(
+            target: crate::LOGGER_TARGET,
+            "OIDC_{} outcome=failed request_id={} endpoint={} reason={}",
+            operation,
+            request_id,
+            endpoint,
+            reason
+        );
+    }
+}
+
+fn oidc_error_code(response_body: &str) -> Option<String> {
+    let value = serde_json::from_str::<serde_json::Value>(response_body).ok()?;
+    value
+        .get("error")
+        .and_then(serde_json::Value::as_str)
+        .filter(|code| {
+            !code.is_empty() && code.chars().all(|character|
+                character.is_ascii_alphanumeric() || character == '_' || character == '-'
+            )
+        })
+        .map(str::to_owned)
+}
+
+fn is_expected_uma_denial(status: http::StatusCode, response_body: &str) -> bool {
+    status == http::StatusCode::FORBIDDEN &&
+        oidc_error_code(response_body).as_deref() == Some("access_denied")
+}
+
+async fn post_oidc_response(
     config: &MainConfig,
     path: &PathBuf,
     url_encoded_data: &[String],
     header: &str,
     auth_header: &str,
     auth: &str,
-    endpoint: &str
-) -> Result<T, String>
-    where T: for<'a> Deserialize<'a> + std::fmt::Debug
-{
+    endpoint: &str,
+    operation: &str,
+    request_id: uuid::Uuid
+) -> Result<SecureHttpResponse, String> {
     let issecured = false;
     let timeout = "10";
     let phrase = "";
     let selfsignedcert = oidc_allow_insecure_tls(config);
     let path = path.to_string_lossy().into_owned();
-    let response = SecureHttpFactory::Post(
+
+    SecureHttpFactory::Post(
         &path,
         endpoint,
         url_encoded_data,
@@ -190,21 +233,119 @@ pub(crate) async fn post_oi_endpoint<T>(
         auth,
         phrase,
         selfsignedcert
-    ).await?;
+    ).await.map_err(|error| {
+        log_oidc_endpoint_failure(
+            operation,
+            endpoint,
+            &format!("request failed: {error}"),
+            false,
+            request_id
+        );
+        error
+    })
+}
 
+fn deserialize_oidc_response<T>(
+    response: SecureHttpResponse,
+    endpoint: &str,
+    operation: &str,
+    request_id: uuid::Uuid
+) -> Result<T, String>
+    where T: for<'a> Deserialize<'a> + std::fmt::Debug
+{
     if !response.issuccessstatuscode {
-        let error_string = format!("HTTP status {:?}", response.httpstatuscode);
-        log_oidc_endpoint_failure(endpoint, &error_string);
+        let error_code = oidc_error_code(&response.result);
+        let error_string = match error_code {
+            Some(code) => format!("HTTP status {} (OAuth error {})", response.httpstatuscode, code),
+            None => format!("HTTP status {}", response.httpstatuscode),
+        };
+        log_oidc_endpoint_failure(
+            operation,
+            endpoint,
+            &error_string,
+            response.httpstatuscode.is_server_error(),
+            request_id
+        );
         return Err(error_string);
     }
 
-    match serde_json::from_str::<T>(response.result.as_str()) {
-        Ok(json) => Ok(json),
-        Err(error) => {
-            log_oidc_endpoint_failure(endpoint, &format!("invalid JSON response: {error}"));
-            Err(error.to_string())
-        }
+    serde_json::from_str::<T>(response.result.as_str()).map_err(|error| {
+        log_oidc_endpoint_failure(
+            operation,
+            endpoint,
+            &format!("invalid JSON response: {error}"),
+            true,
+            request_id
+        );
+        error.to_string()
+    })
+}
+
+/// Performs a regular OIDC POST call. The operation label distinguishes token exchange,
+/// token refresh, and other grants in diagnostics without logging credentials or token values.
+pub(crate) async fn post_oi_endpoint<T>(
+    config: &MainConfig,
+    path: &PathBuf,
+    url_encoded_data: &[String],
+    header: &str,
+    auth_header: &str,
+    auth: &str,
+    endpoint: &str,
+    operation: &str,
+    request_id: uuid::Uuid
+) -> Result<T, String>
+    where T: for<'a> Deserialize<'a> + std::fmt::Debug
+{
+    let response = post_oidc_response(
+        config,
+        path,
+        url_encoded_data,
+        header,
+        auth_header,
+        auth,
+        endpoint,
+        operation,
+        request_id
+    ).await?;
+
+    deserialize_oidc_response(response, endpoint, operation, request_id)
+}
+
+/// Performs a Keycloak UMA decision request.
+///
+/// With `response_mode=decision`, Keycloak's HTTP 403 response with OAuth error
+/// `access_denied` is the expected negative permission decision. It is returned as `Ok(None)` and
+/// is deliberately not logged as an OIDC endpoint failure. Other HTTP
+/// errors, transport failures, and malformed successful responses remain technical errors.
+pub(crate) async fn post_uma_decision_endpoint<T>(
+    config: &MainConfig,
+    path: &PathBuf,
+    url_encoded_data: &[String],
+    header: &str,
+    auth_header: &str,
+    auth: &str,
+    endpoint: &str,
+    request_id: uuid::Uuid
+) -> Result<Option<T>, String>
+    where T: for<'a> Deserialize<'a> + std::fmt::Debug
+{
+    let response = post_oidc_response(
+        config,
+        path,
+        url_encoded_data,
+        header,
+        auth_header,
+        auth,
+        endpoint,
+        "UMA_DECISION",
+        request_id
+    ).await?;
+
+    if is_expected_uma_denial(response.httpstatuscode, &response.result) {
+        return Ok(None);
     }
+
+    deserialize_oidc_response(response, endpoint, "UMA_DECISION", request_id).map(Some)
 }
 
 pub(crate) async fn get_oi_endpoint<T>(
@@ -212,7 +353,9 @@ pub(crate) async fn get_oi_endpoint<T>(
     path: &PathBuf,
     header: &str,
     auth_header: &str,
-    endpoint: &str
+    endpoint: &str,
+    operation: &str,
+    request_id: uuid::Uuid
 ) -> Result<T, String>
     where T: for<'a> Deserialize<'a> + std::fmt::Debug
 {
@@ -230,19 +373,48 @@ pub(crate) async fn get_oi_endpoint<T>(
         auth,
         phrase,
         selfsignedcert
-    ).await?;
+    ).await.map_err(|error| {
+        log_oidc_endpoint_failure(
+            operation,
+            endpoint,
+            &format!("request failed: {error}"),
+            false,
+            request_id
+        );
+        error
+    })?;
 
-    if !response.issuccessstatuscode {
-        let error_string = format!("HTTP status {:?}", response.httpstatuscode);
-        log_oidc_endpoint_failure(endpoint, &error_string);
-        return Err(error_string);
+    deserialize_oidc_response(response, endpoint, operation, request_id)
+}
+
+
+#[cfg(test)]
+mod oidc_response_tests {
+    use super::is_expected_uma_denial;
+    use http::StatusCode;
+
+    #[test]
+    fn recognizes_keycloak_uma_access_denied_response() {
+        assert!(is_expected_uma_denial(
+            StatusCode::FORBIDDEN,
+            r#"{"error":"access_denied","error_description":"request_denied"}"#
+        ));
     }
 
-    match serde_json::from_str::<T>(response.result.as_str()) {
-        Ok(json) => Ok(json),
-        Err(error) => {
-            log_oidc_endpoint_failure(endpoint, &format!("invalid JSON response: {error}"));
-            Err(error.to_string())
-        }
+    #[test]
+    fn does_not_treat_unrelated_forbidden_response_as_permission_denial() {
+        assert!(!is_expected_uma_denial(
+            StatusCode::FORBIDDEN,
+            r#"{"error":"invalid_client"}"#
+        ));
+        assert!(!is_expected_uma_denial(StatusCode::FORBIDDEN, "Forbidden"));
+    }
+
+    #[test]
+    fn does_not_treat_server_error_as_permission_denial() {
+        assert!(!is_expected_uma_denial(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            r#"{"error":"access_denied"}"#
+        ));
     }
 }

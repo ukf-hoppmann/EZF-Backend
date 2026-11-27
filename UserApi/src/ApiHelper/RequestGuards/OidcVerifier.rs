@@ -75,7 +75,8 @@ impl OidcVerifier {
     pub(crate) async fn from_discovery(
         config: &MainConfig,
         path: &PathBuf,
-        discovery_url: &str
+        discovery_url: &str,
+        request_id: uuid::Uuid
     ) -> Result<Self, String> {
         let discovery = super
             ::get_oi_endpoint::<DiscoveryDocument>(
@@ -83,7 +84,9 @@ impl OidcVerifier {
                 path,
                 JSON_HEADER,
                 "",
-                discovery_url
+                discovery_url,
+                "OIDC_DISCOVERY",
+                request_id
             ).await
             .or_else(|err|
                 Err(
@@ -100,7 +103,15 @@ impl OidcVerifier {
         }
 
         let jwks = super
-            ::get_oi_endpoint::<JwksDocument>(config, path, JSON_HEADER, "", &jwks_uri).await
+            ::get_oi_endpoint::<JwksDocument>(
+                config,
+                path,
+                JSON_HEADER,
+                "",
+                &jwks_uri,
+                "OIDC_JWKS",
+                request_id
+            ).await
             .or_else(|err|
                 Err(format!("Unable to load OIDC JWKS from {jwks_uri} - Error: {err}"))
             )?;

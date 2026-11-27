@@ -28,7 +28,7 @@
 /// - Plugin-provided routes mounted at the configured base URL extension
 /// - OpenAPI documentation and Swagger UI (if enabled) mounted at `{base_url_extension}/docs`
 /// - CORS pre-flight options handler at `/`
-use super::ApiFairings::ApiCors;
+use super::ApiFairings::{ ApiCors, RequestCorrelation::RequestCorrelation };
 use crate::RestApi::query::mark_query_parameters_as_multiline;
 use crate::RestApi::{ StaticApi, DynamicApi::PluginRouteFactory };
 use PluginContracts::ApiContract::PluginCatalog;
@@ -510,6 +510,7 @@ impl Fairing for ApiLifecycle {
 }
 
 fn addFairings(mut api: Rocket<Build>) -> Rocket<Build> {
+    api = api.attach(RequestCorrelation);
     api = ApiCors::addCors(api);
     api.attach(ApiLifecycle)
 }

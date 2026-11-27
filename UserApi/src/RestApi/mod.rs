@@ -45,8 +45,12 @@ pub struct LogFromUx {
 }
 
 #[allow(non_snake_case)]
-pub(crate) fn LogAuthorizedUser<'r>(function: &'r str, user: &AuthenticateToken) {
-    log::debug!(target: crate::LOGGER_TARGET, "User identifier {} for api function '{}' determined ...", format!("\x1b[31m{}\x1b[0m", user.user_id), function);
+pub(crate) fn LogAuthorizedUser<'r>(
+    function: &'r str,
+    user: &AuthenticateToken,
+    request_id: uuid::Uuid
+) {
+    log::debug!(target: crate::LOGGER_TARGET, "AUTHENTICATION_USER_RESOLVED request_id={} function={} user_id={}", request_id, function, format!("\x1b[31m{}\x1b[0m", user.user_id));
 
-    log::info!(target: crate::LOGGER_TARGET, "Authorized for user: {}", format!("\x1b[31m{} ({} {})\x1b[0m", user.username, user.given_name, user.family_name));
+    log::info!(target: crate::LOGGER_TARGET, "AUTHORIZED request_id={} function={} user={}", request_id, function, format!("\x1b[31m{} ({} {})\x1b[0m", user.username, user.given_name, user.family_name));
 }

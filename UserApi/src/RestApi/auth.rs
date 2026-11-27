@@ -58,7 +58,7 @@ pub(crate) fn authenticated_user_id(
     function_name: &str
 ) -> Result<String, NetworkResponse> {
     let authorized = token.map_err(|e| e.clone())?;
-    crate::RestApi::LogAuthorizedUser(function_name, &authorized.user);
+    crate::RestApi::LogAuthorizedUser(function_name, &authorized.user, authorized.request_id);
     Ok(authorized.user.user_id.clone())
 }
 

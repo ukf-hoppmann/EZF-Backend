@@ -62,7 +62,7 @@ use crate::{
             NetworkResponse::NetworkResponse,
             Response,
             ResponseBody,
-            post_oi_endpoint,
+            post_uma_decision_endpoint,
         },
     },
 };
@@ -71,11 +71,13 @@ use crate::ApiHelper::RequestGuards::AuthenticateToken::{
     is_backend_capacity_test_request,
 };
 use crate::ApiHelper::AppState::AppState;
+use crate::ApiHelper::ApiFairings::RequestCorrelation;
 
 #[derive(Debug)]
 pub struct AuthorizeToken<'r> {
     pub user: &'r AuthenticateToken,
     pub permission: bool,
+    pub request_id: uuid::Uuid,
 }
 
 fn get_white_list<'a>(
@@ -363,7 +365,8 @@ async fn check_permission_with_keycloak(
     resource: &str,
     queries: &HashMap<String, String>,
     scope: AuthScope,
-    endpoint_authorization: PluginEndpointAuthorization
+    endpoint_authorization: PluginEndpointAuthorization,
+    request_id: uuid::Uuid
 ) -> Result<bool, AuthError> {
     let main_config = config;
 
@@ -435,18 +438,47 @@ async fn check_permission_with_keycloak(
         let authorization_basic = general_purpose::STANDARD.encode(
             format!("{}:{}", main_config.oiclientid, main_config.oiclientsecret)
         );
-        let decision = post_oi_endpoint::<super::AuthHelper::AuthHelper::UmaDecisionResponse>(
+        let decision = post_uma_decision_endpoint::<super::AuthHelper::AuthHelper::UmaDecisionResponse>(
             main_config,
             &path,
             &url_encoded_data,
             FORM_HEADER,
             &AUTHORIZATION_BASIC_HEADER.format(&[&authorization_basic]),
             "",
-            &auth_url
+            &auth_url,
+            request_id
         ).await;
 
-        if decision.map(|value| value.result).unwrap_or(false) {
-            return Ok(true);
+        match decision {
+            Ok(Some(decision)) if decision.result => {
+                log::debug!(
+                    target: crate::LOGGER_TARGET,
+                    "OIDC_UMA_DECISION request_id={} outcome=granted resource={} group={} scope={:?}",
+                    request_id,
+                    resource,
+                    user_group,
+                    scope
+                );
+                return Ok(true);
+            }
+            Ok(Some(_)) | Ok(None) => {
+                // A 403 in decision mode and a successful `{ result: false }` response both
+                // represent a normal negative UMA decision for this group. Continue checking
+                // the user's remaining MV groups.
+                log::debug!(
+                    target: crate::LOGGER_TARGET,
+                    "OIDC_UMA_DECISION request_id={} outcome=denied resource={} group={} scope={:?}",
+                    request_id,
+                    resource,
+                    user_group,
+                    scope
+                );
+            }
+            Err(_error) => {
+                // The OIDC helper already emitted a classified UMA technical-failure log.
+                // Do not log it a second time here; preserve the distinction from a normal deny.
+                return Err(AuthError::KeycloakError);
+            }
         }
     }
 
@@ -472,6 +504,7 @@ impl<'r> AuthorizeToken<'r> {
         request: &'r Request<'_>,
         endpoint_authorization: PluginEndpointAuthorization
     ) -> Outcome<Self, NetworkResponse> {
+        let request_id = RequestCorrelation::request_id(request);
         let state = match request.rocket().state::<AppState>() {
             Some(state) => state,
             None => {
@@ -501,7 +534,7 @@ impl<'r> AuthorizeToken<'r> {
         let user = match request.guard::<&AuthenticateToken>().await {
             Outcome::Success(user) => user,
             Outcome::Error((_status, error)) => {
-                log::warn!(target: crate::LOGGER_TARGET, "Authentication guard rejected resource {}: {:?}", resource, error);
+                log::warn!(target: crate::LOGGER_TARGET, "AUTHENTICATION_REJECTED request_id={} resource={} error={:?}", request_id, resource, error);
                 let (status, response) = auth_error_response(error);
                 return Outcome::Error((status, response));
             }
@@ -534,12 +567,13 @@ impl<'r> AuthorizeToken<'r> {
                 &resource,
                 &queries,
                 scope,
-                endpoint_authorization
+                endpoint_authorization,
+                request_id
             ).await
         };
 
         match permission_result {
-            Ok(true) => Outcome::Success(AuthorizeToken { user, permission: true }),
+            Ok(true) => Outcome::Success(AuthorizeToken { user, permission: true, request_id }),
             Ok(false) => {
                 let user_label = format!(
                     "\x1b[31m{} ({} {})\x1b[0m",
@@ -547,7 +581,7 @@ impl<'r> AuthorizeToken<'r> {
                     user.given_name,
                     user.family_name
                 );
-                log::warn!(target: crate::LOGGER_TARGET, "Authorization denied for user {} on resource {}.", user_label, resource);
+                log::warn!(target: crate::LOGGER_TARGET, "AUTHORIZATION_DENIED request_id={} user={} resource={}", request_id, user_label, resource);
                 Outcome::Error((
                     Status::Forbidden,
                     NetworkResponse::Forbidden("Access denied".to_string()),
@@ -560,7 +594,7 @@ impl<'r> AuthorizeToken<'r> {
                     user.given_name,
                     user.family_name
                 );
-                log::warn!(target: crate::LOGGER_TARGET, "Authorization check failed for user {} on resource {}: {:?}", user_label, resource, error);
+                log::warn!(target: crate::LOGGER_TARGET, "AUTHORIZATION_FAILED request_id={} user={} resource={} error={:?}", request_id, user_label, resource, error);
                 let (status, response) = auth_error_response(error);
                 Outcome::Error((status, response))
             }

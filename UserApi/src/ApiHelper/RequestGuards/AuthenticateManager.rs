@@ -33,7 +33,7 @@ use crate::ApiHelper::{
 };
 use crate::ApiHelper::Http::AUTHORIZATION_BEARER_HEADER;
 
-const DEFAULT_REFRESH_SKEW_SECONDS: i64 = 600;
+const DEFAULT_REFRESH_SKEW_SECONDS: i64 = 60;
 const REFRESH_RETRY_BACKOFF_SECONDS: i64 = 5;
 const USERINFO_CLIENT_REUSE_ENV: &str = "EZF_USERINFO_CLIENT_REUSE";
 const REFRESH_SKEW_SECONDS_ENV: &str = "EZFBACKEND_REFRESH_SKEW_SECONDS";
@@ -407,7 +407,8 @@ impl AuthService {
         &self,
         path: &PathBuf,
         access_token: &str,
-        endpoint: &str
+        endpoint: &str,
+        request_id: uuid::Uuid
     ) -> Result<UserInfo, String> {
         let total_started = Instant::now();
         let mut client_build_us = 0_u128;
@@ -461,7 +462,8 @@ impl AuthService {
                 // server response while keeping authentication material out of logs.
                 log::warn!(
                     target: crate::LOGGER_TARGET,
-                    "API_USERINFO_SEND_ERROR bypass_proxy={} is_connect={} is_timeout={} is_request={} is_builder={} is_redirect={}",
+                    "API_USERINFO_SEND_ERROR request_id={} bypass_proxy={} is_connect={} is_timeout={} is_request={} is_builder={} is_redirect={}",
+                    request_id,
                     bypass_proxy,
                     error.is_connect(),
                     error.is_timeout(),
@@ -502,7 +504,8 @@ impl AuthService {
         if PerformanceTiming::enabled() {
             log::info!(
                 target: crate::LOGGER_TARGET,
-                "API_USERINFO_TIMING client_build_us={} client_acquire_us={} send_us={} body_read_us={} deserialize_us={} total_us={} status={} result={}",
+                "API_USERINFO_TIMING request_id={} client_build_us={} client_acquire_us={} send_us={} body_read_us={} deserialize_us={} total_us={} status={} result={}",
+                request_id,
                 client_build_us,
                 client_acquire_us,
                 send_us,
@@ -539,10 +542,11 @@ impl AuthService {
         kc_access_token_expires_in: Option<u64>,
         kc_refresh_token_expires_in: Option<u64>,
         firstname: &mut String,
-        lastname: &mut String
+        lastname: &mut String,
+        request_id: uuid::Uuid
     ) -> Result<Cookie<'static>, NetworkResponse> {
         let identity_source = IdentitySource::from_configuration(self.config.as_ref());
-        if !self.load_required_verifiers(path, identity_source).await {
+        if !self.load_required_verifiers(path, identity_source, request_id).await {
             return Err(
                 NetworkResponse::Unauthorized(
                     "Authentication provider verification is unavailable".to_owned()
@@ -560,7 +564,8 @@ impl AuthService {
                     kc_access_token_expires_in,
                     kc_refresh_token_expires_in,
                     firstname,
-                    lastname
+                    lastname,
+                    request_id
                 ).await
             }
             IdentitySource::Keycloak => {
@@ -572,7 +577,8 @@ impl AuthService {
                     kc_access_token_expires_in,
                     kc_refresh_token_expires_in,
                     firstname,
-                    lastname
+                    lastname,
+                    request_id
                 ).await
             }
             IdentitySource::Auto => {
@@ -585,14 +591,16 @@ impl AuthService {
                         kc_access_token_expires_in,
                         kc_refresh_token_expires_in,
                         firstname,
-                        lastname
+                        lastname,
+                        request_id
                     ).await
                 {
                     Ok(cookie) => Ok(cookie),
                     Err(error) => {
                         log::warn!(
                             target: crate::LOGGER_TARGET,
-                            "LDAP boundary authentication failed; falling back to Keycloak identity mode: {:?}",
+                            "AUTHENTICATION_PROVIDER_FALLBACK request_id={} from=ldap_boundary to=keycloak error={:?}",
+                            request_id,
                             error
                         );
                         self.authenticate_with_keycloak_identity(
@@ -603,7 +611,8 @@ impl AuthService {
                             kc_access_token_expires_in,
                             kc_refresh_token_expires_in,
                             firstname,
-                            lastname
+                            lastname,
+                            request_id
                         ).await
                     }
                 }
@@ -614,7 +623,8 @@ impl AuthService {
     pub(crate) async fn refresh(
         &self,
         path: &PathBuf,
-        session_token: &str
+        session_token: &str,
+        request_id: uuid::Uuid
     ) -> Result<(String, String), AuthError> {
         let initial_refresh_context = match self.sessions.refresh_context(session_token) {
             Some(context) => context,
@@ -627,7 +637,8 @@ impl AuthService {
                 };
                 log::warn!(
                     target: crate::LOGGER_TARGET,
-                    "OIDC_TOKEN_REFRESH outcome=skipped reason={} identity_source={:?} identity_token_remaining_seconds={:?} access_token_remaining_seconds={:?} refresh_token_remaining_seconds={:?} session_remaining_seconds={:?}",
+                    "OIDC_TOKEN_REFRESH request_id={} outcome=skipped reason={} identity_source={:?} identity_token_remaining_seconds={:?} access_token_remaining_seconds={:?} refresh_token_remaining_seconds={:?} session_remaining_seconds={:?}",
+                    request_id,
                     reason,
                     snapshot.as_ref().map(|state| state.identity_source),
                     snapshot.as_ref().and_then(|state| state.identity_token_remaining_seconds),
@@ -645,7 +656,8 @@ impl AuthService {
             if self.sessions.refresh_backoff_active(session_token) {
                 log::debug!(
                     target: crate::LOGGER_TARGET,
-                    "OIDC_TOKEN_REFRESH outcome=skipped reason=retry_backoff"
+                    "OIDC_TOKEN_REFRESH request_id={} outcome=skipped reason=retry_backoff",
+                    request_id
                 );
                 self.sessions
                     .identity_token(session_token)
@@ -684,7 +696,8 @@ impl AuthService {
                 };
                 log::info!(
                     target: crate::LOGGER_TARGET,
-                    "OIDC_TOKEN_REFRESH outcome=started reason={} refresh_basis={} identity_source={:?} identity_token_remaining_seconds={:?} access_token_remaining_seconds={:?} refresh_token_remaining_seconds={:?} refresh_token_present={} session_remaining_seconds={:?} retry_after_remaining_seconds={:?}",
+                    "OIDC_TOKEN_REFRESH request_id={} outcome=started reason={} refresh_basis={} identity_source={:?} identity_token_remaining_seconds={:?} access_token_remaining_seconds={:?} refresh_token_remaining_seconds={:?} refresh_token_present={} session_remaining_seconds={:?} retry_after_remaining_seconds={:?}",
+                    request_id,
                     reason,
                     refresh_basis,
                     snapshot.as_ref().map(|state| state.identity_source),
@@ -699,7 +712,8 @@ impl AuthService {
                 let result = self.refresh_inner(
                     path,
                     session_token,
-                    &initial_refresh_context
+                    &initial_refresh_context,
+                    request_id
                 ).await;
                 if matches!(&result, Err(AuthError::RefreshAttemptFailed(_))) {
                     self.sessions.note_refresh_failure(
@@ -711,33 +725,39 @@ impl AuthService {
                     Ok(_) =>
                         log::info!(
                         target: crate::LOGGER_TARGET,
-                        "OIDC_TOKEN_REFRESH outcome=completed result=success"
+                        "OIDC_TOKEN_REFRESH request_id={} outcome=completed result=success",
+                        request_id
                     ),
                     Err(AuthError::RefreshAttemptFailed(_)) =>
                         log::warn!(
                         target: crate::LOGGER_TARGET,
-                        "OIDC_TOKEN_REFRESH outcome=completed result=failed error_class=refresh_attempt_failed retry_backoff_seconds={}",
+                        "OIDC_TOKEN_REFRESH request_id={} outcome=completed result=failed error_class=refresh_attempt_failed retry_backoff_seconds={}",
+                        request_id,
                         REFRESH_RETRY_BACKOFF_SECONDS
                     ),
                     Err(AuthError::TokenExpired) =>
                         log::warn!(
                         target: crate::LOGGER_TARGET,
-                        "OIDC_TOKEN_REFRESH outcome=completed result=failed error_class=token_expired"
+                        "OIDC_TOKEN_REFRESH request_id={} outcome=completed result=failed error_class=token_expired",
+                        request_id
                     ),
                     Err(AuthError::InvalidToken) =>
                         log::warn!(
                         target: crate::LOGGER_TARGET,
-                        "OIDC_TOKEN_REFRESH outcome=completed result=failed error_class=invalid_token"
+                        "OIDC_TOKEN_REFRESH request_id={} outcome=completed result=failed error_class=invalid_token",
+                        request_id
                     ),
                     Err(AuthError::Forbidden) =>
                         log::warn!(
                         target: crate::LOGGER_TARGET,
-                        "OIDC_TOKEN_REFRESH outcome=completed result=failed error_class=forbidden"
+                        "OIDC_TOKEN_REFRESH request_id={} outcome=completed result=failed error_class=forbidden",
+                        request_id
                     ),
                     Err(_) =>
                         log::warn!(
                         target: crate::LOGGER_TARGET,
-                        "OIDC_TOKEN_REFRESH outcome=completed result=failed error_class=other"
+                        "OIDC_TOKEN_REFRESH request_id={} outcome=completed result=failed error_class=other",
+                        request_id
                     ),
                 }
                 result
@@ -753,7 +773,8 @@ impl AuthService {
         &self,
         path: &PathBuf,
         session_token: &str,
-        initial_refresh_context: &RefreshTokenContext
+        initial_refresh_context: &RefreshTokenContext,
+        request_id: uuid::Uuid
     ) -> Result<(String, String), AuthError> {
         let refresh_context = self.sessions
             .refresh_context(session_token)
@@ -778,16 +799,17 @@ impl AuthService {
             }
         }
 
-        self.load_keycloak_verifier(path).await.map_err(AuthError::RefreshAttemptFailed)?;
+        self.load_keycloak_verifier(path, request_id).await.map_err(AuthError::RefreshAttemptFailed)?;
         if refresh_context.identity_source == IdentitySource::LdapBoundary {
-            self.load_ldap_verifier(path).await.map_err(AuthError::RefreshAttemptFailed)?;
+            self.load_ldap_verifier(path, request_id).await.map_err(AuthError::RefreshAttemptFailed)?;
         }
 
         let token_response = AuthHelper::refresh_tokens(
             self.config.as_ref(),
             path,
             &refresh_context.refresh_token,
-            AuthHelper::kctokenurl(self.config.as_ref()).as_str()
+            AuthHelper::kctokenurl(self.config.as_ref()).as_str(),
+            request_id
         ).await.map_err(|error|
             AuthError::RefreshAttemptFailed(format!("Token refresh failed: {error:?}"))
         )?;
@@ -806,13 +828,15 @@ impl AuthService {
                     path,
                     session_token,
                     &token_response,
-                    &refresh_context
+                    &refresh_context,
+                    request_id
                 ).await,
             IdentitySource::Keycloak =>
                 self.refresh_with_keycloak_identity(
                     session_token,
                     &token_response,
-                    &refresh_context
+                    &refresh_context,
+                    request_id
                 ).await,
             IdentitySource::Auto =>
                 match
@@ -820,7 +844,8 @@ impl AuthService {
                         path,
                         session_token,
                         &token_response,
-                        &refresh_context
+                        &refresh_context,
+                        request_id
                     ).await
                 {
                     Ok(result) => Ok(result),
@@ -829,7 +854,8 @@ impl AuthService {
                             .refresh_with_keycloak_identity(
                                 session_token,
                                 &token_response,
-                                &refresh_context
+                                &refresh_context,
+                                request_id
                             ).await
                             .map_err(|keycloak_error| {
                                 if
@@ -884,7 +910,10 @@ impl AuthService {
     /// Create a server-side synthetic principal for a Selenium/component test. The caller is
     /// responsible for authenticating the test runner before calling this method.
     #[cfg(all(feature = "component-test-auth", debug_assertions))]
-    pub(crate) fn create_component_test_session(&self) -> String {
+    pub(crate) fn create_component_test_session(
+        &self,
+        request_id: Option<uuid::Uuid>
+    ) -> String {
         self.purge_expired_component_test_sessions();
 
         let session_token = Uuid::new_v4().to_string();
@@ -919,7 +948,8 @@ impl AuthService {
 
         log::info!(
             target: crate::LOGGER_TARGET,
-            "Created short-lived Selenium/component-test session; no identity-provider tokens were issued or stored."
+            "Created short-lived Selenium/component-test session request_id={:?}; no identity-provider tokens were issued or stored.",
+            request_id
         );
         session_token
     }
@@ -1096,7 +1126,11 @@ impl AuthService {
         create_identifier(jwt, userkeys)
     }
 
-    async fn load_keycloak_verifier(&self, path: &PathBuf) -> Result<(), String> {
+    async fn load_keycloak_verifier(
+        &self,
+        path: &PathBuf,
+        request_id: uuid::Uuid
+    ) -> Result<(), String> {
         let discovery_url = format!(
             "{}/realms/{}/.well-known/openid-configuration",
             self.config.oikeycloakbase.trim_end_matches('/'),
@@ -1105,17 +1139,23 @@ impl AuthService {
         let verifier = OidcVerifier::from_discovery(
             self.config.as_ref(),
             path,
-            &discovery_url
+            &discovery_url,
+            request_id
         ).await?;
         self.verifiers.write().unwrap_or_else(|poisoned| poisoned.into_inner()).keycloak = verifier;
         Ok(())
     }
 
-    async fn load_ldap_verifier(&self, path: &PathBuf) -> Result<(), String> {
+    async fn load_ldap_verifier(
+        &self,
+        path: &PathBuf,
+        request_id: uuid::Uuid
+    ) -> Result<(), String> {
         let verifier = OidcVerifier::from_discovery(
             self.config.as_ref(),
             path,
-            &self.config.oildapconfigurationendpoint
+            &self.config.oildapconfigurationendpoint,
+            request_id
         ).await?;
         self.verifiers.write().unwrap_or_else(|poisoned| poisoned.into_inner()).ldap = verifier;
         Ok(())
@@ -1124,21 +1164,35 @@ impl AuthService {
     async fn load_required_verifiers(
         &self,
         path: &PathBuf,
-        identity_source: IdentitySource
+        identity_source: IdentitySource,
+        request_id: uuid::Uuid
     ) -> bool {
-        if let Err(error) = self.load_keycloak_verifier(path).await {
-            log::error!(target: crate::LOGGER_TARGET, "Unable to initialize Keycloak token verification: {}", error);
+        if let Err(error) = self.load_keycloak_verifier(path, request_id).await {
+            log::error!(target: crate::LOGGER_TARGET, "AUTHENTICATION_VERIFIER_INIT_FAILED request_id={} provider=keycloak error={}", request_id, error);
             return false;
         }
 
         match identity_source {
             IdentitySource::Keycloak => true,
-            IdentitySource::LdapBoundary => self.load_ldap_verifier(path).await.is_ok(),
+            IdentitySource::LdapBoundary => {
+                if let Err(error) = self.load_ldap_verifier(path, request_id).await {
+                    log::error!(
+                        target: crate::LOGGER_TARGET,
+                        "AUTHENTICATION_VERIFIER_INIT_FAILED request_id={} provider=ldap error={}",
+                        request_id,
+                        error
+                    );
+                    false
+                } else {
+                    true
+                }
+            }
             IdentitySource::Auto => {
-                if let Err(error) = self.load_ldap_verifier(path).await {
+                if let Err(error) = self.load_ldap_verifier(path, request_id).await {
                     log::warn!(
                         target: crate::LOGGER_TARGET,
-                        "LDAP verifier unavailable; auto mode will use direct Keycloak identity: {}",
+                        "AUTHENTICATION_VERIFIER_FALLBACK request_id={} provider=ldap error={}",
+                        request_id,
                         error
                     );
                 }
@@ -1156,14 +1210,17 @@ impl AuthService {
         kc_access_token_expires_in: Option<u64>,
         kc_refresh_token_expires_in: Option<u64>,
         firstname: &mut String,
-        lastname: &mut String
+        lastname: &mut String,
+        request_id: uuid::Uuid
     ) -> Result<Cookie<'static>, NetworkResponse> {
         let ldap_token = get_oi_endpoint::<LdapToken>(
             self.config.as_ref(),
             path,
             "",
             &AUTHORIZATION_BEARER_HEADER.format(&[kc_token]),
-            AuthHelper::ldaptokenurl(self.config.as_ref()).as_str()
+            AuthHelper::ldaptokenurl(self.config.as_ref()).as_str(),
+            "LDAP_TOKEN_EXCHANGE",
+            request_id
         ).await.map_err(|error| {
             NetworkResponse::Unauthorized(format!("LDAP identity exchange failed: {error}"))
         })?;
@@ -1174,7 +1231,7 @@ impl AuthService {
         };
 
         let token_data = jwt_result.map_err(|error| {
-            log::error!(target: crate::LOGGER_TARGET, "LDAP boundary token validation failed: {:?}", error);
+            log::error!(target: crate::LOGGER_TARGET, "AUTHENTICATION_IDENTITY_VALIDATION_FAILED request_id={} provider=ldap error={:?}", request_id, error);
             NetworkResponse::Unauthorized("LDAP identity validation failed".to_owned())
         })?;
         let identity_token_remaining_seconds = jwt_expiration_claim(&token_data.claims).map(
@@ -1182,7 +1239,8 @@ impl AuthService {
         );
         log::info!(
             target: crate::LOGGER_TARGET,
-            "OIDC_IDENTITY_TOKEN_TTL source=login identity_source=ldap_boundary identity_token_remaining_seconds={:?} broker_access_expires_in={} broker_refresh_expires_in={} broker_refresh_token_expires_in={} broker_access_token_expiration={}",
+            "OIDC_IDENTITY_TOKEN_TTL request_id={} source=login identity_source=ldap_boundary identity_token_remaining_seconds={:?} broker_access_expires_in={} broker_refresh_expires_in={} broker_refresh_token_expires_in={} broker_access_token_expiration={}",
+            request_id,
             identity_token_remaining_seconds,
             ldap_token.expires_in,
             ldap_token.refresh_expires_in,
@@ -1201,7 +1259,8 @@ impl AuthService {
             kc_access_token_expires_in,
             kc_refresh_token_expires_in,
             firstname,
-            lastname
+            lastname,
+            request_id
         ).await
     }
 
@@ -1214,7 +1273,8 @@ impl AuthService {
         kc_access_token_expires_in: Option<u64>,
         kc_refresh_token_expires_in: Option<u64>,
         firstname: &mut String,
-        lastname: &mut String
+        lastname: &mut String,
+        request_id: uuid::Uuid
     ) -> Result<Cookie<'static>, NetworkResponse> {
         let identity_token = kc_id_token
             .map(String::as_str)
@@ -1237,7 +1297,7 @@ impl AuthService {
         };
 
         let token_data = jwt_result.map_err(|error| {
-            log::error!(target: crate::LOGGER_TARGET, "Keycloak identity validation failed: {:?}", error);
+            log::error!(target: crate::LOGGER_TARGET, "AUTHENTICATION_IDENTITY_VALIDATION_FAILED request_id={} provider=keycloak error={:?}", request_id, error);
             NetworkResponse::Unauthorized("Keycloak identity validation failed".to_owned())
         })?;
 
@@ -1252,7 +1312,8 @@ impl AuthService {
             kc_access_token_expires_in,
             kc_refresh_token_expires_in,
             firstname,
-            lastname
+            lastname,
+            request_id
         ).await
     }
 
@@ -1268,7 +1329,8 @@ impl AuthService {
         kc_access_token_expires_in: Option<u64>,
         kc_refresh_token_expires_in: Option<u64>,
         firstname: &mut String,
-        lastname: &mut String
+        lastname: &mut String,
+        request_id: uuid::Uuid
     ) -> Result<Cookie<'static>, NetworkResponse> {
         let keycloak_token_data = (
             {
@@ -1290,7 +1352,7 @@ impl AuthService {
         }
 
         let session_token = create_session_id().map_err(|error| {
-            log::error!(target: crate::LOGGER_TARGET, "Unable to create a random session id: {}", error);
+            log::error!(target: crate::LOGGER_TARGET, "AUTHENTICATION_SESSION_CREATE_FAILED request_id={} error={}", request_id, error);
             NetworkResponse::InternalServerError(
                 "Unable to create authentication session".to_owned()
             )
@@ -1315,7 +1377,7 @@ impl AuthService {
         *lastname = family_name;
 
         let user = serde_json::from_str::<UserCore>(&user_json).map_err(|error| {
-            log::error!(target: crate::LOGGER_TARGET, "Authenticated user payload could not be decoded: {}", error);
+            log::error!(target: crate::LOGGER_TARGET, "AUTHENTICATION_USER_PAYLOAD_INVALID request_id={} error={}", request_id, error);
             NetworkResponse::InternalServerError(
                 "Authenticated user could not be persisted".to_owned()
             )
@@ -1329,7 +1391,7 @@ impl AuthService {
                 user_service_clone.persist_user(&authenticated_user, false, &system_user, user)
             }).await
             .map_err(|error| {
-                log::error!(target: crate::LOGGER_TARGET, "UserIdentity user persistence task failed: {}", error);
+                log::error!(target: crate::LOGGER_TARGET, "AUTHENTICATION_USER_PERSIST_TASK_FAILED request_id={} error={}", request_id, error);
                 let response = NetworkResponse::ServiceUnavailable {
                     message: "Unable to crate user identity task".to_owned(),
                     detailed_message: Some(error.to_string()),
@@ -1337,7 +1399,7 @@ impl AuthService {
                 response
             })?
             .map_err(|error| {
-                log::error!(target: crate::LOGGER_TARGET, "Authenticated user persistence failed: {}", error);
+                log::error!(target: crate::LOGGER_TARGET, "AUTHENTICATION_USER_PERSIST_FAILED request_id={} error={}", request_id, error);
                 let response = NetworkResponse::ServiceUnavailable {
                     message: "Unable to persist user information".to_owned(),
                     detailed_message: Some(error.to_string()),
@@ -1358,7 +1420,8 @@ impl AuthService {
         );
         log::info!(
             target: crate::LOGGER_TARGET,
-            "OIDC_TOKEN_TTL source=login identity_source={:?} identity_token_remaining_seconds={:?} keycloak_access_token_remaining_seconds={:?} keycloak_access_token_expires_in_response={:?} keycloak_refresh_token_expires_in_response={:?} configured_session_seconds={}",
+            "OIDC_TOKEN_TTL request_id={} source=login identity_source={:?} identity_token_remaining_seconds={:?} keycloak_access_token_remaining_seconds={:?} keycloak_access_token_expires_in_response={:?} keycloak_refresh_token_expires_in_response={:?} configured_session_seconds={}",
+            request_id,
             identity_source,
             identity_token_remaining_seconds,
             keycloak_access_token_remaining_seconds,
@@ -1388,7 +1451,7 @@ impl AuthService {
             );
         }
 
-        log::info!(target: crate::LOGGER_TARGET, "Authenticated user session established for user {}", user_identifier);
+        log::info!(target: crate::LOGGER_TARGET, "AUTHENTICATION_SESSION_ESTABLISHED request_id={} user={}", request_id, user_identifier);
         Ok(self.cookie_policy.session_cookie(&session_token))
     }
 
@@ -1397,14 +1460,17 @@ impl AuthService {
         path: &PathBuf,
         session_token: &str,
         token_response: &TokenResponse,
-        refresh_context: &RefreshTokenContext
+        refresh_context: &RefreshTokenContext,
+        request_id: uuid::Uuid
     ) -> Result<(String, String), AuthError> {
         let ldap_token = get_oi_endpoint::<LdapToken>(
             self.config.as_ref(),
             path,
             "",
             &AUTHORIZATION_BEARER_HEADER.format(&[&token_response.access_token]),
-            AuthHelper::ldaptokenurl(self.config.as_ref()).as_str()
+            AuthHelper::ldaptokenurl(self.config.as_ref()).as_str(),
+            "LDAP_TOKEN_REFRESH",
+            request_id
         ).await.map_err(|error|
             AuthError::RefreshAttemptFailed(format!("LDAP identity refresh failed: {error}"))
         )?;
@@ -1417,7 +1483,8 @@ impl AuthService {
         let identity_token_data = jwt_result.map_err(|error| {
             log::warn!(
                 target: crate::LOGGER_TARGET,
-                "OIDC_TOKEN_VALIDATION component=refreshed_identity_token identity_source=ldap_boundary result=failed error={:?}",
+                "OIDC_TOKEN_VALIDATION request_id={} component=refreshed_identity_token identity_source=ldap_boundary result=failed error={:?}",
+                request_id,
                 error
             );
             self.remove_token(session_token);
@@ -1426,7 +1493,8 @@ impl AuthService {
         let identity_token_expires_at = jwt_expiration_claim(&identity_token_data.claims);
         log::info!(
             target: crate::LOGGER_TARGET,
-            "OIDC_IDENTITY_TOKEN_TTL source=refresh identity_source=ldap_boundary identity_token_remaining_seconds={:?} broker_access_expires_in={} broker_refresh_expires_in={} broker_refresh_token_expires_in={} broker_access_token_expiration={}",
+            "OIDC_IDENTITY_TOKEN_TTL request_id={} source=refresh identity_source=ldap_boundary identity_token_remaining_seconds={:?} broker_access_expires_in={} broker_refresh_expires_in={} broker_refresh_token_expires_in={} broker_access_token_expiration={}",
+            request_id,
             identity_token_expires_at.map(|expires_at| expires_at.saturating_sub(Utc::now().timestamp())),
             ldap_token.expires_in,
             ldap_token.refresh_expires_in,
@@ -1446,7 +1514,8 @@ impl AuthService {
             identity_token_expires_at,
             keycloak_access_token_expires_at,
             token_response,
-            refresh_context
+            refresh_context,
+            request_id
         )
     }
 
@@ -1454,7 +1523,8 @@ impl AuthService {
         &self,
         session_token: &str,
         token_response: &TokenResponse,
-        refresh_context: &RefreshTokenContext
+        refresh_context: &RefreshTokenContext,
+        request_id: uuid::Uuid
     ) -> Result<(String, String), AuthError> {
         let has_id_token = token_response.id_token
             .as_ref()
@@ -1477,7 +1547,8 @@ impl AuthService {
         let identity_token_data = jwt_result.map_err(|error| {
             log::warn!(
                 target: crate::LOGGER_TARGET,
-                "OIDC_TOKEN_VALIDATION component=refreshed_identity_token identity_source=keycloak result=failed error={:?}",
+                "OIDC_TOKEN_VALIDATION request_id={} component=refreshed_identity_token identity_source=keycloak result=failed error={:?}",
+                request_id,
                 error
             );
             self.remove_token(session_token);
@@ -1497,7 +1568,8 @@ impl AuthService {
             identity_token_expires_at,
             keycloak_access_token_expires_at,
             token_response,
-            refresh_context
+            refresh_context,
+            request_id
         )
     }
 
@@ -1529,7 +1601,8 @@ impl AuthService {
         identity_token_expires_at: Option<i64>,
         keycloak_access_token_expires_at: i64,
         token_response: &TokenResponse,
-        refresh_context: &RefreshTokenContext
+        refresh_context: &RefreshTokenContext,
+        request_id: uuid::Uuid
     ) -> Result<(String, String), AuthError> {
         if !self.sessions.contains(session_token) {
             return Err(AuthError::TokenExpired);
@@ -1550,7 +1623,8 @@ impl AuthService {
             keycloak_access_token_expires_at.saturating_sub(now);
         log::info!(
             target: crate::LOGGER_TARGET,
-            "OIDC_TOKEN_TTL source=refresh identity_source={:?} identity_token_remaining_seconds={:?} keycloak_access_token_remaining_seconds={} keycloak_access_token_expires_in_response={} keycloak_refresh_token_expires_in_response={:?} configured_session_seconds={}",
+            "OIDC_TOKEN_TTL request_id={} source=refresh identity_source={:?} identity_token_remaining_seconds={:?} keycloak_access_token_remaining_seconds={} keycloak_access_token_expires_in_response={} keycloak_refresh_token_expires_in_response={:?} configured_session_seconds={}",
+            request_id,
             identity_source,
             identity_token_remaining_seconds,
             keycloak_access_token_remaining_seconds,
@@ -1957,7 +2031,7 @@ mod session_store_tests {
         let config = Arc::new(MainConfig::default());
         let cookie_policy = CookiePolicy::from_config(config.as_ref());
         let auth = AuthService::new(config, cookie_policy);
-        let session_token = auth.create_component_test_session();
+        let session_token = auth.create_component_test_session(None);
 
         let principal = auth
             .component_test_principal(&session_token)
@@ -1976,7 +2050,7 @@ mod session_store_tests {
         let config = Arc::new(MainConfig::default());
         let cookie_policy = CookiePolicy::from_config(config.as_ref());
         let auth = AuthService::new(config, cookie_policy);
-        let session_token = auth.create_component_test_session();
+        let session_token = auth.create_component_test_session(None);
         {
             let mut sessions = auth.component_test_sessions
                 .lock()
