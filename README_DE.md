@@ -10,9 +10,9 @@ Das EZF-Backend ist ein Rust-Service mit einer Rocket-basierten REST-API und dyn
 | ------------------------------------------- | ------------------------------------------------------------------------- |
 | Root-Cargo-Workspace                        | `EZF-Backend`                                                             |
 | Rust-Edition                                | 2024                                                                      |
-| Workspace-/Backend-Paketversion             | `3.5.11`                                                                  |
-| Plugin-Platform-Workspace-Version           | `1.0.3`                                                                   |
-| Verschachtelte Plugin-SDK-Workspace-Version | `1.0.3`                                                                   |
+| Workspace-/Backend-Paketversion             | `3.5.15`                                                                  |
+| Plugin-Platform-Workspace-Version           | `1.0.8`                                                                   |
+| Verschachtelte Plugin-SDK-Workspace-Version | `1.0.5`                                                                   |
 | Plugin-ABI                                  | ABI V2 (`PLUGIN_ABI_VERSION_V2 = 2`)                                      |
 | Logischer Plugin-Vertrag                    | `PLUGIN_CONTRACT_VERSION = 11` (Host akzeptiert Manifeste von v8 bis v11) |
 | Host/Worker-IPC                             | Protokoll `1.0`                                                           |
@@ -23,6 +23,7 @@ Das EZF-Backend ist ein Rust-Service mit einer Rocket-basierten REST-API und dyn
 Diese Versionsnummern gehören zu unterschiedlichen Grenzen und dürfen nicht als eine gemeinsame Version interpretiert werden. Die Paketversionen der aktuell enthaltenen Plugins stehen weiter unten.
 
 ## Architektur und Quellcode-Abhängigkeiten
+Die verbindlichen Abhängigkeitsregeln und ihre Regressionstests sind in den [Architekturregeln](docs/ARCHITECTURE_GUARDRAILS_DE.md) dokumentiert.
 
 Das folgende Diagramm zeigt die wesentlichen Cargo-Komponenten und die in den Manifesten vorhandenen Abhängigkeitsrichtungen. Es ist eine Komponenten-/Abhängigkeitsansicht und kein Deploymentdiagramm.
 
@@ -123,7 +124,7 @@ flowchart TB
 
 Das SDK liegt im verschachtelten Git-Submodul `Plugin-Platform/Plugin-SDK` und besitzt einen eigenen Cargo-Workspace. Das Backend verwendet die SDK-Crates über lokale Path-Dependencies. `Plugin-Platform` ist selbst ein Git-Submodul mit eigenem Cargo-Workspace; das Root-Manifest schließt das Plattformverzeichnis von der automatischen Workspace-Erkennung aus. Ein Root-`[patch]` leitet die SDK-Git-Abhängigkeit von `VariantFilter` auf denselben lokalen SDK-Checkout um.
 
-Die Root-Git-Submodule sind `Plugin-Platform` und `Plugins/VariantFilter`; `Plugin-Platform` enthält das verschachtelte `Plugin-SDK`-Submodul auf Commit `e7053b0e59b3345c006fcff4fa663eee3cc588d5`. `VariantFilter/Cargo.toml` pinnt seine eigenständige SDK-Abhängigkeit auf denselben Commit. Im Root-Workspace leitet der `[patch]`-Eintrag in `Cargo.toml` diese Git-Abhängigkeit auf `Plugin-Platform/Plugin-SDK/PluginContracts` um; dieses Crate verwendet wiederum die lokalen Pfadabhängigkeiten zu `DatabaseContracts` und `PluginAbi`. Damit besitzt jedes SDK-Crate im Root-Dependency-Graph nur eine Quellidentität.
+Die Root-Git-Submodule sind `Plugin-Platform` und `Plugins/VariantFilter`; `Plugin-Platform` enthält das verschachtelte `Plugin-SDK`-Submodul auf Commit `2c33855c2c217c020188aff2a483ff489b138c57`. `VariantFilter/Cargo.toml` pinnt seine eigenständige SDK-Abhängigkeit auf denselben Commit. Im Root-Workspace leitet der `[patch]`-Eintrag in `Cargo.toml` diese Git-Abhängigkeit auf `Plugin-Platform/Plugin-SDK/PluginContracts` um; dieses Crate verwendet wiederum die lokalen Pfadabhängigkeiten zu `DatabaseContracts` und `PluginAbi`. Damit besitzt jedes SDK-Crate im Root-Dependency-Graph nur eine Quellidentität.
 
 ## Anwendungskomposition und Startup
 

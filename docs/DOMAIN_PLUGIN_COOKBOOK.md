@@ -1,6 +1,6 @@
 # Domain plugin cookbook
 
-> Source snapshot: 9 November 2026. This guide follows the current SDK and host implementation. The current logical plugin contract is version 9; the binary ABI is V2.
+> Source snapshot: 30 November 2026. This guide follows the current SDK and host implementation. The current logical plugin contract is version 11; the binary ABI is V2.
 
 ## 1. What a Domain plugin is
 
@@ -40,7 +40,7 @@ A plugin's `Cargo.toml` should resolve `PluginContracts` from the same SDK sourc
 
 `Plugin-Platform` is already a Git submodule with its own Cargo workspace. It contains `PluginHost`, `PluginExecutionCore`, `PluginIpc`, `PluginWorker`, `PluginTestHost` and the nested `Plugin-SDK` submodule. The SDK packages form their own Cargo workspace. `PluginTestHost` can inspect and execute plugins without starting `BackendSrv`.
 
-The nested SDK submodule and the Git revision pinned in `Plugins/VariantFilter/Cargo.toml` are both at `f7ba132b2da273675d695984d947644cbb5a1d96`. The backend root `Cargo.toml` patches that Git source to the local `PluginContracts` package; its sibling path dependencies ensure that `DatabaseContracts` and `PluginAbi` are also resolved locally. This removes duplicate SDK package identities from the integrated backend build while keeping VariantFilter independently buildable against its immutable Git pin. After changing the SDK, advance the nested submodule and VariantFilter pin together, regenerate the root lockfile, and inspect `cargo tree -d`.
+The nested SDK submodule and the Git revision pinned in `Plugins/VariantFilter/Cargo.toml` are both at `2c33855c2c217c020188aff2a483ff489b138c57`. The backend root `Cargo.toml` patches that Git source to the local `PluginContracts` package; its sibling path dependencies ensure that `DatabaseContracts` and `PluginAbi` are also resolved locally. This removes duplicate SDK package identities from the integrated backend build while keeping VariantFilter independently buildable against its immutable Git pin. After changing the SDK, advance the nested submodule and VariantFilter pin together, regenerate the root lockfile, and inspect `cargo tree -d`.
 
 ## 3. Cargo package essentials
 
@@ -268,7 +268,7 @@ For process mode, build the worker and configure an appropriate worker path and 
 | `PLUGIN_ABI_VERSION_V2` | 2 | Binary plugin ABI |
 | PluginIpc protocol | 1.0 | Host/worker wire protocol |
 
-These are independent version numbers. Do not increment or describe them as if they were interchangeable. The SDK package version `1.0.2` is a Cargo package version, not the logical contract version.
+These are independent version numbers. Do not increment or describe them as if they were interchangeable. The SDK package version `1.0.5` is a Cargo package version, not the logical contract version.
 
 Primary references:
 

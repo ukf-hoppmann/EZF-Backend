@@ -19,3 +19,6 @@ Docker/ghcr.login
 __pycache__/
 *.pyc
 .claude-harness/
+
+# macOS Finder metadata
+.DS_Store

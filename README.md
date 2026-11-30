@@ -10,9 +10,9 @@ The EZF backend is a Rust service that exposes a Rocket-based REST API and loads
 | ----------------------------------- | --------------------------------------------------------------------------- |
 | Root Cargo workspace                | `EZF-Backend`                                                               |
 | Rust edition                        | 2024                                                                        |
-| Workspace/backend package version   | `3.5.11`                                                                    |
-| Plugin-Platform workspace version   | `1.0.3`                                                                     |
-| Nested Plugin-SDK workspace version | `1.0.3`                                                                     |
+| Workspace/backend package version   | `3.5.15`                                                                    |
+| Plugin-Platform workspace version   | `1.0.8`                                                                     |
+| Nested Plugin-SDK workspace version | `1.0.5`                                                                     |
 | Plugin ABI                          | ABI V2 (`PLUGIN_ABI_VERSION_V2 = 2`)                                        |
 | Logical plugin contract             | `PLUGIN_CONTRACT_VERSION = 11` (host accepts manifests from v8 through v11) |
 | Host/worker IPC                     | protocol `1.0`                                                              |
@@ -23,6 +23,7 @@ The EZF backend is a Rust service that exposes a Rocket-based REST API and loads
 These versions describe different boundaries and must not be treated as one version number. The package versions of the currently checked-in plugins are listed below.
 
 ## Architecture and source dependencies
+The enforced dependency rules and their regression tests are documented in [Architecture guardrails](docs/ARCHITECTURE_GUARDRAILS.md).
 
 The following diagram shows the principal Cargo components and the dependency direction that exists in the manifests. It is a component/dependency view, not a deployment diagram.
 
@@ -123,7 +124,7 @@ flowchart TB
 
 The SDK is stored in the nested Git submodule `Plugin-Platform/Plugin-SDK` and has its own Cargo workspace. The backend consumes the SDK through local path dependencies. `Plugin-Platform` is itself a Git submodule with its own Cargo workspace; the backend root excludes the platform directory from automatic workspace discovery. The root workspace applies a `[patch]` override for the SDK Git URL so that `VariantFilter` resolves `PluginContracts` to this same local checkout.
 
-The checked-in root Git submodules are `Plugin-Platform` and `Plugins/VariantFilter`; `Plugin-Platform` contains the nested `Plugin-SDK` submodule at commit `e7053b0e59b3345c006fcff4fa663eee3cc588d5`. `VariantFilter/Cargo.toml` pins its standalone SDK dependency to that same commit. In the backend root workspace, the `[patch]` entry in `Cargo.toml` redirects that Git dependency to `Plugin-Platform/Plugin-SDK/PluginContracts`; the redirected crate then uses its sibling path dependencies for `DatabaseContracts` and `PluginAbi`. Thus each SDK crate has one source identity in the root dependency graph.
+The checked-in root Git submodules are `Plugin-Platform` and `Plugins/VariantFilter`; `Plugin-Platform` contains the nested `Plugin-SDK` submodule at commit `2c33855c2c217c020188aff2a483ff489b138c57`. `VariantFilter/Cargo.toml` pins its standalone SDK dependency to that same commit. In the backend root workspace, the `[patch]` entry in `Cargo.toml` redirects that Git dependency to `Plugin-Platform/Plugin-SDK/PluginContracts`; the redirected crate then uses its sibling path dependencies for `DatabaseContracts` and `PluginAbi`. Thus each SDK crate has one source identity in the root dependency graph.
 
 ## Application composition and startup
 

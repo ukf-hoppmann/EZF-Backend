@@ -3,7 +3,7 @@
 > Source snapshot: 9 November 2026. This document describes the current Rocket API and dynamic plugin routing in this repository.
 
 
-> **Dependency source policy:** The nested `Plugin-Platform/Plugin-SDK` submodule and the immutable Git revision pinned by `Plugins/VariantFilter` both point to `f7ba132b2da273675d695984d947644cbb5a1d96`. The root `Cargo.toml` patches the SDK Git URL to the local `PluginContracts` package. Its `DatabaseContracts` and `PluginAbi` dependencies are local sibling paths, so the backend root dependency graph resolves one source identity per SDK crate. The root `Cargo.lock` is the single authoritative lockfile for the backend workspace.
+> **Dependency source policy:** The nested `Plugin-Platform/Plugin-SDK` submodule and the immutable Git revision pinned by `Plugins/VariantFilter` both point to `2c33855c2c217c020188aff2a483ff489b138c57`. The root `Cargo.toml` patches the SDK Git URL to the local `PluginContracts` package. Its `DatabaseContracts` and `PluginAbi` dependencies are local sibling paths, so the backend root dependency graph resolves one source identity per SDK crate. The root `Cargo.lock` is the single authoritative lockfile for the backend workspace.
 
 ## 1. Architectural boundary
 
@@ -76,7 +76,7 @@ The current `PLUGIN_CONTRACT_VERSION` is **11**. It is distinct from:
 
 - `PLUGIN_ABI_VERSION_V2 = 2` — binary dynamic-library ABI;
 - PluginIpc protocol version `1.0` — host/worker message framing;
-- SDK Cargo package version `1.0.3` — package release metadata.
+- SDK Cargo package version `1.0.5` — package release metadata.
 
 A manifest includes plugin name, plugin package version, `PluginKind` (`Domain` or `DataSource`) and endpoint descriptors. An endpoint descriptor declares at least a stable ID, HTTP method, path, response media type and metadata used for request-body/query handling and OpenAPI. The catalog validates contract version, normalized paths, duplicate plugin names, endpoint IDs and collisions by HTTP method plus path.
 

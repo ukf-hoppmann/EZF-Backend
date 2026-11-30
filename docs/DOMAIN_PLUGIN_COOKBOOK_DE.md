@@ -1,6 +1,6 @@
 # Cookbook: Domain-Plugins entwickeln
 
-> Quellstand: 9. November 2026. Diese Anleitung folgt der aktuellen SDK- und Host-Implementierung. Der logische Plugin-Vertrag hat aktuell Version 9; die binäre ABI ist V2.
+> Quellstand: 30. November 2026. Diese Anleitung folgt der aktuellen SDK- und Host-Implementierung. Der logische Plugin-Vertrag hat aktuell Version 11; die binäre ABI ist V2.
 
 ## 1. Was ist ein Domain-Plugin?
 
@@ -40,7 +40,7 @@ Die `Cargo.toml` eines Plugins muss `PluginContracts` aus derselben aufgelösten
 
 `Plugin-Platform` ist bereits ein Git-Submodul mit eigenem Cargo-Workspace. Es enthält `PluginHost`, `PluginExecutionCore`, `PluginIpc`, `PluginWorker`, `PluginTestHost` sowie das verschachtelte `Plugin-SDK`-Submodul. Die SDK-Packages bilden einen eigenen Cargo-Workspace. `PluginTestHost` kann Plugins ohne Start von `BackendSrv` inspizieren und ausführen.
 
-Das verschachtelte SDK-Submodul und die in `Plugins/VariantFilter/Cargo.toml` gepinnte Git-Revision stehen beide auf `f7ba132b2da273675d695984d947644cbb5a1d96`. Das Backend-Root-`Cargo.toml` patcht diese Git-Quelle auf das lokale `PluginContracts`-Crate; dessen Geschwisterpfadabhängigkeiten sorgen dafür, dass auch `DatabaseContracts` und `PluginAbi` lokal aufgelöst werden. Damit entfallen doppelte SDK-Paketidentitäten im integrierten Backend-Build, während VariantFilter weiterhin eigenständig gegen den unveränderlichen Git-Pin gebaut werden kann. Bei SDK-Änderungen müssen das verschachtelte Submodul und der VariantFilter-Pin gemeinsam fortgeschrieben, die Root-Lockdatei neu erzeugt und `cargo tree -d` geprüft werden.
+Das verschachtelte SDK-Submodul und die in `Plugins/VariantFilter/Cargo.toml` gepinnte Git-Revision stehen beide auf `2c33855c2c217c020188aff2a483ff489b138c57`. Das Backend-Root-`Cargo.toml` patcht diese Git-Quelle auf das lokale `PluginContracts`-Crate; dessen Geschwisterpfadabhängigkeiten sorgen dafür, dass auch `DatabaseContracts` und `PluginAbi` lokal aufgelöst werden. Damit entfallen doppelte SDK-Paketidentitäten im integrierten Backend-Build, während VariantFilter weiterhin eigenständig gegen den unveränderlichen Git-Pin gebaut werden kann. Bei SDK-Änderungen müssen das verschachtelte Submodul und der VariantFilter-Pin gemeinsam fortgeschrieben, die Root-Lockdatei neu erzeugt und `cargo tree -d` geprüft werden.
 
 ## 3. Wesentliche Cargo-Einstellungen
 
@@ -268,7 +268,7 @@ Für Prozessmodus müssen Worker-Binary und passendes Sandbox-Profil gebaut/konf
 | `PLUGIN_ABI_VERSION_V2` | 2 | Binäre Plugin-ABI |
 | PluginIpc-Protokoll | 1.0 | Wire-Protokoll zwischen Host und Worker |
 
-Diese Versionsnummern sind unabhängig. Sie dürfen nicht gleichgesetzt oder als austauschbar beschrieben werden. Die SDK-Paketversion `1.0.2` ist die Cargo-Paketversion und nicht die logische Vertragsversion.
+Diese Versionsnummern sind unabhängig. Sie dürfen nicht gleichgesetzt oder als austauschbar beschrieben werden. Die SDK-Paketversion `1.0.5` ist die Cargo-Paketversion und nicht die logische Vertragsversion.
 
 Primäre Referenzen:
 

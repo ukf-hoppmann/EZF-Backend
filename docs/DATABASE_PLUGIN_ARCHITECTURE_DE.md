@@ -126,7 +126,7 @@ Der Host muss die Capability vor dem Plugin-Laden bereitstellen. Fehlt sie, muss
 
 ## 8. SDK-Quellidentität im Backend-Workspace
 
-Der Backend-Root-Workspace verwendet für jedes SDK-Crate nur eine aufgelöste Quelle. Das verschachtelte Submodul `Plugin-Platform/Plugin-SDK` und die unveränderliche Git-Revision in `Plugins/VariantFilter/Cargo.toml` zeigen beide auf `f7ba132b2da273675d695984d947644cbb5a1d96`. Der Root-`[patch]`-Eintrag leitet die Git-Abhängigkeit von VariantFilter auf das lokale `PluginContracts`-Crate um; dessen Abhängigkeiten `DatabaseContracts` und `PluginAbi` werden über Geschwisterpfade aufgelöst. So entstehen im integrierten Backend-Build keine doppelten Rust-Crate-Identitäten. Eigenständige Builds des VariantFilter-Repositories verwenden weiterhin den unveränderlichen Git-Pin. Die Root-`Cargo.lock` ist die einzige Lockdatei für den kombinierten Backend-Root-Workspace.
+Der Backend-Root-Workspace verwendet für jedes SDK-Crate nur eine aufgelöste Quelle. Das verschachtelte Submodul `Plugin-Platform/Plugin-SDK` und die unveränderliche Git-Revision in `Plugins/VariantFilter/Cargo.toml` zeigen beide auf `2c33855c2c217c020188aff2a483ff489b138c57`. Der Root-`[patch]`-Eintrag leitet die Git-Abhängigkeit von VariantFilter auf das lokale `PluginContracts`-Crate um; dessen Abhängigkeiten `DatabaseContracts` und `PluginAbi` werden über Geschwisterpfade aufgelöst. So entstehen im integrierten Backend-Build keine doppelten Rust-Crate-Identitäten. Eigenständige Builds des VariantFilter-Repositories verwenden weiterhin den unveränderlichen Git-Pin. Die Root-`Cargo.lock` ist die einzige Lockdatei für den kombinierten Backend-Root-Workspace.
 
 ## 9. Quellcode-Referenzen
 

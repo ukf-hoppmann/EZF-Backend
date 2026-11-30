@@ -3,7 +3,7 @@
 > Quellstand: 9. November 2026. Dieses Dokument beschreibt die aktuelle Rocket-API und das dynamische Plugin-Routing im Repository.
 
 
-> **Dependency-Quellstrategie:** Das verschachtelte Submodul `Plugin-Platform/Plugin-SDK` und die unveränderliche Git-Revision in `Plugins/VariantFilter` zeigen beide auf `f7ba132b2da273675d695984d947644cbb5a1d96`. Das Root-`Cargo.toml` patcht die SDK-Git-URL auf das lokale `PluginContracts`-Crate. Dessen Abhängigkeiten `DatabaseContracts` und `PluginAbi` sind lokale Geschwisterpfade; damit löst der Backend-Root-Dependency-Graph jedes SDK-Crate nur einmal auf. Die Root-`Cargo.lock` ist die einzige maßgebliche Lockdatei des Backend-Workspaces.
+> **Dependency-Quellstrategie:** Das verschachtelte Submodul `Plugin-Platform/Plugin-SDK` und die unveränderliche Git-Revision in `Plugins/VariantFilter` zeigen beide auf `2c33855c2c217c020188aff2a483ff489b138c57`. Das Root-`Cargo.toml` patcht die SDK-Git-URL auf das lokale `PluginContracts`-Crate. Dessen Abhängigkeiten `DatabaseContracts` und `PluginAbi` sind lokale Geschwisterpfade; damit löst der Backend-Root-Dependency-Graph jedes SDK-Crate nur einmal auf. Die Root-`Cargo.lock` ist die einzige maßgebliche Lockdatei des Backend-Workspaces.
 
 ## 1. Architekturgrenze
 
@@ -76,7 +76,7 @@ Die aktuelle `PLUGIN_CONTRACT_VERSION` ist **11**. Davon unabhängig sind:
 
 - `PLUGIN_ABI_VERSION_V2 = 2` – binäre Dynamic-Library-ABI;
 - PluginIpc-Protokollversion `1.0` – Nachrichtenframing zwischen Host und Worker;
-- SDK-Cargo-Paketversion `1.0.3` – Paketmetadaten.
+- SDK-Cargo-Paketversion `1.0.5` – Paketmetadaten.
 
 Ein Manifest enthält Plugin-Namen, Plugin-Paketversion, `PluginKind` (`Domain` oder `DataSource`) und Endpoint-Descriptors. Ein Descriptor enthält mindestens eine stabile ID, HTTP-Methode, Pfad, Response-Medientyp und Metadaten zur Verarbeitung von Request-Body/Query sowie zur OpenAPI-Erzeugung. Der Katalog validiert Contract-Version, normalisierte Pfade, doppelte Plugin-Namen, Endpoint-IDs und Kollisionen aus HTTP-Methode plus Pfad.
 

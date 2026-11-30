@@ -7,8 +7,9 @@ rev = "781fb71ab77fd3dd57b828e4af38a0487652ef41"
 PluginContracts = { path = "Plugin-Platform/Plugin-SDK/PluginContracts" }
 
 [workspace]
-exclude = ["Plugin-Platform"]
+exclude = ["Plugin-Platform", "odbc-rs"]
 members = [
+	"ApplicationConfig",
 	"UserApi",
 	"UseCases",
 	"BackendSrv",
@@ -18,7 +19,6 @@ members = [
     "Plugins/ProcessTracker",
 	"Plugins/Database/MolgenDB",
 	"Plugin-Platform/PluginWorker",
-	"odbc-rs",
 	"welds",
 	"welds-macros",
 	"welds-connections"
