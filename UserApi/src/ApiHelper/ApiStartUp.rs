@@ -147,7 +147,7 @@ pub fn prepareRocketConfig() -> Config {
 pub fn startApi(
     swagger: bool,
     app_state: AppState
-) -> Result<thread::JoinHandle<()>, ApiStartupError> {
+) -> Result<thread::JoinHandle<Result<(), rocket::Error>>, ApiStartupError> {
     let config = prepareRocketConfig();
     let thread_name = "EZFService".to_owned();
     let main_config = app_state.config().clone();
@@ -253,12 +253,16 @@ pub fn startApi(
 
             runtime.block_on(async move {
                 match preapreRocketRestApi(swagger, config, routes_map, app_state).launch().await {
-                    Ok(_) =>
-                        log::info!(target: crate::LOGGER_TARGET, "Rocket API shutdown completed normally"),
-                    Err(error) =>
-                        log::error!(target: crate::LOGGER_TARGET, "Rocket API terminated with an error: {}", error),
+                    Ok(_) => {
+                        log::info!(target: crate::LOGGER_TARGET, "Rocket API shutdown completed normally");
+                        Ok(())
+                    }
+                    Err(error) => {
+                        log::error!(target: crate::LOGGER_TARGET, "Rocket API terminated with an error: {}", error);
+                        Err(error)
+                    }
                 }
-            });
+            })
         })
         .map_err(|error|
             ApiStartupError::RoutePreparation(format!("failed to spawn API thread: {error}"))

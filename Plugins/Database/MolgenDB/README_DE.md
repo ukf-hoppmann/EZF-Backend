@@ -7,7 +7,7 @@
 | Plugin-Typ | `DataSource` |
 | Bibliothekstyp | `cdylib` |
 | ABI | Plugin ABI V2 (`2`) |
-| Manifest-Vertrag | Version `9` |
+| Manifest-Vertrag | Version `11` |
 | HTTP-Endpunkte | 0 |
 | Konkrete Datenbank | Microsoft SQL Server |
 

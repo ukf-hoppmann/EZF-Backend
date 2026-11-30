@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "ApplicationConfig"
-version = "3.5.14"
+version = "3.5.15"
 dependencies = [
  "serde",
  "serde_json",
@@ -12,7 +12,7 @@ dependencies = [
 
 [[package]]
 name = "BackendSrv"
-version = "3.5.14"
+version = "3.5.15"
 dependencies = [
  "ApplicationConfig",
  "Infrastructure",
@@ -42,7 +42,7 @@ dependencies = [
 
 [[package]]
 name = "FilterContracts"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "serde",
  "serde_json",
@@ -50,7 +50,7 @@ dependencies = [
 
 [[package]]
 name = "Infrastructure"
-version = "3.5.14"
+version = "3.5.15"
 dependencies = [
  "ApplicationConfig",
  "DatabaseContracts",
@@ -129,7 +129,7 @@ dependencies = [
 
 [[package]]
 name = "PluginExecutionCore"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "PluginAbi",
  "libloading 0.9.1",
@@ -137,7 +137,7 @@ dependencies = [
 
 [[package]]
 name = "PluginHost"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "DatabaseContracts",
  "PluginAbi",
@@ -153,7 +153,7 @@ dependencies = [
 
 [[package]]
 name = "PluginIpc"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "serde",
  "serde_json",
@@ -194,7 +194,7 @@ dependencies = [
 
 [[package]]
 name = "UseCases"
-version = "3.5.14"
+version = "3.5.15"
 dependencies = [
  "schemars",
  "serde",
@@ -203,7 +203,7 @@ dependencies = [
 
 [[package]]
 name = "UserApi"
-version = "3.5.14"
+version = "3.5.15"
 dependencies = [
  "ApplicationConfig",
  "Infrastructure",
@@ -236,7 +236,7 @@ dependencies = [
 
 [[package]]
 name = "VariantFilter"
-version = "0.13.0"
+version = "0.13.1"
 dependencies = [
  "PluginContracts",
  "base64 0.22.1",
@@ -2883,7 +2883,7 @@ dependencies = [
 
 [[package]]
 name = "odbc"
-version = "3.5.14"
+version = "3.5.15"
 dependencies = [
  "chrono",
  "doc-comment",
@@ -5406,7 +5406,7 @@ dependencies = [
 
 [[package]]
 name = "welds"
-version = "3.5.14"
+version = "3.5.15"
 dependencies = [
  "anyhow",
  "async-std",
@@ -5424,7 +5424,7 @@ dependencies = [
 
 [[package]]
 name = "welds-connections"
-version = "3.5.14"
+version = "3.5.15"
 dependencies = [
  "async-mutex",
  "async-trait",
@@ -5444,7 +5444,7 @@ dependencies = [
 
 [[package]]
 name = "welds-macros"
-version = "3.5.14"
+version = "3.5.15"
 dependencies = [
  "proc-macro2",
  "quote",

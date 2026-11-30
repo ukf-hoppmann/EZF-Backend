@@ -76,8 +76,8 @@
 /// Starts the API server thread and waits for completion.
 ///
 /// Returns:
-/// - `EXIT_SUCCESS` if the API thread exits normally.
-/// - `EXIT_API_START_FAILED` if startup fails or the API thread panics.
+/// - `EXIT_SUCCESS` if the API runtime shuts down normally.
+/// - `EXIT_API_START_FAILED` if startup fails, Rocket returns an error, or the API thread panics.
 
 /// Prints a user-facing error message and optional detailed diagnostics.
 ///
@@ -328,7 +328,11 @@ fn start_api(swagger: bool, config: MainConfig, plugin_host: Arc<PluginHostInsta
     match ApiStartUp::startApi(swagger, app_state) {
         Ok(api_thread) =>
             match api_thread.join() {
-                Ok(()) => EXIT_SUCCESS,
+                Ok(Ok(())) => EXIT_SUCCESS,
+                Ok(Err(error)) => {
+                    eprintln!("API runtime terminated with an error: {error}");
+                    EXIT_API_START_FAILED
+                }
                 Err(_) => {
                     eprintln!("API thread terminated with a panic.");
                     EXIT_API_START_FAILED

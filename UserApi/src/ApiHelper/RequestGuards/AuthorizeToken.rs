@@ -177,7 +177,9 @@ async fn get_process_id(
     let plugin_host = std::sync::Arc::clone(state.plugin_host());
     let response = rocket::tokio::task::spawn_blocking(move || {
         dispatch_permit.mark_task_started();
-        plugin_host.handle_endpoint(request)
+        // This internal endpoint lookup runs against the same startup-loaded API registry
+        // as public HTTP routes. It must not trigger plugin discovery from an auth guard.
+        plugin_host.handle_loaded_endpoint(request)
     }).await;
 
     // Keep the previous authorization behavior for plugin/transport/parse failures: they produce

@@ -704,7 +704,9 @@ impl Handler for PluginEndpointHandler {
             let blocking_schedule_us = blocking_started.elapsed().as_micros();
             dispatch_permit.mark_task_started();
             let plugin_host_started = Instant::now();
-            let result = plugin_host.handle_endpoint(plugin_request);
+            // HTTP routes are built from the startup plugin catalog. Dispatch only to that
+            // loaded registry; request handling must never trigger plugin discovery.
+            let result = plugin_host.handle_loaded_endpoint(plugin_request);
             (result, blocking_schedule_us, plugin_host_started.elapsed().as_micros())
         }).await;
 

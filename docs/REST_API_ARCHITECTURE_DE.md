@@ -103,10 +103,10 @@ Der Ablauf eines dynamischen Plugin-Requests:
 3. Die Route prüft deklarierten Content-Type und Body-Grenze. Das Plugin erhält Raw-Body-Bytes nur innerhalb des deklarierten Limits.
 4. Die Route erstellt `PluginPrincipal` und `PluginEndpointRequest` aus Authentifizierungskontext und HTTP-Metadaten.
 5. Das API-Dispatch-Gate versucht vor dem Start eines Blocking-Tasks ein Permit zu erwerben. Bei voller Kapazität wird sofort abgewiesen, anstatt einen Task zu erzeugen, der nur auf Kapazität wartet.
-6. Der Blocking-Dispatch ruft `PluginHostInstance::handle_endpoint` auf und validiert die Plugin-Response gegen den Descriptor.
+6. Der Blocking-Dispatch ruft `PluginHostInstance::handle_loaded_endpoint` auf und validiert die Plugin-Response gegen den Descriptor. Dieser Pfad verwendet ausschließlich die beim Startup geladene Registry und startet keine Plugin-Discovery.
 7. Die neutrale Response wird in eine Rocket-HTTP-Response übersetzt.
 
-Der Routenadapter liegt in `UserApi/src/RestApi/DynamicApi/mod.rs`. Statische Authentifizierungs- und Routenlogik liegt in `UserApi/src/RestApi/StaticApi/mod.rs` und `UserApi/src/ApiHelper/RequestGuards/`.
+Der Routenadapter liegt in `UserApi/src/RestApi/DynamicApi/mod.rs`. Statische Authentifizierungs- und Routenlogik liegt in `UserApi/src/RestApi/StaticApi/mod.rs` und `UserApi/src/ApiHelper/RequestGuards/`. Auch der interne Prozess-Lookup im Authorization-Guard und Backend-Operationen wie der Dataset-Transfer verwenden `handle_loaded_endpoint`; kein Request-Ausführungspfad startet Plugin-Discovery.
 
 ### API-Dispatch-Kapazität versus Runtime-Kapazität
 
