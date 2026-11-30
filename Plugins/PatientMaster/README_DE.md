@@ -7,7 +7,7 @@
 | Plugin-Typ | `Domain` |
 | Bibliothekstyp | `cdylib` |
 | ABI | Plugin ABI V2 (`2`) |
-| Manifest-Vertrag | Version `9` |
+| Manifest-Vertrag | Version `11` |
 | Manifest-Endpunkte | 3 |
 
 `PatientMaster` ist der fachliche Eigentümer des Patientenstammdaten-Verhaltens in diesem Repository. Es besitzt die Use Cases für Patientenliste, Patientenzähler und Patientenpersistierung einschließlich Patientendomänen-Typen, Filtersemantik, SQL-Adapter-Assets und Endpoint-Vertrag. Diese Use Cases sind im Plugin `Plugins/PatientMaster` implementiert und nicht Bestandteil der generischen `UseCases`-Crate.
@@ -73,11 +73,9 @@ Der tatsächliche `persistPatient`-Handler erwartet folgende Struktur:
 
 Das Objekt `patient_core` entspricht `PatientCore`. Seine Felder sind `id`, `first_name`, `last_name`, `primary_hospital_id`, `date_of_birth`, `sex` sowie die optionale Response-seitige Eigenschaft `identifiers`. `identifiers` ist mit `skip_deserializing` markiert; es wird im Leseweg der Patientenliste befüllt und nicht aus diesem Persistenz-Payload übernommen. Das Sex-Enum wird als `u`, `m` oder `f` serialisiert.
 
-## Wichtige Abweichung zwischen Manifest und Handler
+## Konsistenz zwischen Manifest und Handler
 
-Der aktuelle Manifest-Builder in `src/Api/mod.rs` verwendet für `/persistPatient` `.request_body_description(...)` und `.request_body_example(...)`. Das Beispiel wird jedoch aus einem lokalen `LoadRequest { patient_ids: Vec<Uuid> }` erzeugt. Der tatsächlich ausgeführte Handler deserialisiert diesen Typ nicht, sondern `Entities::PatientWrapper::WrapupPatient` (`is_new` plus `patient_core`).
-
-**Für Clients und Tests ist die oben gezeigte `WrapupPatient`-Struktur das tatsächliche Implementierungsverhalten.** Die Request-Body-Beschreibung und das Beispiel im Manifest sind veraltet und sollten vor Nutzung der generierten OpenAPI-Beispiele im Quellcode korrigiert werden. Diese README wiederholt das veraltete Beispiel nicht als ausführbaren Vertrag.
+Der Manifest-Builder in `src/Api/mod.rs` deklariert `/persistPatient` mit einer Request-Body-Beschreibung und einem Beispiel, das aus demselben Typ `Entities::PatientWrapper::WrapupPatient` erzeugt wird, den auch der Handler deserialisiert. Ein Manifest-Vertragstest prüft, dass sich das veröffentlichte Beispiel weiterhin als `WrapupPatient` deserialisieren lässt.
 
 ## Domänen- und Application-Modell
 

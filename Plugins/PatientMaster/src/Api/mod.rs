@@ -28,9 +28,7 @@ use PluginContracts::ApiContract::{
     PluginManifest,
     post,
 };
-use serde::{ Deserialize, Serialize };
 use serde_json::{ json, Value };
-use uuid::Uuid;
 
 use crate::{
     Adapters::{
@@ -45,7 +43,10 @@ use crate::{
         patient_row_count::{ GetPatientRowCountRequest, get_patient_row_count_with },
         persist_patient::{ PersistPatientRequest, persist_patient_with },
     },
-    Entities::{ PatientWrapper::WrapupPatient },
+    Entities::{
+        PatientCore::{ PatientCore, Sex },
+        PatientWrapper::WrapupPatient,
+    },
 };
 
 const TITLE: &str = "Working patient master data";
@@ -66,17 +67,18 @@ impl std::fmt::Display for UriQueryKey {
     }
 }
 
-#[derive(Default, Debug, Deserialize, Serialize)]
-struct LoadRequest {
-    patient_ids: Vec<Uuid>,
-}
-
-fn load_patient_data_request_example() -> Value {
-    json!(LoadRequest {
-        patient_ids: vec![
-            Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap(),
-            Uuid::parse_str("00000000-0000-0000-0000-000000000002").unwrap()
-        ],
+fn persist_patient_request_example() -> Value {
+    json!(WrapupPatient {
+        isNew: true,
+        patient: PatientCore {
+            id: Some("00000000-0000-0000-0000-000000000001".to_owned()),
+            first_name: "Ada".to_owned(),
+            last_name: "Example".to_owned(),
+            primary_hospital_id: "hospital-id".to_owned(),
+            date_of_birth: json!("1980-01-01"),
+            sex: Sex::Female,
+            identifiers: None,
+        },
     })
 }
 
@@ -287,9 +289,9 @@ pub(crate) fn manifest() -> PluginManifest {
         )
             .authenticated_only()
             .request_body_description(
-                "A typed LoadRequest payload containing the patient IDs to be persisted"
+                "A WrapupPatient payload containing the is_new flag and the patient_core object"
             )
-            .request_body_example(load_patient_data_request_example())
+            .request_body_example(persist_patient_request_example())
     ];
 
     manifest
@@ -488,6 +490,31 @@ mod response_contract_tests {
                     PluginContracts::ApiContract::PluginEndpointAuthorization::AuthenticatedOnly
             )
         );
+    }
+
+    #[test]
+    fn persist_patient_manifest_example_matches_the_handler_request_type() {
+        let manifest = manifest();
+        let endpoint = manifest.endpoints
+            .iter()
+            .find(|endpoint| endpoint.path == "/persistPatient")
+            .expect("persistPatient endpoint must be declared");
+        let example = endpoint.request_body
+            .as_ref()
+            .and_then(|body| body.example.clone())
+            .expect("persistPatient request body example must be declared");
+
+        let parsed: WrapupPatient = serde_json::from_value(example.clone())
+            .expect("manifest example must deserialize as WrapupPatient");
+        assert!(parsed.isNew);
+        assert_eq!(parsed.patient.id.as_deref(), Some("00000000-0000-0000-0000-000000000001"));
+        assert_eq!(parsed.patient.first_name, "Ada");
+        assert_eq!(parsed.patient.last_name, "Example");
+        assert_eq!(parsed.patient.primary_hospital_id, "hospital-id");
+        assert_eq!(parsed.patient.date_of_birth, json!("1980-01-01"));
+        assert_eq!(parsed.patient.sex, Sex::Female);
+        assert_eq!(example["is_new"], true);
+        assert!(example.get("patient_ids").is_none());
     }
 
     #[test]

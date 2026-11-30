@@ -7,7 +7,7 @@
 | Plugin kind | `Domain` |
 | Library type | `cdylib` |
 | ABI | Plugin ABI V2 (`2`) |
-| Manifest contract | version `9` |
+| Manifest contract | version `11` |
 | Manifest endpoints | 3 |
 
 `PatientMaster` is the fachlicher Eigentümer of patient master-data behavior in this repository. It owns patient-list, patient-row-count and patient-persistence use cases, their patient-domain types, filter semantics, SQL adapter assets and endpoint contract. These use cases are implemented in the `Plugins/PatientMaster` plugin; they are not part of the generic `UseCases` crate.
@@ -73,11 +73,9 @@ The actual `persistPatient` handler expects the following shape:
 
 The `patient_core` object is `PatientCore`. The fields are `id`, `first_name`, `last_name`, `primary_hospital_id`, `date_of_birth`, `sex` and optional response-side `identifiers`. `identifiers` is marked `skip_deserializing`; it is populated by the patient-list read path rather than accepted from this persistence payload. The sex enum serializes as `u`, `m` or `f`.
 
-## Important manifest/handler mismatch
+## Manifest and handler request-body consistency
 
-The current manifest builder in `src/Api/mod.rs` calls `.request_body_description(...)` and `.request_body_example(...)` for `/persistPatient`; both describe a `LoadRequest { patient_ids: Vec<Uuid> }` payload. The executed handler does not deserialize that type: it deserializes `Entities::PatientWrapper::WrapupPatient` (`is_new` plus `patient_core`).
-
-**For clients and tests, the handler's `WrapupPatient` shape above is the actual implementation behavior.** The manifest request-body description/example is stale and should be corrected in source before relying on generated OpenAPI examples. This README intentionally does not repeat the stale example as if it were executable.
+The manifest builder in `src/Api/mod.rs` declares `/persistPatient` with a request-body description and example generated from the same `Entities::PatientWrapper::WrapupPatient` type that the handler deserializes. A manifest contract test checks that the published example remains deserializable as `WrapupPatient`.
 
 ## Domain and application model
 

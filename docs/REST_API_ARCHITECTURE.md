@@ -103,10 +103,10 @@ For a dynamic plugin route, the effective request sequence is:
 3. The route checks the endpoint's declared content type and body limit. The plugin receives raw body bytes only within the declared bound.
 4. The route builds `PluginPrincipal` and `PluginEndpointRequest` from the authenticated context and HTTP request metadata.
 5. The API dispatch admission gate tries to acquire a permit before starting a blocking task. Saturation is rejected immediately rather than spawning a task that waits for capacity.
-6. The blocking dispatch calls `PluginHostInstance::handle_endpoint` and validates the plugin response against the descriptor.
+6. The blocking dispatch calls `PluginHostInstance::handle_loaded_endpoint` and validates the plugin response against the descriptor. This path uses the startup-loaded registry only; it does not initiate plugin discovery.
 7. The neutral response is translated into a Rocket HTTP response.
 
-The route adapter is in `UserApi/src/RestApi/DynamicApi/mod.rs`. Static authentication and routing code is in `UserApi/src/RestApi/StaticApi/mod.rs` and `UserApi/src/ApiHelper/RequestGuards/`.
+The route adapter is in `UserApi/src/RestApi/DynamicApi/mod.rs`. Static authentication and routing code is in `UserApi/src/RestApi/StaticApi/mod.rs` and `UserApi/src/ApiHelper/RequestGuards/`. The authorization guard's internal process lookup and backend operations such as dataset transfer also use `handle_loaded_endpoint`; no request-execution path invokes plugin discovery.
 
 ### API dispatch admission versus runtime admission
 

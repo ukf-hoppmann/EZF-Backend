@@ -83,7 +83,9 @@ fn execute(
     request: PluginEndpointRequest,
     fallback_message: &str
 ) -> Result<(), String> {
-    match plugin_host.handle_endpoint(request) {
+    // Backend services use the registry loaded during startup. They must not
+    // trigger plugin discovery as a side effect of an import/export operation.
+    match plugin_host.handle_loaded_endpoint(request) {
         Ok(response) if (200..300).contains(&response.status) => Ok(()),
         Ok(response) => Err(format_plugin_failure(&response, fallback_message)),
         Err(error) => {

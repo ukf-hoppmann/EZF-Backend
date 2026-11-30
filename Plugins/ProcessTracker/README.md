@@ -7,8 +7,8 @@
 | Plugin kind | `Domain` |
 | Library type | `cdylib` |
 | ABI | Plugin ABI V2 (`2`) |
-| Manifest contract | version `9` |
-| Manifest endpoints | 14 (all 14 are in the API startup-required route list) |
+| Manifest contract | version `11` |
+| Manifest endpoints | 14 (registered from the plugin manifest) |
 
 `ProcessTracker` owns the process/form domain capability: process templates, patient process instances, form trees and fields, process-oriented patient views, dataset import/export, and form persistence. It is a Domain plugin, not a Rocket service and not a database-driver plugin.
 
@@ -43,7 +43,7 @@ The adapters' `Molgen*` names describe the current SQL/data-source implementatio
 
 ## Public endpoint manifest
 
-The manifest is built in `src/Api/mod.rs` by `manifest()` and consumed by `PluginHost`/`UserApi` to generate the actual Rocket routes and OpenAPI entries.
+The manifest is built in `src/Api/manifest.rs` by `manifest()` and consumed by `PluginHost`/`UserApi` to generate the actual Rocket routes and OpenAPI entries.
 
 | Method | Path | Contract summary |
 |---|---|---|
@@ -64,26 +64,11 @@ The manifest is built in `src/Api/mod.rs` by `manifest()` and consumed by `Plugi
 
 The manifest exposes the business fields as direct URL query parameters, matching the handler behavior. The two tree endpoints also use direct query parameters (`pid`, and optional `includeInactives` for the process-definition tree). `getProcessListById` requires `pid` only for patient-process lists (`template=false`); it is omitted for template lists. For backwards compatibility, handlers that previously accepted `query=<encoded business query>` continue to accept legacy wrappers, including historical outer parameter names and an additional URL-encoding layer. Query values retain their original case (notably file-system paths and field option names); parameter names are matched case-insensitively. `importDataset` is query-based and does not consume a request body.
 
-### Startup-required routes
+### Application startup readiness
 
-`UserApi/src/ApiHelper/ApiStartUp.rs` currently requires these 14 ProcessTracker routes for application readiness:
+Application startup does not maintain a fixed list of required ProcessTracker routes. `UserApi` evaluates the active Domain API snapshot provided by `PluginHostInstance`: it reports the active endpoint registrations, detects missing route registrations, and checks the health of the plugins that own those endpoints. Startup API readiness requires a non-empty snapshot, no missing route registrations and healthy owners for the active Domain API set.
 
-- `GET /getTreeByProcessId`
-- `GET /getTreeByProcessValueId`
-- `GET /getProcessListById`
-- `GET /getProcessById`
-- `GET /getFormById`
-- `GET /getRecursiveFormById`
-- `GET /getFieldExtension`
-- `GET /getViewByProcessIdRowCount`
-- `GET /getViewByProcessId`
-- `GET /exportDataset`
-- `POST /importDataset`
-- `POST /persistProcessTemplate`
-- `POST /persistProcessForm`
-- `POST /persistRecursiveProcessForm`
-
-Both tree routes are included in the startup-required list. The startup gate resolves route ownership by method/path in the plugin catalog rather than by checking the plugin name.
+The 14 routes in the ProcessTracker manifest are therefore not duplicated in a separate ProcessTracker-specific startup-required list. Both tree endpoints are registered independently and participate in readiness as part of the active Domain API snapshot.
 
 ## Layer and source layout
 
@@ -93,7 +78,18 @@ Plugins/ProcessTracker/
 ├── sql/                         # Embedded query and persistence scripts
 └── src/
     ├── lib.rs                   # IPlugin, host capability capture, ABI export
-    ├── Api/mod.rs               # Manifest, endpoint dispatch, parsing and response mapping
+    ├── Api/
+    │   ├── mod.rs               # API entry point and stable endpoint-ID dispatch
+    │   ├── common.rs            # Shared query parsing, validation and response helpers
+    │   ├── manifest.rs          # Plugin manifest and published request examples
+    │   ├── handlers/            # Endpoint handlers grouped by responsibility
+    │   │   ├── trees.rs
+    │   │   ├── processes.rs
+    │   │   ├── forms.rs
+    │   │   ├── views.rs
+    │   │   ├── datasets.rs
+    │   │   └── persistence.rs
+    │   └── tests.rs             # API contract and behavior tests
     ├── Application/             # Use cases and source traits
     ├── Entities/                # Process, form, field and view models
     ├── Adapters/
@@ -137,5 +133,5 @@ Use the platform-specific library suffix (`.so`, `.dylib` or `.dll`). Scenario a
 
 - The current plugin package version is `2.0.4`; the logical manifest contract is SDK contract version `11`; the binary ABI remains version `2`.
 - `GET /exportDataset` declares required `path` and optional `template`. `POST /importDataset` declares required `data` and optional `template`; it does not consume or deserialize a request body.
-- `GET /getTreeByProcessId` and `GET /getTreeByProcessValueId` are registered as separate manifest routes and both are required by the startup-readiness gate.
+- `GET /getTreeByProcessId` and `GET /getTreeByProcessValueId` are separate manifest routes. Readiness is evaluated through the active Domain API snapshot, not through a hard-coded ProcessTracker route list.
 - ProcessTracker is the fachliche Eigentümer of process/form tracking behavior; it consumes patient identity through identifiers/principal data but does not become the owner of patient master data.
