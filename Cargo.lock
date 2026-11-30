@@ -162,7 +162,7 @@ dependencies = [
 
 [[package]]
 name = "PluginWorker"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "DatabaseContracts",
  "PluginAbi",
