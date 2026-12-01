@@ -15,6 +15,7 @@ use std::{ collections::BTreeMap, env, path::PathBuf, time::Duration };
 const MAX_PLUGIN_TIMEOUT_MS: u64 = 10 * 60 * 1_000;
 const MAX_PLUGIN_WORKER_THREADS: usize = 128;
 const MAX_PLUGIN_PROCESS_WORKERS: usize = 16;
+const MAX_PLUGIN_PROCESS_CAPABILITY_REQUESTS_PER_CALL: usize = 16_384;
 const MAX_PLUGIN_CONCURRENT_CALLS: usize = 4_096;
 const MAX_PLUGIN_QUEUE_CAPACITY: usize = 4_096;
 
@@ -118,6 +119,11 @@ fn process_executor_config_from_environment() -> Result<ProcessExecutorConfig, S
         100,
         15_000
     );
+    config.max_capability_requests_per_call = bounded_usize(
+        "EZF_PLUGIN_PROCESS_MAX_CAPABILITY_REQUESTS_PER_CALL",
+        config.max_capability_requests_per_call as usize,
+        MAX_PLUGIN_PROCESS_CAPABILITY_REQUESTS_PER_CALL
+    ) as u32;
 
     if let Some(raw) = env::var_os("EZF_PLUGIN_SANDBOX_PROFILES") {
         config.sandbox.require_per_plugin_profile = true;

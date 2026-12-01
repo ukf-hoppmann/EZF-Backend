@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "ApplicationConfig"
-version = "3.5.16"
+version = "3.5.17"
 dependencies = [
  "serde",
  "serde_json",
@@ -12,7 +12,7 @@ dependencies = [
 
 [[package]]
 name = "BackendSrv"
-version = "3.5.16"
+version = "3.5.17"
 dependencies = [
  "ApplicationConfig",
  "Infrastructure",
@@ -43,7 +43,7 @@ dependencies = [
 
 [[package]]
 name = "FilterContracts"
-version = "1.0.9"
+version = "1.0.10"
 dependencies = [
  "serde",
  "serde_json",
@@ -51,7 +51,7 @@ dependencies = [
 
 [[package]]
 name = "Infrastructure"
-version = "3.5.16"
+version = "3.5.17"
 dependencies = [
  "ApplicationConfig",
  "DatabaseContracts",
@@ -130,7 +130,7 @@ dependencies = [
 
 [[package]]
 name = "PluginExecutionCore"
-version = "1.0.9"
+version = "1.0.10"
 dependencies = [
  "PluginAbi",
  "libloading 0.9.1",
@@ -138,7 +138,7 @@ dependencies = [
 
 [[package]]
 name = "PluginHost"
-version = "1.0.9"
+version = "1.0.10"
 dependencies = [
  "DatabaseContracts",
  "PluginAbi",
@@ -154,7 +154,7 @@ dependencies = [
 
 [[package]]
 name = "PluginIpc"
-version = "1.0.9"
+version = "1.0.10"
 dependencies = [
  "serde",
  "serde_json",
@@ -195,7 +195,7 @@ dependencies = [
 
 [[package]]
 name = "UseCases"
-version = "3.5.16"
+version = "3.5.17"
 dependencies = [
  "schemars",
  "serde",
@@ -204,7 +204,7 @@ dependencies = [
 
 [[package]]
 name = "UserApi"
-version = "3.5.16"
+version = "3.5.17"
 dependencies = [
  "ApplicationConfig",
  "Infrastructure",
@@ -5325,7 +5325,7 @@ dependencies = [
 
 [[package]]
 name = "welds"
-version = "3.5.16"
+version = "3.5.17"
 dependencies = [
  "anyhow",
  "async-std",
@@ -5343,7 +5343,7 @@ dependencies = [
 
 [[package]]
 name = "welds-connections"
-version = "3.5.16"
+version = "3.5.17"
 dependencies = [
  "async-mutex",
  "async-trait",
@@ -5363,7 +5363,7 @@ dependencies = [
 
 [[package]]
 name = "welds-macros"
-version = "3.5.16"
+version = "3.5.17"
 dependencies = [
  "proc-macro2",
  "quote",
