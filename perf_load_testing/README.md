@@ -116,23 +116,30 @@ aus der Umgebung gelesen; Änderungen erfordern daher einen Neustart des Backend
 
 | Variable | Default | Bedeutung |
 |---|---:|---|
-| `EZF_PLUGIN_WORKER_THREADS` | `16` | Anzahl persistenter OS-Threads, die Plugin-Code gleichzeitig ausführen können |
+| `EZF_PLUGIN_WORKER_THREADS` | `16` | Anzahl persistenter Host-Threads, die Plugin-Aufrufe dispatchen können |
+| `EZF_PLUGIN_PROCESS_WORKERS` | `1` | Anzahl unabhängiger PluginWorker-Prozesse je Plugin; nur im `process`-Modus relevant (1–16) |
 | `EZF_PLUGIN_MAX_CONCURRENT_CALLS` | `32` | Maximale Zahl zugelassener Aufrufe insgesamt, einschließlich laufender und wartender Aufrufe |
 | `EZF_PLUGIN_QUEUE_CAPACITY` | `24` | Maximale Zahl zusätzlicher Jobs, die auf Worker warten dürfen; volle Queue führt zu kontrollierter Ablehnung |
 
-Alle drei Werte sind pro Plugin zu verstehen. 16 Worker ist der aktuelle Arbeitsdefault aus dem gemessenen Lasttest, aber keine universell optimale Dimensionierung; auf dem Zielsystem erneut validieren. Ein sinnvoller erster Test ist beispielsweise:
+Alle vier Werte gelten pro Plugin. Im `in_process`-Modus begrenzt `min(worker_threads, max_concurrent_calls)` die effektive Parallelität. Im `process`-Modus gilt zusätzlich `process_worker_count`: Jeder Prozess führt weiterhin genau einen Top-Level-IPC-Aufruf gleichzeitig aus. Die effektive Parallelität ist daher `min(worker_threads, max_concurrent_calls, process_worker_count)` (bei teilweise ausgefallenem Pool mit der Zahl der noch lebenden Prozesse). 16 Host-Threads ist der aktuelle Arbeitsdefault aus dem gemessenen Lasttest, aber keine universell optimale Dimensionierung; auf dem Zielsystem erneut validieren. Ein sinnvoller erster Test ist beispielsweise:
 
 ```bash
+export EZF_PLUGIN_EXECUTOR=process
 export EZF_PLUGIN_WORKER_THREADS=16
+export EZF_PLUGIN_PROCESS_WORKERS=4
 export EZF_PLUGIN_MAX_CONCURRENT_CALLS=32
 export EZF_PLUGIN_QUEUE_CAPACITY=24
 # Backend mit dieser Umgebung starten bzw. neu starten.
 ```
 
 `MAX_CONCURRENT_CALLS` kann bewusst kleiner als `WORKER_THREADS + QUEUE_CAPACITY` gewählt werden,
-um die Gesamtzahl laufender plus wartender Aufrufe enger zu begrenzen. Eine zu kleine Queue kann
-bei Bursts früh zu HTTP 503 führen; eine sehr große Queue erhöht Wartezeit und belegten Speicher,
-ohne den Durchsatz der Worker zu erhöhen.
+um die Gesamtzahl laufender plus wartender Aufrufe enger zu begrenzen. Prozess-Pooling startet
+mehrere unabhängige Plugin-Instanzen. Deshalb werden Session-gebundene Requests innerhalb eines
+Prozesses gehalten; Prozess-lokale globale Zustände werden dagegen nicht zwischen Instanzen
+synchronisiert. Plugins mit globalem mutablem Zustand oder nicht-idempotenten Startup-/Unload-
+Nebenwirkungen müssen vor einer Erhöhung auf Pooling geprüft werden. Der Standard bleibt deshalb
+bei einem Prozess. Eine zu kleine Queue kann bei Bursts früh zu HTTP 503 führen; eine sehr große
+Queue erhöht Wartezeit und belegten Speicher, ohne den Durchsatz der Worker zu erhöhen.
 
 ## PersistPatient
 

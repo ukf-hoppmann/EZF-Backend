@@ -222,7 +222,7 @@ pub fn startApi(
 
     let catalog = plugin_host.plugin_catalog();
     log::info!(target: crate::LOGGER_TARGET, "{}", format!(
-        "Plugin startup completed: api_loaded={}, database_loaded={}, skipped={}, optional_failures={}, api_readiness=ready, database_probe=deferred_to_readyz, call_timeout={:?}, unload_timeout={:?}, worker_threads={}, max_concurrent_calls={}, queue_capacity={}",
+        "Plugin startup completed: api_loaded={}, database_loaded={}, skipped={}, optional_failures={}, api_readiness=ready, database_probe=deferred_to_readyz, call_timeout={:?}, unload_timeout={:?}, worker_threads={}, process_worker_count={}, max_concurrent_calls={}, queue_capacity={}",
         plugin_report.loaded_count(),
         database_plugins_loaded,
         plugin_report.skipped_already_loaded.len(),
@@ -230,6 +230,7 @@ pub fn startApi(
         plugin_runtime_config.call_timeout,
         plugin_runtime_config.unload_timeout,
         plugin_runtime_config.worker_threads,
+        plugin_runtime_config.process_worker_count,
         plugin_runtime_config.max_concurrent_calls,
         plugin_runtime_config.queue_capacity
     ));
@@ -401,11 +402,14 @@ impl Fairing for ApiLifecycle {
                     for plugin in state.plugin_host().plugin_health() {
                         log::info!(
                             target: crate::LOGGER_TARGET,
-                            "PLUGIN_HOST_SNAPSHOT component={} state={:?} executor={} worker_pid={} active_calls={} queued_jobs={} running_workers={} worker_threads={} max_concurrent_calls={} max_parallel_plugin_calls={} queue_capacity={} total_calls={} completed_calls={} failed_calls={} rejected_calls={} timed_out_calls={} timed_out_active_calls={}",
+                            "PLUGIN_HOST_SNAPSHOT component={} state={:?} executor={} worker_pid={} worker_pids={:?} worker_process_count={} live_worker_process_count={} active_calls={} queued_jobs={} running_workers={} worker_threads={} max_concurrent_calls={} max_parallel_plugin_calls={} queue_capacity={} total_calls={} completed_calls={} failed_calls={} rejected_calls={} timed_out_calls={} timed_out_active_calls={}",
                             plugin.name,
                             plugin.state,
                             plugin.executor.as_str(),
                             plugin.worker_pid.map(|pid| pid.to_string()).unwrap_or_else(|| "none".to_owned()),
+                            plugin.worker_pids,
+                            plugin.worker_process_count,
+                            plugin.live_worker_process_count,
                             plugin.active_calls,
                             plugin.queued_jobs,
                             plugin.running_workers,
@@ -439,22 +443,30 @@ impl Fairing for ApiLifecycle {
         let health = plugin_host.plugin_health();
         let process_workers = health
             .iter()
-            .filter(|plugin| plugin.worker_pid.is_some())
-            .count();
+            .map(|plugin| plugin.live_worker_process_count)
+            .sum::<usize>();
+        let configured_process_workers = health
+            .iter()
+            .map(|plugin| plugin.worker_process_count)
+            .sum::<usize>();
         log::info!(
             target: crate::LOGGER_TARGET,
-            "PLUGIN_SHUTDOWN_BEGIN registered_plugins={} process_workers={}",
+            "PLUGIN_SHUTDOWN_BEGIN registered_plugins={} live_process_workers={} configured_process_workers={}",
             health.len(),
             process_workers,
+            configured_process_workers,
         );
         for plugin in &health {
-            if let Some(worker_pid) = plugin.worker_pid {
+            for (worker_index, worker_pid) in plugin.worker_pids.iter().enumerate() {
                 log::info!(
                     target: crate::LOGGER_TARGET,
-                    "PLUGIN_WORKER_SHUTDOWN_BEGIN component={} executor={} worker_pid={} state={:?}",
+                    "PLUGIN_WORKER_SHUTDOWN_BEGIN component={} executor={} worker_index={} worker_pid={} live_workers={} configured_workers={} state={:?}",
                     plugin.name,
                     plugin.executor.as_str(),
+                    worker_index,
                     worker_pid,
+                    plugin.live_worker_process_count,
+                    plugin.worker_process_count,
                     plugin.state,
                 );
             }

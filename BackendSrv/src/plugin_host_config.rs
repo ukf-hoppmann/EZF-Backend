@@ -14,6 +14,7 @@ use std::{ collections::BTreeMap, env, path::PathBuf, time::Duration };
 
 const MAX_PLUGIN_TIMEOUT_MS: u64 = 10 * 60 * 1_000;
 const MAX_PLUGIN_WORKER_THREADS: usize = 128;
+const MAX_PLUGIN_PROCESS_WORKERS: usize = 16;
 const MAX_PLUGIN_CONCURRENT_CALLS: usize = 4_096;
 const MAX_PLUGIN_QUEUE_CAPACITY: usize = 4_096;
 
@@ -83,6 +84,11 @@ fn runtime_config_from_environment() -> PluginRuntimeConfig {
             "EZF_PLUGIN_WORKER_THREADS",
             defaults.worker_threads,
             MAX_PLUGIN_WORKER_THREADS
+        ),
+        process_worker_count: bounded_usize(
+            "EZF_PLUGIN_PROCESS_WORKERS",
+            defaults.process_worker_count,
+            MAX_PLUGIN_PROCESS_WORKERS
         ),
         max_concurrent_calls: bounded_usize(
             "EZF_PLUGIN_MAX_CONCURRENT_CALLS",
