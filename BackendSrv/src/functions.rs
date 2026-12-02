@@ -67,6 +67,7 @@
 
 /// Returns the current UTC timestamp formatted as `YYYY-MM-DDTHH:MM:SS UTC`.
 use crate::args::Args;
+use crate::plugin_runtime;
 use UseCases::{
     DataTransfer::Application::service::DatasetTransferService,
     UserIdentity::Domain::UserCore::UserCore,
@@ -110,7 +111,7 @@ pub(crate) fn create_system_user(
         api_key: None,
     };
 
-    load_database_plugins_for_cli(&plugin_host, "system-user provisioning")?;
+    plugin_runtime::ensure_database_plugin_for_cli(&plugin_host, "system-user provisioning")?;
 
     let user_service = Infrastructure::UserIdentity::build_service_with_host(
         Arc::clone(&plugin_host)
@@ -135,21 +136,24 @@ pub(crate) fn export_files(
         );
     };
 
-    let plugin_path = plugin_host.config().plugin_root.to_string_lossy().into_owned();
-    let _ = plugin_host
-        .load_plugins_with_policy(
-            &plugin_path,
-            PluginHost::PluginHostInstance::PluginLoadPolicy::optional_all()
+    // Register the DataSource provider before Domain plugins; shutdown also uses manifest kinds
+    // so this remains safe when an earlier CLI action has already loaded part of the catalog.
+    if
+        let Err(error) = plugin_runtime::ensure_database_plugin_for_cli(
+            &plugin_host,
+            "dataset export"
         )
-        .map(|_| ())
-        .map_err(|error| {
-            log::error!(target: crate::LOGGER_TARGET, "Failed to load plugins from '{}': {}", plugin_path, error);
-        })
-        .unwrap_or(());
-
-    if let Err(error) = load_database_plugins_for_cli(&plugin_host, "dataset export") {
+    {
         return Some(make_error("Failed to load database plugin for export.", Some(&error)));
     }
+
+    let _ = plugin_runtime
+        ::load_domain_plugins(&plugin_host)
+        .map(|_| ())
+        .map_err(|error| {
+            log::error!(target: crate::LOGGER_TARGET, "Failed to load Domain plugins for dataset export: {}", error);
+        })
+        .unwrap_or(());
 
     let dataset_transfer = Infrastructure::DataTransfer::build_service_with_host(
         Arc::clone(&plugin_host)
@@ -178,9 +182,11 @@ pub(crate) fn import_files(
         return Ok(());
     }
 
-    load_database_plugins_for_cli(&plugin_host, "dataset import").map_err(|error| {
-        make_error("Failed to load database plugin for import.", Some(&error))
-    })?;
+    plugin_runtime
+        ::ensure_database_plugin_for_cli(&plugin_host, "dataset import")
+        .map_err(|error| {
+            make_error("Failed to load database plugin for import.", Some(&error))
+        })?;
 
     let dataset_transfer = Infrastructure::DataTransfer::build_service_with_host(
         Arc::clone(&plugin_host)
@@ -201,25 +207,13 @@ pub(crate) fn import_files(
     Ok(())
 }
 
-/// CLI database operations are standalone entry points and therefore initialize the database
-/// capability explicitly. API request paths only verify that startup already loaded it.
-fn load_database_plugins_for_cli(
-    plugin_host: &PluginHostInstance,
-    operation: &str
-) -> Result<(), String> {
-    plugin_host
-        .load_database_plugins()
-        .map_err(|error| { format!("failed to load database plugins for {operation}: {error}") })?;
-
-    if plugin_host.has_database_plugin() {
-        Ok(())
-    } else {
-        Err(format!("no database data-source plugin is loaded for {operation}"))
-    }
-}
-
 pub(crate) fn test_database_connection(plugin_host: &PluginHostInstance) -> bool {
-    if let Err(error) = load_database_plugins_for_cli(plugin_host, "database connectivity test") {
+    if
+        let Err(error) = plugin_runtime::ensure_database_plugin_for_cli(
+            plugin_host,
+            "database connectivity test"
+        )
+    {
         log::error!(target: crate::LOGGER_TARGET, "Database plugin loading failed: {}", error);
         return false;
     }
@@ -237,12 +231,8 @@ pub(crate) fn test_database_connection(plugin_host: &PluginHostInstance) -> bool
 }
 
 pub(crate) fn get_plugins_catalog(plugin_host: &PluginHostInstance) -> Result<usize, CliError> {
-    let plugin_path = plugin_host.config().plugin_root.to_string_lossy().into_owned();
-    let has_catalog = plugin_host
-        .load_plugins_with_policy(
-            &plugin_path,
-            PluginHost::PluginHostInstance::PluginLoadPolicy::optional_all()
-        )
+    let has_catalog = plugin_runtime
+        ::load_domain_plugins(plugin_host)
         .map(|report| report.loaded_count());
 
     has_catalog.map_err(|error| {
@@ -343,15 +333,11 @@ fn import_one_file(
             )
         })?;
 
-    let plugin_path = plugin_host.config().plugin_root.to_string_lossy().into_owned();
-    let _ = plugin_host
-        .load_plugins_with_policy(
-            &plugin_path,
-            PluginHost::PluginHostInstance::PluginLoadPolicy::optional_all()
-        )
+    let _ = plugin_runtime
+        ::load_domain_plugins(plugin_host)
         .map(|_| ())
         .map_err(|error| {
-            log::error!(target: crate::LOGGER_TARGET, "Failed to load plugins from '{}': {}", plugin_path, error);
+            log::error!(target: crate::LOGGER_TARGET, "Failed to load Domain plugins for dataset import: {}", error);
         })
         .unwrap_or(());
 

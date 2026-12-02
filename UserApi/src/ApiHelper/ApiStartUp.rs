@@ -1,7 +1,7 @@
 /// Initializes and configures the Rocket REST API server with routes, OpenAPI documentation, and optional Swagger UI.
 ///
 /// This module handles the complete setup of the API including:
-/// - Loading and registering plugin routes from the plugin catalog
+/// - Registering API routes from the already initialized plugin catalog
 /// - Generating OpenAPI specifications with static and dynamic endpoint documentation
 /// - Configuring Swagger UI when enabled
 /// - Setting up CORS fairings and authentication endpoints
@@ -11,7 +11,7 @@
 ///
 /// - `prepareRocketRoutes`: Aggregates routes from the core API and plugins, extends OpenAPI specs
 /// - `preapreRocketRestApi`: Builds the Rocket application with mounted routes and optional Swagger UI
-/// - `startApi`: Spawns the API server in a new thread with plugin loading and configuration
+/// - `startApi`: Spawns the API server in a new thread using a pre-initialized plugin host
 /// - `normalize_base_path`: Standardizes base path format for consistency
 /// - `join_api_path`: Safely joins base path with child paths
 /// - `extend_static_openapi`: Enriches OpenAPI specification with static endpoint metadata
@@ -32,17 +32,19 @@ use super::ApiFairings::{ ApiCors, RequestCorrelation::RequestCorrelation };
 use crate::RestApi::query::mark_query_parameters_as_multiline;
 use crate::RestApi::{ StaticApi, DynamicApi::PluginRouteFactory };
 use PluginContracts::ApiContract::PluginCatalog;
-use PluginHost::PluginHostInstance::{ PluginLoadPolicy, PluginManagerError };
+use PluginHost::PluginHostInstance::PluginManagerError;
 use rocket::{ routes, Build, Config, Orbit, Rocket, Route, fairing::{ Fairing, Info, Kind } };
 use rocket_okapi::okapi::openapi3::{ OpenApi, Server };
 use rocket_okapi::{ get_openapi_route, openapi_get_routes_spec };
 use rocket_okapi::settings::OpenApiSettings;
 use rocket_okapi::swagger_ui::{ make_swagger_ui, SwaggerUIConfig };
 use crate::ApiHelper::AppState::AppState;
-use std::{ collections::HashMap, fmt, sync::Arc, thread, time::Duration };
+use std::{ collections::HashMap, fmt, thread, time::Duration };
 
 #[derive(Debug)]
 pub enum ApiStartupError {
+    /// Retained for compatibility. Plugin loading is now owned by BackendSrv, so UserApi no
+    /// longer constructs this variant during normal API startup.
     Plugin(PluginManagerError),
     PluginReadiness(String),
     RoutePreparation(String),
@@ -151,50 +153,15 @@ pub fn startApi(
     let config = prepareRocketConfig();
     let thread_name = "EZFService".to_owned();
     let main_config = app_state.config().clone();
-    let plugin_host = Arc::clone(app_state.plugin_host());
     log::info!(
         target: crate::LOGGER_TARGET,
         "Plugin API dispatch admission configured: capacity={} (EZF_API_PLUGIN_DISPATCH_CAPACITY)",
         app_state.plugin_dispatch_capacity()
     );
 
-    let plugin_path = plugin_host.config().plugin_root.to_string_lossy().into_owned();
-    let plugin_runtime_config = plugin_host.config().runtime;
-    let plugin_report = plugin_host
-        .load_plugins_with_policy_and_config(
-            &plugin_path,
-            PluginLoadPolicy::optional_all(),
-            plugin_runtime_config
-        )
-        .map_err(ApiStartupError::Plugin)?;
-
-    // Load the database capability before mounting routes, but do not probe SQL Server here.
-    // In Docker/container environments the SQL Server container can become ready after this
-    // process starts. A missing/broken DataSource plugin is still a startup/configuration error;
-    // a temporary TCP/database outage is handled by `/readyz` and can recover on later probes.
-    let (database_plugins_loaded, database_load_error) = match
-        plugin_host.load_database_plugins_with_config(plugin_runtime_config)
-    {
-        Ok(loaded) => (loaded, None),
-        Err(error) => {
-            log::error!(target: crate::LOGGER_TARGET, "Database plugin startup load failed: {}", error);
-            (0, Some(error))
-        }
-    };
-
-    // Ensure exactly one DataSource plugin is registered. This is a static composition error,
-    // unlike a temporary SQL Server outage, and cannot recover merely by waiting for /readyz.
-    if let Err(error) = plugin_host.with_database_plugin(|_| ()) {
-        let detail = database_load_error
-            .as_deref()
-            .map(|load_error| format!("; plugin loader error: {load_error}"))
-            .unwrap_or_default();
-        return Err(
-            ApiStartupError::PluginReadiness(
-                format!("database plugin initialization failed: {error}{detail}")
-            )
-        );
-    }
+    // Plugin loading is owned by BackendSrv, the application composition root. This module only
+    // consumes the initialized host to validate API composition and construct routes.
+    let plugin_host = app_state.plugin_host();
 
     // Startup gates on API/plugin composition only. Database connectivity is intentionally
     // deferred to `/readyz`, which keeps returning 503 until the database is actually reachable.
@@ -216,27 +183,7 @@ pub fn startApi(
         );
     }
 
-    if let Some(error) = database_load_error {
-        log::warn!(target: crate::LOGGER_TARGET, "Database plugin loader reported a non-fatal error while a DataSource plugin remains available: {}", error);
-    }
-
     let catalog = plugin_host.plugin_catalog();
-    let process_worker_max_count = plugin_host.config().process_executor.max_worker_count
-        .unwrap_or(plugin_runtime_config.process_worker_count);
-    log::info!(target: crate::LOGGER_TARGET, "{}", format!(
-        "Plugin startup completed: api_loaded={}, database_loaded={}, skipped={}, optional_failures={}, api_readiness=ready, database_probe=deferred_to_readyz, call_timeout={:?}, unload_timeout={:?}, worker_threads={}, process_worker_min_count={}, process_worker_max_count={}, max_concurrent_calls={}, queue_capacity={}",
-        plugin_report.loaded_count(),
-        database_plugins_loaded,
-        plugin_report.skipped_already_loaded.len(),
-        plugin_report.failure_count(),
-        plugin_runtime_config.call_timeout,
-        plugin_runtime_config.unload_timeout,
-        plugin_runtime_config.worker_threads,
-        plugin_runtime_config.process_worker_count,
-        process_worker_max_count,
-        plugin_runtime_config.max_concurrent_calls,
-        plugin_runtime_config.queue_capacity
-    ));
 
     let base_url_extension = main_config.baseUrlExtension.clone().unwrap_or_else(|| "/".to_owned());
     let routes_map = prepareRocketRoutes(&catalog, &base_url_extension).map_err(
@@ -435,96 +382,20 @@ impl Fairing for ApiLifecycle {
 
     async fn on_shutdown(&self, rocket: &Rocket<Orbit>) {
         let Some(state) = rocket.state::<AppState>() else {
-            log::warn!(target: crate::LOGGER_TARGET, "AppState unavailable during API shutdown; explicit plugin host cannot be unloaded");
+            log::warn!(
+                target: crate::LOGGER_TARGET,
+                "AppState unavailable during API shutdown; BackendSrv retains plugin-host cleanup ownership"
+            );
             return;
         };
-        state.mark_shutting_down();
-        let plugin_host = Arc::clone(state.plugin_host());
 
-        // Record the process workers before unload removes their health entries. This makes a
-        // graceful SIGTERM-driven shutdown observable without enabling API performance timing.
-        let health = plugin_host.plugin_health();
-        let process_workers = health
-            .iter()
-            .map(|plugin| plugin.live_worker_process_count)
-            .sum::<usize>();
-        let configured_process_workers = health
-            .iter()
-            .map(|plugin| plugin.worker_process_count)
-            .sum::<usize>();
+        // This fairing owns API/application state transition only. BackendSrv joins the Rocket
+        // thread and then performs the single ordered plugin-host shutdown for both API and CLI.
+        state.mark_shutting_down();
         log::info!(
             target: crate::LOGGER_TARGET,
-            "PLUGIN_SHUTDOWN_BEGIN registered_plugins={} live_process_workers={} configured_process_workers={}",
-            health.len(),
-            process_workers,
-            configured_process_workers,
+            "API shutdown lifecycle completed state transition; plugin-host unload is owned by BackendSrv"
         );
-        for plugin in &health {
-            for (worker_index, worker_pid) in plugin.worker_pids.iter().enumerate() {
-                log::info!(
-                    target: crate::LOGGER_TARGET,
-                    "PLUGIN_WORKER_SHUTDOWN_BEGIN component={} executor={} worker_index={} worker_pid={} live_workers={} configured_workers={} state={:?}",
-                    plugin.name,
-                    plugin.executor.as_str(),
-                    worker_index,
-                    worker_pid,
-                    plugin.live_worker_process_count,
-                    plugin.worker_process_count,
-                    plugin.state,
-                );
-            }
-        }
-
-        // Snapshot plugin ids first so one failed unload does not prevent the remaining plugins
-        // from being attempted during process shutdown.
-        let result = rocket::tokio::task::spawn_blocking(move || {
-            let plugin_ids = plugin_host.loaded_plugin_ids();
-            let mut failures = Vec::new();
-
-            for id in plugin_ids {
-                log::info!(target: crate::LOGGER_TARGET, "PLUGIN_UNLOAD_BEGIN plugin_id={}", id);
-                match plugin_host.unload_plugin(id) {
-                    Ok(()) =>
-                        log::info!(
-                        target: crate::LOGGER_TARGET,
-                        "PLUGIN_UNLOAD_COMPLETE plugin_id={}",
-                        id,
-                    ),
-                    Err(error) => {
-                        log::error!(
-                            target: crate::LOGGER_TARGET,
-                            "PLUGIN_UNLOAD_FAILURE plugin_id={} error={}",
-                            id,
-                            error,
-                        );
-                        failures.push(format!("plugin id {}: {}", id, error));
-                    }
-                }
-            }
-
-            if failures.is_empty() {
-                Ok(())
-            } else {
-                Err(failures.join("; "))
-            }
-        }).await;
-
-        match result {
-            Ok(Ok(())) =>
-                log::info!(target: crate::LOGGER_TARGET, "Plugin host shutdown completed"),
-            Ok(Err(error)) =>
-                log::error!(
-                    target: crate::LOGGER_TARGET,
-                    "Plugin host shutdown completed with errors: {}",
-                    error
-                ),
-            Err(error) =>
-                log::error!(
-                    target: crate::LOGGER_TARGET,
-                    "Plugin host shutdown worker failed: {}",
-                    error
-                ),
-        }
     }
 }
 

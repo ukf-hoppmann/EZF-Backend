@@ -46,11 +46,13 @@ pub(crate) fn from_environment() -> Result<PluginHostConfig, String> {
     let runtime = runtime_config_from_environment();
     let process_executor = if executor == PluginExecutorSelection::Process {
         let mut config = process_executor_config_from_environment()?;
-        config.max_worker_count = Some(bounded_usize(
-            "EZF_PLUGIN_PROCESS_MAX_WORKERS",
-            runtime.process_worker_count,
-            MAX_PLUGIN_PROCESS_WORKERS
-        ));
+        config.max_worker_count = Some(
+            bounded_usize(
+                "EZF_PLUGIN_PROCESS_MAX_WORKERS",
+                runtime.process_worker_count,
+                MAX_PLUGIN_PROCESS_WORKERS
+            )
+        );
         config.scale_up_in_flight_per_worker = bounded_usize(
             "EZF_PLUGIN_PROCESS_SCALE_UP_IN_FLIGHT_PER_WORKER",
             config.scale_up_in_flight_per_worker,
@@ -93,12 +95,17 @@ pub(crate) fn from_environment() -> Result<PluginHostConfig, String> {
             600_000
         );
         config.validate()?;
-        if config.max_worker_count.unwrap_or(runtime.process_worker_count) < runtime.process_worker_count {
-            return Err(format!(
-                "EZF_PLUGIN_PROCESS_MAX_WORKERS ({}) must be >= EZF_PLUGIN_PROCESS_WORKERS ({})",
-                config.max_worker_count.unwrap_or(runtime.process_worker_count),
-                runtime.process_worker_count
-            ));
+        if
+            config.max_worker_count.unwrap_or(runtime.process_worker_count) <
+            runtime.process_worker_count
+        {
+            return Err(
+                format!(
+                    "EZF_PLUGIN_PROCESS_MAX_WORKERS ({}) must be >= EZF_PLUGIN_PROCESS_WORKERS ({})",
+                    config.max_worker_count.unwrap_or(runtime.process_worker_count),
+                    runtime.process_worker_count
+                )
+            );
         }
         config
     } else {
