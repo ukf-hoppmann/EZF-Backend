@@ -117,17 +117,32 @@ aus der Umgebung gelesen; Änderungen erfordern daher einen Neustart des Backend
 | Variable | Default | Bedeutung |
 |---|---:|---|
 | `EZF_PLUGIN_WORKER_THREADS` | `16` | Anzahl persistenter Host-Threads, die Plugin-Aufrufe dispatchen können |
-| `EZF_PLUGIN_PROCESS_WORKERS` | `1` | Anzahl unabhängiger PluginWorker-Prozesse je Plugin; nur im `process`-Modus relevant (1–16) |
+| `EZF_PLUGIN_PROCESS_WORKERS` | `1` | Mindestanzahl unabhängiger PluginWorker-Prozesse je Plugin (1–16) |
+| `EZF_PLUGIN_PROCESS_MAX_WORKERS` | wie Minimum | Optionale Obergrenze für Auto-Scale-up (Minimum–16); ohne explizite Angabe bleibt die Poolgröße statisch |
+| `EZF_PLUGIN_PROCESS_SCALE_UP_IN_FLIGHT_PER_WORKER` | `2` | In-flight-Schwelle je Worker; alle Worker des vollständigen Zielpools müssen diese Schwelle erreichen |
+| `EZF_PLUGIN_PROCESS_SCALE_UP_COOLDOWN_MS` | `5000` | Mindestabstand zwischen Scale-up-Entscheidungen |
+| `EZF_PLUGIN_PROCESS_SCALE_DOWN_IDLE_MS` | `300000` | Mindest-Leerlaufzeit eines Workers vor Scale-down; Worker mit Session-Affinität bleiben erhalten |
+| `EZF_PLUGIN_PROCESS_SCALE_DOWN_COOLDOWN_MS` | `30000` | Mindestabstand zwischen Scale-down-Entscheidungen |
+| `EZF_PLUGIN_PROCESS_SUPERVISOR_INTERVAL_MS` | `250` | Intervall für Exit-Erkennung, Restart und Skalierungsentscheidungen |
+| `EZF_PLUGIN_PROCESS_RESTART_BACKOFF_INITIAL_MS` | `1000` | Erste Wartezeit vor einem Worker-Replacement |
+| `EZF_PLUGIN_PROCESS_RESTART_BACKOFF_MAX_MS` | `30000` | Maximale exponentielle Restart-Verzögerung |
 | `EZF_PLUGIN_PROCESS_MAX_CAPABILITY_REQUESTS_PER_CALL` | `4096` | Soft-Limit für Host-/Datenbank-Capability-Aufrufe je Top-Level-Plugin-Aufruf (1–16384); Überschreitung wird als `ResourceLimitExceeded` zurückgegeben, ohne den Worker sofort zu beenden; absolutes Abbruchlimit: `32768` |
 | `EZF_PLUGIN_MAX_CONCURRENT_CALLS` | `32` | Maximale Zahl zugelassener Aufrufe insgesamt, einschließlich laufender und wartender Aufrufe |
 | `EZF_PLUGIN_QUEUE_CAPACITY` | `24` | Maximale Zahl zusätzlicher Jobs, die auf Worker warten dürfen; volle Queue führt zu kontrollierter Ablehnung |
 
-Die vier Runtime-Werte (Threads, Prozessanzahl, Admission und Queue) gelten pro Plugin. Das Capability-Soft-Limit gilt je Top-Level-Aufruf im `process`-Modus. Im `in_process`-Modus begrenzt `min(worker_threads, max_concurrent_calls)` die effektive Parallelität. Im `process`-Modus gilt zusätzlich `process_worker_count`: Jeder Prozess führt weiterhin genau einen Top-Level-IPC-Aufruf gleichzeitig aus. Die effektive Parallelität ist daher `min(worker_threads, max_concurrent_calls, process_worker_count)` (bei teilweise ausgefallenem Pool mit der Zahl der noch lebenden Prozesse). 16 Host-Threads ist der aktuelle Arbeitsdefault aus dem gemessenen Lasttest, aber keine universell optimale Dimensionierung; auf dem Zielsystem erneut validieren. Ein sinnvoller erster Test ist beispielsweise:
+Die Runtime-Werte (Threads, Prozess-Minimum/Maximum, Admission und Queue) gelten pro Plugin. Das Capability-Soft-Limit gilt je Top-Level-Aufruf im `process`-Modus. Im `in_process`-Modus begrenzt `min(worker_threads, max_concurrent_calls)` die effektive Parallelität. Im `process`-Modus führt jeder Prozess weiterhin genau einen Top-Level-IPC-Aufruf gleichzeitig aus. Die effektive Parallelität ist daher `min(worker_threads, max_concurrent_calls, live_worker_process_count)`. `process_worker_count` bleibt das konfigurierte Minimum; das optionale `EZF_PLUGIN_PROCESS_MAX_WORKERS` aktiviert dynamisches Wachstum bis zu dieser Obergrenze. 16 Host-Threads ist der aktuelle Arbeitsdefault aus dem gemessenen Lasttest, aber keine universell optimale Dimensionierung; auf dem Zielsystem erneut validieren. Ein sinnvoller erster Test ist beispielsweise:
 
 ```bash
 export EZF_PLUGIN_EXECUTOR=process
 export EZF_PLUGIN_WORKER_THREADS=16
-export EZF_PLUGIN_PROCESS_WORKERS=4
+export EZF_PLUGIN_PROCESS_WORKERS=2
+export EZF_PLUGIN_PROCESS_MAX_WORKERS=4
+export EZF_PLUGIN_PROCESS_SCALE_UP_IN_FLIGHT_PER_WORKER=2
+export EZF_PLUGIN_PROCESS_SCALE_UP_COOLDOWN_MS=5000
+export EZF_PLUGIN_PROCESS_SCALE_DOWN_IDLE_MS=300000
+export EZF_PLUGIN_PROCESS_SCALE_DOWN_COOLDOWN_MS=30000
+export EZF_PLUGIN_PROCESS_RESTART_BACKOFF_INITIAL_MS=1000
+export EZF_PLUGIN_PROCESS_RESTART_BACKOFF_MAX_MS=30000
 export EZF_PLUGIN_PROCESS_MAX_CAPABILITY_REQUESTS_PER_CALL=4096
 export EZF_PLUGIN_MAX_CONCURRENT_CALLS=32
 export EZF_PLUGIN_QUEUE_CAPACITY=24

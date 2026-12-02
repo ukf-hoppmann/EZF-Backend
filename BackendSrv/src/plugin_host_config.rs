@@ -45,8 +45,61 @@ pub(crate) fn from_environment() -> Result<PluginHostConfig, String> {
 
     let runtime = runtime_config_from_environment();
     let process_executor = if executor == PluginExecutorSelection::Process {
-        let config = process_executor_config_from_environment()?;
+        let mut config = process_executor_config_from_environment()?;
+        config.max_worker_count = Some(bounded_usize(
+            "EZF_PLUGIN_PROCESS_MAX_WORKERS",
+            runtime.process_worker_count,
+            MAX_PLUGIN_PROCESS_WORKERS
+        ));
+        config.scale_up_in_flight_per_worker = bounded_usize(
+            "EZF_PLUGIN_PROCESS_SCALE_UP_IN_FLIGHT_PER_WORKER",
+            config.scale_up_in_flight_per_worker,
+            64
+        ).max(1);
+        config.scale_up_cooldown = duration_ms(
+            "EZF_PLUGIN_PROCESS_SCALE_UP_COOLDOWN_MS",
+            config.scale_up_cooldown,
+            100,
+            600_000
+        );
+        config.scale_down_cooldown = duration_ms(
+            "EZF_PLUGIN_PROCESS_SCALE_DOWN_COOLDOWN_MS",
+            config.scale_down_cooldown,
+            100,
+            600_000
+        );
+        config.scale_down_idle_after = duration_ms(
+            "EZF_PLUGIN_PROCESS_SCALE_DOWN_IDLE_MS",
+            config.scale_down_idle_after,
+            1_000,
+            86_400_000
+        );
+        config.supervisor_poll_interval = duration_ms(
+            "EZF_PLUGIN_PROCESS_SUPERVISOR_INTERVAL_MS",
+            config.supervisor_poll_interval,
+            50,
+            10_000
+        );
+        config.restart_backoff_initial = duration_ms(
+            "EZF_PLUGIN_PROCESS_RESTART_BACKOFF_INITIAL_MS",
+            config.restart_backoff_initial,
+            100,
+            60_000
+        );
+        config.restart_backoff_max = duration_ms(
+            "EZF_PLUGIN_PROCESS_RESTART_BACKOFF_MAX_MS",
+            config.restart_backoff_max,
+            100,
+            600_000
+        );
         config.validate()?;
+        if config.max_worker_count.unwrap_or(runtime.process_worker_count) < runtime.process_worker_count {
+            return Err(format!(
+                "EZF_PLUGIN_PROCESS_MAX_WORKERS ({}) must be >= EZF_PLUGIN_PROCESS_WORKERS ({})",
+                config.max_worker_count.unwrap_or(runtime.process_worker_count),
+                runtime.process_worker_count
+            ));
+        }
         config
     } else {
         ProcessExecutorConfig::default()

@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "ApplicationConfig"
-version = "3.5.17"
+version = "3.5.18"
 dependencies = [
  "serde",
  "serde_json",
@@ -12,7 +12,7 @@ dependencies = [
 
 [[package]]
 name = "BackendSrv"
-version = "3.5.17"
+version = "3.5.18"
 dependencies = [
  "ApplicationConfig",
  "Infrastructure",
@@ -43,7 +43,7 @@ dependencies = [
 
 [[package]]
 name = "FilterContracts"
-version = "1.0.10"
+version = "1.0.12"
 dependencies = [
  "serde",
  "serde_json",
@@ -51,7 +51,7 @@ dependencies = [
 
 [[package]]
 name = "Infrastructure"
-version = "3.5.17"
+version = "3.5.18"
 dependencies = [
  "ApplicationConfig",
  "DatabaseContracts",
@@ -130,7 +130,7 @@ dependencies = [
 
 [[package]]
 name = "PluginExecutionCore"
-version = "1.0.10"
+version = "1.0.12"
 dependencies = [
  "PluginAbi",
  "libloading 0.9.1",
@@ -138,7 +138,7 @@ dependencies = [
 
 [[package]]
 name = "PluginHost"
-version = "1.0.10"
+version = "1.0.12"
 dependencies = [
  "DatabaseContracts",
  "PluginAbi",
@@ -154,7 +154,7 @@ dependencies = [
 
 [[package]]
 name = "PluginIpc"
-version = "1.0.10"
+version = "1.0.12"
 dependencies = [
  "serde",
  "serde_json",
@@ -195,7 +195,7 @@ dependencies = [
 
 [[package]]
 name = "UseCases"
-version = "3.5.17"
+version = "3.5.18"
 dependencies = [
  "schemars",
  "serde",
@@ -204,7 +204,7 @@ dependencies = [
 
 [[package]]
 name = "UserApi"
-version = "3.5.17"
+version = "3.5.18"
 dependencies = [
  "ApplicationConfig",
  "Infrastructure",
@@ -218,7 +218,7 @@ dependencies = [
  "enum_derive",
  "form_urlencoded",
  "function_name",
- "http 1.5.0",
+ "http 1.6.0",
  "jsonwebtoken",
  "log",
  "openssl",
@@ -1837,7 +1837,7 @@ dependencies = [
  "fnv",
  "futures-core",
  "futures-sink",
- "http 1.5.0",
+ "http 1.6.0",
  "indexmap 2.14.2",
  "slab",
  "tokio",
@@ -1941,9 +1941,9 @@ dependencies = [
 
 [[package]]
 name = "http"
-version = "1.5.0"
+version = "1.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "918d3568bebf352712bc2ef3d46a8bcf1a75b373be6539de198e9105cbbf9ce0"
+checksum = "a07dc2d082802d1782faa5b3c8ac252f3a4fc89f51e76c3f37dc2d1a5b857c05"
 dependencies = [
  "bytes",
  "itoa",
@@ -1967,7 +1967,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ca2a8f2913ee65f60facd6a5905613afaa448497a0230cc41ce022d93290bc2c"
 dependencies = [
  "bytes",
- "http 1.5.0",
+ "http 1.6.0",
 ]
 
 [[package]]
@@ -1978,7 +1978,7 @@ checksum = "23169fe34a5fbcdd3f3862e78fb9b6fccd5f02a6dc6f732547005d45631ce71c"
 dependencies = [
  "bytes",
  "futures-core",
- "http 1.5.0",
+ "http 1.6.0",
  "http-body 1.1.0",
  "pin-project-lite",
 ]
@@ -2045,7 +2045,7 @@ dependencies = [
  "futures-channel",
  "futures-core",
  "h2 0.4.21",
- "http 1.5.0",
+ "http 1.6.0",
  "http-body 1.1.0",
  "httparse",
  "itoa",
@@ -2061,10 +2061,10 @@ version = "0.27.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dfa8e654703247911e29c23fbeaa261834bd9bb74efba2f9acddc37bfb127f53"
 dependencies = [
- "http 1.5.0",
+ "http 1.6.0",
  "hyper 1.13.0",
  "hyper-util",
- "rustls 0.23.46",
+ "rustls 0.23.47",
  "tokio",
  "tokio-rustls 0.26.6",
  "tower-service",
@@ -2096,7 +2096,7 @@ dependencies = [
  "bytes",
  "futures-channel",
  "futures-util",
- "http 1.5.0",
+ "http 1.6.0",
  "http-body 1.1.0",
  "httparse",
  "hyper 1.13.0",
@@ -2711,7 +2711,7 @@ dependencies = [
  "bytes",
  "encoding_rs",
  "futures-util",
- "http 1.5.0",
+ "http 1.6.0",
  "httparse",
  "memchr",
  "mime",
@@ -3200,7 +3200,7 @@ dependencies = [
  "quinn-proto",
  "quinn-udp",
  "rustc-hash",
- "rustls 0.23.46",
+ "rustls 0.23.47",
  "socket2 0.6.5",
  "thiserror 2.0.21",
  "tokio",
@@ -3222,7 +3222,7 @@ dependencies = [
  "rand_pcg",
  "ring",
  "rustc-hash",
- "rustls 0.23.46",
+ "rustls 0.23.47",
  "rustls-pki-types",
  "slab",
  "thiserror 2.0.21",
@@ -3470,7 +3470,7 @@ dependencies = [
  "encoding_rs",
  "futures-core",
  "h2 0.4.21",
- "http 1.5.0",
+ "http 1.6.0",
  "http-body 1.1.0",
  "http-body-util",
  "hyper 1.13.0",
@@ -3484,7 +3484,7 @@ dependencies = [
  "percent-encoding",
  "pin-project-lite",
  "quinn",
- "rustls 0.23.46",
+ "rustls 0.23.47",
  "rustls-pki-types",
  "rustls-platform-verifier",
  "serde",
@@ -3757,9 +3757,9 @@ dependencies = [
 
 [[package]]
 name = "rustls"
-version = "0.23.46"
+version = "0.23.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
+checksum = "4ac0e747c10d93d873fd4c50b26ef47ad92d1bfb48f6922003bb514070f6e88c"
 dependencies = [
  "aws-lc-rs",
  "once_cell",
@@ -3812,7 +3812,7 @@ dependencies = [
  "jni",
  "log",
  "once_cell",
- "rustls 0.23.46",
+ "rustls 0.23.47",
  "rustls-native-certs",
  "rustls-platform-verifier-android",
  "rustls-webpki 0.103.17",
@@ -4265,7 +4265,7 @@ dependencies = [
  "memchr",
  "once_cell",
  "percent-encoding",
- "rustls 0.23.46",
+ "rustls 0.23.47",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -4766,7 +4766,7 @@ version = "0.26.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c9cc2678c2cdd569ef8215e2afd7954ada2ae20b4fdd2c5fe6139a3b02d105db"
 dependencies = [
- "rustls 0.23.46",
+ "rustls 0.23.47",
  "tokio",
 ]
 
@@ -4894,7 +4894,7 @@ dependencies = [
  "bitflags 2.13.2",
  "bytes",
  "futures-util",
- "http 1.5.0",
+ "http 1.6.0",
  "http-body 1.1.0",
  "pin-project-lite",
  "tower",
@@ -5325,7 +5325,7 @@ dependencies = [
 
 [[package]]
 name = "welds"
-version = "3.5.17"
+version = "3.5.18"
 dependencies = [
  "anyhow",
  "async-std",
@@ -5343,7 +5343,7 @@ dependencies = [
 
 [[package]]
 name = "welds-connections"
-version = "3.5.17"
+version = "3.5.18"
 dependencies = [
  "async-mutex",
  "async-trait",
@@ -5363,7 +5363,7 @@ dependencies = [
 
 [[package]]
 name = "welds-macros"
-version = "3.5.17"
+version = "3.5.18"
 dependencies = [
  "proc-macro2",
  "quote",

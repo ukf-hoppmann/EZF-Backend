@@ -221,8 +221,10 @@ pub fn startApi(
     }
 
     let catalog = plugin_host.plugin_catalog();
+    let process_worker_max_count = plugin_host.config().process_executor.max_worker_count
+        .unwrap_or(plugin_runtime_config.process_worker_count);
     log::info!(target: crate::LOGGER_TARGET, "{}", format!(
-        "Plugin startup completed: api_loaded={}, database_loaded={}, skipped={}, optional_failures={}, api_readiness=ready, database_probe=deferred_to_readyz, call_timeout={:?}, unload_timeout={:?}, worker_threads={}, process_worker_count={}, max_concurrent_calls={}, queue_capacity={}",
+        "Plugin startup completed: api_loaded={}, database_loaded={}, skipped={}, optional_failures={}, api_readiness=ready, database_probe=deferred_to_readyz, call_timeout={:?}, unload_timeout={:?}, worker_threads={}, process_worker_min_count={}, process_worker_max_count={}, max_concurrent_calls={}, queue_capacity={}",
         plugin_report.loaded_count(),
         database_plugins_loaded,
         plugin_report.skipped_already_loaded.len(),
@@ -231,6 +233,7 @@ pub fn startApi(
         plugin_runtime_config.unload_timeout,
         plugin_runtime_config.worker_threads,
         plugin_runtime_config.process_worker_count,
+        process_worker_max_count,
         plugin_runtime_config.max_concurrent_calls,
         plugin_runtime_config.queue_capacity
     ));
