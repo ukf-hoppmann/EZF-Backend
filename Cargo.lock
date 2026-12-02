@@ -43,7 +43,7 @@ dependencies = [
 
 [[package]]
 name = "FilterContracts"
-version = "1.0.12"
+version = "1.0.13"
 dependencies = [
  "serde",
  "serde_json",
@@ -130,7 +130,7 @@ dependencies = [
 
 [[package]]
 name = "PluginExecutionCore"
-version = "1.0.12"
+version = "1.0.13"
 dependencies = [
  "PluginAbi",
  "libloading 0.9.1",
@@ -138,7 +138,7 @@ dependencies = [
 
 [[package]]
 name = "PluginHost"
-version = "1.0.12"
+version = "1.0.13"
 dependencies = [
  "DatabaseContracts",
  "PluginAbi",
@@ -154,7 +154,7 @@ dependencies = [
 
 [[package]]
 name = "PluginIpc"
-version = "1.0.12"
+version = "1.0.13"
 dependencies = [
  "serde",
  "serde_json",
