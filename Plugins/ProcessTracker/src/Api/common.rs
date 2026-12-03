@@ -111,6 +111,7 @@ pub(super) fn business_query(request: &PluginEndpointRequest) -> Option<String> 
         "formvalueid",
         "path",
         "data",
+        "contractversion",
     ];
 
     let raw_query = request.raw_query.as_deref()?;
@@ -169,6 +170,35 @@ pub(super) fn business_query(request: &PluginEndpointRequest) -> Option<String> 
     Some(serializer.finish())
 }
 
+pub(super) fn validate_dataset_transfer_version(query: &str) -> Result<(), PluginEndpointError> {
+    let raw_version = optional_query(
+        query,
+        ProcessDatasetContracts::DatasetTransferContract::DATASET_TRANSFER_CONTRACT_VERSION_QUERY_PARAMETER
+    );
+    ProcessDatasetContracts::DatasetTransferContract::validate_dataset_transfer_contract_version(
+        raw_version.as_deref()
+    ).map_err(|error| {
+        let code = match &error {
+            ProcessDatasetContracts::DatasetTransferContract::DatasetTransferContractError::InvalidVersion(
+                _,
+            ) => {
+                "invalid_dataset_transfer_contract_version"
+            }
+            ProcessDatasetContracts::DatasetTransferContract::DatasetTransferContractError::UnsupportedVersion {
+                ..
+            } => {
+                "unsupported_dataset_transfer_contract_version"
+            }
+            _ => "invalid_dataset_transfer_contract_version",
+        };
+        PluginEndpointError::bad_request(
+            code,
+            "Dataset transfer contract version is not supported",
+            error.to_string()
+        )
+    })
+}
+
 pub(super) fn required_query(
     query: &str,
     key: impl ToString,
@@ -193,7 +223,11 @@ pub(super) fn required_bool(
     parse_query_bool(&value, "invalid_query_parameter", invalid)
 }
 
-pub(super) fn parse_query_bool(value: &str, code: &str, message: &str) -> Result<bool, PluginEndpointError> {
+pub(super) fn parse_query_bool(
+    value: &str,
+    code: &str,
+    message: &str
+) -> Result<bool, PluginEndpointError> {
     if value.eq_ignore_ascii_case("true") {
         Ok(true)
     } else if value.eq_ignore_ascii_case("false") {
@@ -248,4 +282,34 @@ pub(super) fn json_result<T: serde::Serialize>(
     value: Result<T, PluginEndpointError>
 ) -> Result<PluginEndpointResponse, PluginEndpointError> {
     PluginEndpointResponse::json(200, &value?)
+}
+
+#[cfg(test)]
+mod dataset_transfer_version_tests {
+    use super::validate_dataset_transfer_version;
+
+    #[test]
+    fn omitted_and_current_contract_versions_are_accepted() {
+        assert!(validate_dataset_transfer_version("").is_ok());
+        assert!(validate_dataset_transfer_version("contractVersion=1").is_ok());
+        assert!(validate_dataset_transfer_version("CONTRACTVERSION=1").is_ok());
+    }
+
+    #[test]
+    fn unsupported_contract_version_is_a_bad_request() {
+        let error = validate_dataset_transfer_version("contractVersion=2").expect_err(
+            "future versions must not be interpreted as version 1"
+        );
+        assert_eq!(error.status, 400);
+        assert_eq!(error.code, "unsupported_dataset_transfer_contract_version");
+    }
+
+    #[test]
+    fn malformed_contract_version_is_a_bad_request() {
+        let error = validate_dataset_transfer_version("contractVersion=next").expect_err(
+            "malformed versions must be rejected"
+        );
+        assert_eq!(error.status, 400);
+        assert_eq!(error.code, "invalid_dataset_transfer_contract_version");
+    }
 }

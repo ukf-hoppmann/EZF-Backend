@@ -8,13 +8,15 @@ Dieses Dokument hält die Abhängigkeitsregeln fest, die für die EZF-Backend-Ar
 |---|---|---|
 | `BackendSrv` | `UserApi`, `Infrastructure`, `UseCases`, `PluginHost`, `ApplicationConfig` | konkreten Domain- oder DataSource-Plugins |
 | `UserApi` | `PluginHost`, Plugin-/Runtime-Verträgen, `UseCases`, `ApplicationConfig` | `BackendSrv`, `Infrastructure` zur Laufzeit sowie konkreten Plugin-Implementierungen |
-| `Infrastructure` | `PluginHost`, SDK-/Database-Contracts, `UseCases`, `ApplicationConfig` | konkreten Domain- oder DataSource-Plugins |
+| `Infrastructure` | `PluginHost`, SDK-/Database-Contracts, explizite Anwendungs-Integrationsverträge wie `ProcessDatasetContracts`, `UseCases`, `ApplicationConfig` | konkreten Domain- oder DataSource-Plugins |
 | `UseCases` | fachlich neutrale Anwendungs- und Serialisierungsbibliotheken | API-, Infrastruktur-, Host- oder Plugin-Implementierungen |
-| Domain-Plugins | `PluginContracts`, `DatabaseContracts`, `FilterContracts` und allgemeine Bibliotheken | Backend-Kern, `UserApi`, `Infrastructure`, `UseCases` und konkrete DataSource-Plugins |
+| Domain-Plugins | `PluginContracts`, `DatabaseContracts`, `FilterContracts`, explizit zugeordnete Anwendungsverträge wie `ProcessDatasetContracts` und allgemeine Bibliotheken | Backend-Kern, `UserApi`, `Infrastructure`, `UseCases` und konkrete DataSource-Plugins |
 | DataSource-Plugins | `DatabaseContracts`, `PluginContracts` und konkrete Treiber-/ORM-Bibliotheken | Backend-Kern, `PluginHost`, Domain-Plugins und andere Plugin-Implementierungen |
 | Plugin-Platform | SDK-Verträge und technische Runtime-Bibliotheken | Backend-Schichten und konkrete EZF-Domain-Plugins |
 
 `BackendSrv` ist der Composition Root. Die Verknüpfung zu Plugin-Implementierungen erfolgt zur Laufzeit über den Plugin-Katalog und nicht über statische Cargo-Abhängigkeiten.
+
+`ProcessDatasetContracts` ist ein fachlicher Integrationsvertrag des Backend-Anwendungsworkspaces. Er darf von `Infrastructure` und dem konkreten Provider dieser Fähigkeit verwendet werden, gehört aber weder zu `Plugin-Platform` noch zum generischen `Plugin-SDK`. Das Plugin-SDK darf generische Endpoint-Descriptoren und die Validierung host-reservierter Routen definieren, aber keine anwendungseigenen API-Pfade, konkreten Plugin-Endpoint-Kennungen oder Dataset-Transfer-Semantik enthalten.
 
 ## Workspace-Regeln
 

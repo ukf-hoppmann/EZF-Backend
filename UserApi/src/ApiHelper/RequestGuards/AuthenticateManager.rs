@@ -799,9 +799,13 @@ impl AuthService {
             }
         }
 
-        self.load_keycloak_verifier(path, request_id).await.map_err(AuthError::RefreshAttemptFailed)?;
+        self
+            .load_keycloak_verifier(path, request_id).await
+            .map_err(AuthError::RefreshAttemptFailed)?;
         if refresh_context.identity_source == IdentitySource::LdapBoundary {
-            self.load_ldap_verifier(path, request_id).await.map_err(AuthError::RefreshAttemptFailed)?;
+            self
+                .load_ldap_verifier(path, request_id).await
+                .map_err(AuthError::RefreshAttemptFailed)?;
         }
 
         let token_response = AuthHelper::refresh_tokens(
@@ -910,10 +914,7 @@ impl AuthService {
     /// Create a server-side synthetic principal for a Selenium/component test. The caller is
     /// responsible for authenticating the test runner before calling this method.
     #[cfg(all(feature = "component-test-auth", debug_assertions))]
-    pub(crate) fn create_component_test_session(
-        &self,
-        request_id: Option<uuid::Uuid>
-    ) -> String {
+    pub(crate) fn create_component_test_session(&self, request_id: Option<uuid::Uuid>) -> String {
         self.purge_expired_component_test_sessions();
 
         let session_token = Uuid::new_v4().to_string();

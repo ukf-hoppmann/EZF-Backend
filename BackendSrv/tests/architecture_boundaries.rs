@@ -88,6 +88,7 @@ fn root_workspace_explicitly_contains_the_runtime_configuration_crate() {
 
     for expected in [
         "ApplicationConfig",
+        "Contracts/ProcessDataset",
         "BackendSrv",
         "UserApi",
         "Infrastructure",
@@ -173,6 +174,11 @@ fn domain_plugins_depend_on_contracts_not_backend_implementation_crates() {
     for manifest in ["Plugins/PatientMaster/Cargo.toml", "Plugins/ProcessTracker/Cargo.toml"] {
         assert_dependencies_present(manifest, "dependencies", &["DatabaseContracts"]);
     }
+    assert_dependencies_present(
+        "Plugins/ProcessTracker/Cargo.toml",
+        "dependencies",
+        &["ProcessDatasetContracts"]
+    );
 }
 
 #[test]
@@ -232,11 +238,12 @@ fn backend_layers_do_not_link_concrete_plugin_implementations() {
 
     // BackendSrv is the composition root and owns the explicit PluginHost dependency.
     assert_dependencies_present("BackendSrv/Cargo.toml", "dependencies", &["PluginHost"]);
-    // Infrastructure is an adapter layer and talks to plugins only via host/SDK contracts.
+    // Infrastructure uses generic runtime contracts and only explicitly scoped application
+    // contracts where a backend integration crosses the plugin boundary.
     assert_dependencies_present(
         "Infrastructure/Cargo.toml",
         "dependencies",
-        &["PluginHost", "PluginContracts", "DatabaseContracts"]
+        &["PluginHost", "PluginContracts", "DatabaseContracts", "ProcessDatasetContracts"]
     );
 }
 
@@ -257,6 +264,95 @@ fn user_api_does_not_depend_on_backend_composition_or_infrastructure_at_runtime(
 }
 
 #[test]
+fn process_dataset_contract_is_outside_the_generic_plugin_sdk() {
+    // The domain integration contract is shared by the backend adapter and the provider
+    // implementation, but it must never become a dependency of the generic SDK.
+    assert_dependencies_present(
+        "Infrastructure/Cargo.toml",
+        "dependencies",
+        &["ProcessDatasetContracts"]
+    );
+    assert_dependencies_present(
+        "Plugins/ProcessTracker/Cargo.toml",
+        "dependencies",
+        &["ProcessDatasetContracts"]
+    );
+    assert_dependencies_absent(
+        "Plugin-Platform/Plugin-SDK/PluginContracts/Cargo.toml",
+        "dependencies",
+        &["ProcessDatasetContracts"]
+    );
+
+    let root = repository_root();
+    let sdk_lib = fs::read_to_string(
+        root.join("Plugin-Platform/Plugin-SDK/PluginContracts/src/lib.rs")
+    ).expect("PluginContracts lib.rs must be readable");
+    assert!(
+        !sdk_lib.contains("DatasetTransferContract"),
+        "generic PluginContracts must not export application dataset-transfer contracts"
+    );
+    assert!(
+        !root.join("Plugin-Platform/Plugin-SDK/PluginContracts/src/DatasetTransferContract.rs").exists(),
+        "application dataset-transfer contract must not live in Plugin-SDK"
+    );
+
+    fn assert_sdk_tree_is_plugin_and_application_neutral(path: &Path) {
+        if path.is_dir() {
+            if path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name == ".git" || name == "target")
+            {
+                return;
+            }
+            for entry in fs::read_dir(path).expect("SDK directory must be readable") {
+                let entry = entry.expect("SDK directory entry must be readable");
+                assert_sdk_tree_is_plugin_and_application_neutral(&entry.path());
+            }
+            return;
+        }
+        let Ok(contents) = fs::read_to_string(path) else {
+            return;
+        };
+        for forbidden in [
+            "PatientMaster",
+            "ProcessTracker",
+            "VariantFilter",
+            "MolgenDB",
+            "importDataset",
+            "exportDataset",
+            "/importDataset",
+            "/exportDataset",
+            "getPatientList",
+            "persistPatient",
+            "getTableRowCount",
+            "/getPatientList",
+            "/persistPatient",
+            "/getTableRowCount",
+            "table=patients",
+            "patient master data",
+            "DATASET_TRANSFER_CONTRACT_VERSION",
+        ] {
+            assert!(
+                !contents.contains(forbidden),
+                "generic Plugin-SDK file {} contains application/plugin-specific term {forbidden}",
+                path.display()
+            );
+        }
+    }
+    assert_sdk_tree_is_plugin_and_application_neutral(
+        &root.join("Plugin-Platform/Plugin-SDK")
+    );
+
+    let contract_manifest = "Contracts/ProcessDataset/Cargo.toml";
+    assert_dependencies_absent(
+        contract_manifest,
+        "dependencies",
+        &["PluginContracts", "PluginHost", "ProcessTracker", "Infrastructure", "BackendSrv"]
+    );
+}
+
+#[test]
 fn plugin_host_remains_independent_of_backend_and_domain_layers() {
     let forbidden = [
         "BackendSrv",
@@ -267,6 +363,7 @@ fn plugin_host_remains_independent_of_backend_and_domain_layers() {
         "ProcessTracker",
         "VariantFilter",
         "MolgenDB",
+        "ProcessDatasetContracts",
     ];
 
     for manifest in [

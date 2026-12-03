@@ -1,11 +1,11 @@
 //! Application boundary for exporting process datasets.
 
-use serde::{ Deserialize, Serialize };
-use std::{ fmt, path::PathBuf };
+use std::fmt;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Application input for the process dataset export use case.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ExportDatasetRequest {
-    pub path: PathBuf,
+    pub path: String,
     pub template: bool,
 }
 
@@ -55,7 +55,7 @@ mod tests {
         let result = export_dataset_with(
             &FakeSource,
             "user-1",
-            &(ExportDatasetRequest { path: PathBuf::from("/tmp/export"), template: false })
+            &(ExportDatasetRequest { path: "/tmp/export".to_owned(), template: false })
         ).expect("export count should be returned");
 
         assert_eq!(result, 3);
