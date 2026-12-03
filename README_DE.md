@@ -10,9 +10,9 @@ Das EZF-Backend ist ein Rust-Service mit einer Rocket-basierten REST-API und dyn
 | ------------------------------------------- | ------------------------------------------------------------------------- |
 | Root-Cargo-Workspace                        | `EZF-Backend`                                                             |
 | Rust-Edition                                | 2024                                                                      |
-| Workspace-/Backend-Paketversion             | `3.5.15`                                                                  |
-| Plugin-Platform-Workspace-Version           | `1.0.8`                                                                   |
-| Verschachtelte Plugin-SDK-Workspace-Version | `1.0.5`                                                                   |
+| Workspace-/Backend-Paketversion             | `3.5.21`                                                                  |
+| Plugin-Platform-Workspace-Version           | `1.0.17`                                                                  |
+| Verschachtelte Plugin-SDK-Workspace-Version | `1.0.6`                                                                   |
 | Plugin-ABI                                  | ABI V2 (`PLUGIN_ABI_VERSION_V2 = 2`)                                      |
 | Logischer Plugin-Vertrag                    | `PLUGIN_CONTRACT_VERSION = 11` (Host akzeptiert Manifeste von v8 bis v11) |
 | Host/Worker-IPC                             | Protokoll `1.0`                                                           |
@@ -23,6 +23,7 @@ Das EZF-Backend ist ein Rust-Service mit einer Rocket-basierten REST-API und dyn
 Diese Versionsnummern gehören zu unterschiedlichen Grenzen und dürfen nicht als eine gemeinsame Version interpretiert werden. Die Paketversionen der aktuell enthaltenen Plugins stehen weiter unten.
 
 ## Architektur und Quellcode-Abhängigkeiten
+
 Die verbindlichen Abhängigkeitsregeln und ihre Regressionstests sind in den [Architekturregeln](docs/ARCHITECTURE_GUARDRAILS_DE.md) dokumentiert.
 
 Das folgende Diagramm zeigt die wesentlichen Cargo-Komponenten und die in den Manifesten vorhandenen Abhängigkeitsrichtungen. Es ist eine Komponenten-/Abhängigkeitsansicht und kein Deploymentdiagramm.
@@ -35,40 +36,37 @@ flowchart TB
     INF["Infrastructure<br/>Database Bridge, Identity- und DataTransfer-Adapter"]
     UC["UseCases<br/>UserIdentity und DataTransfer"]
     AC["ApplicationConfig<br/>MainConfig und Pfad-Helper"]
-    FC["FilterContracts<br/>Filter-Anfragemodell"]
+    PDC["ProcessDatasetContracts<br/>fachlicher Prozess-Dataset-Integrationsvertrag"]
     BS --> UA
     BS --> INF
     BS --> UC
     BS --> AC
-    UA --> INF
     UA --> UC
     UA --> AC
-    UA --> FC
-    UC --> FC
     INF --> UC
     INF --> AC
+    INF --> PDC
   end
 
-  subgraph RUNTIME[Runtime-Crates im Root-Workspace]
+  subgraph PLATFORM[Plugin-Platform-Workspace]
     PH["PluginHost<br/>PluginHostInstance und PluginManager"]
     EC["PluginExecutionCore<br/>ABI-V2-Library-Ausführung"]
     IPC["PluginIpc<br/>versionierte begrenzte Frames"]
     PW["PluginWorker<br/>ezf-plugin-worker Binary"]
+    PTH["PluginTestHost<br/>ezf-plugin-test-host Binary"]
+    FC["FilterContracts<br/>neutrales Filter-/Query-Modell"]
     PH --> EC
     PH --> IPC
     PW --> EC
     PW --> IPC
-  end
-  subgraph TOOLS[Eigenständiges Entwicklerwerkzeug]
-    PTH["PluginTestHost<br/>ezf-plugin-test-host Binary"]
+    PTH --> PH
   end
   BS --> PH
   UA --> PH
   INF --> PH
-  PTH --> PH
 
   subgraph SDK[Plugin-SDK verschachteltes Git-Submodul; eigener Cargo-Workspace]
-    PC["PluginContracts<br/>Manifest-, Endpoint- und Host-Service-Verträge"]
+    PC["PluginContracts<br/>generische Plugin-Verträge"]
     ABI["PluginAbi<br/>C-kompatible ABI V2"]
     DC["DatabaseContracts<br/>typisierte Datenbank-Requests/Responses"]
     PC --> ABI
@@ -79,7 +77,6 @@ flowchart TB
   PH --> ABI
   PH --> DC
   EC --> ABI
-  PW --> PC
   PW --> ABI
   PW --> DC
   PTH --> PC
@@ -89,7 +86,7 @@ flowchart TB
   INF --> ABI
   INF --> DC
 
-  subgraph PLUGINS[Dynamische Plugin-Bibliotheken]
+  subgraph DOMAIN[Dynamische Plugin-Bibliotheken]
     PM["PatientMaster<br/>Domain"]
     PT["ProcessTracker<br/>Domain"]
     VF["VariantFilter<br/>Domain"]
@@ -101,30 +98,34 @@ flowchart TB
   PT --> PC
   PT --> DC
   PT --> FC
+  PT --> PDC
   VF --> PC
   MDB --> PC
   MDB --> DC
 ```
 
+Die Platform-Crates bilden ein eigenes Cargo-Workspace im Submodul `Plugin-Platform`. Das Backend-Root-Workspace führt `PluginWorker` zusätzlich als Build-Mitglied; das verschachtelte `Plugin-SDK` bleibt ein eigener Workspace. `ProcessDatasetContracts` gehört zum Backend-Anwendungsworkspace und wird ausschließlich vom Backend-Adapter und der Implementierung der Prozess-Dataset-Fähigkeit geteilt. Die Pfeile zeigen direkte interne Crate-Abhängigkeiten, nicht die Runtime-Ownership oder das dynamische Laden von Plugins.
+
 ### Bedeutung der Grenzen
 
-| Komponente            | Verantwortung im aktuellen Quellstand                                                                                                                                       |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BackendSrv`          | Anwendungskomposition, CLI-Operationen sowie Startup- und Shutdown-Orchestrierung. Er erzeugt eine explizite `PluginHostInstance` und reicht sie an die Konsumenten weiter. |
-| `UserApi`             | Rocket-Routen, Authentifizierungs-Guards, Session-/Cookie-Policy, statische Endpunkte, manifestgesteuerte dynamische Routen, OpenAPI und Readiness-Endpunkte.               |
-| `Infrastructure`      | Registriert den Datenbank-Callback am Host, stellt die Database-Capability-Bridge bereit und implementiert UserIdentity-/DataTransfer-Adapter.                              |
-| `UseCases`            | Enthält aktuell Use Cases für `UserIdentity` und `DataTransfer`; die Patientenstammdaten-Use-Cases liegen im Plugin `PatientMaster`.                                        |
-| `ApplicationConfig`   | Definiert `MainConfig` und Pfad-Helper. Es ist kein globaler Runtime-Konfigurationsspeicher.                                                                                |
-| `PluginHost`          | Verwaltet Registry, Katalog, Endpoint-Index, DataSource-Auswahl, Lifecycle und Runtime-Calls einer Host-Instanz.                                                            |
-| `PluginExecutionCore` | Gemeinsamer ABI-V2-Kern für Konstruktion, Aufrufe und Buffer-Verarbeitung dynamischer Bibliotheken.                                                                         |
-| `PluginIpc`           | Protokolltypen und begrenzte Framing-Helfer; startet keine Prozesse und lädt keine Plugins.                                                                                 |
-| `PluginWorker`        | Separates ausführbares Programm `ezf-plugin-worker` für den Process-Executor.                                                                                               |
-| `PluginTestHost`      | Eigenständiges CLI zum Inspizieren und Testen eines Plugins ohne Start von `BackendSrv`.                                                                                    |
-| `Plugin-SDK`          | Öffentliche Plugin-Verträge und ABI-Definitionen im verschachtelten Git-Submodul `Plugin-Platform/Plugin-SDK` mit eigenem Cargo-Workspace.                                  |
+| Komponente                | Verantwortung im aktuellen Quellstand                                                                                                                                       |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BackendSrv`              | Anwendungskomposition, CLI-Operationen sowie Startup- und Shutdown-Orchestrierung. Er erzeugt eine explizite `PluginHostInstance` und reicht sie an die Konsumenten weiter. |
+| `UserApi`                 | Rocket-Routen, Authentifizierungs-Guards, Session-/Cookie-Policy, statische Endpunkte, manifestgesteuerte dynamische Routen, OpenAPI und Readiness-Endpunkte.               |
+| `Infrastructure`          | Registriert den Datenbank-Callback am Host, stellt die Database-Capability-Bridge bereit und implementiert UserIdentity-/DataTransfer-Adapter.                              |
+| `UseCases`                | Enthält aktuell Use Cases für `UserIdentity` und `DataTransfer`; die Patientenstammdaten-Use-Cases liegen im Plugin `PatientMaster`.                                        |
+| `ApplicationConfig`       | Definiert `MainConfig` und Pfad-Helper. Es ist kein globaler Runtime-Konfigurationsspeicher.                                                                                |
+| `ProcessDatasetContracts` | Anwendungsbezogener Integrationsvertrag für Prozess-Datasets, geteilt zwischen Infrastructure und dem Provider; bewusst außerhalb des Plugin-SDK.                           |
+| `PluginHost`              | Verwaltet Registry, Katalog, Endpoint-Index, DataSource-Auswahl, Lifecycle und Runtime-Calls einer Host-Instanz.                                                            |
+| `PluginExecutionCore`     | Gemeinsamer ABI-V2-Kern für Konstruktion, Aufrufe und Buffer-Verarbeitung dynamischer Bibliotheken.                                                                         |
+| `PluginIpc`               | Protokolltypen und begrenzte Framing-Helfer; startet keine Prozesse und lädt keine Plugins.                                                                                 |
+| `PluginWorker`            | Separates ausführbares Programm `ezf-plugin-worker` für den Process-Executor.                                                                                               |
+| `PluginTestHost`          | Eigenständiges CLI zum Inspizieren und Testen eines Plugins ohne Start von `BackendSrv`.                                                                                    |
+| `Plugin-SDK`              | Öffentliche Plugin-Verträge und ABI-Definitionen im verschachtelten Git-Submodul `Plugin-Platform/Plugin-SDK` mit eigenem Cargo-Workspace.                                  |
 
 Das SDK liegt im verschachtelten Git-Submodul `Plugin-Platform/Plugin-SDK` und besitzt einen eigenen Cargo-Workspace. Das Backend verwendet die SDK-Crates über lokale Path-Dependencies. `Plugin-Platform` ist selbst ein Git-Submodul mit eigenem Cargo-Workspace; das Root-Manifest schließt das Plattformverzeichnis von der automatischen Workspace-Erkennung aus. Ein Root-`[patch]` leitet die SDK-Git-Abhängigkeit von `VariantFilter` auf denselben lokalen SDK-Checkout um.
 
-Die Root-Git-Submodule sind `Plugin-Platform` und `Plugins/VariantFilter`; `Plugin-Platform` enthält das verschachtelte `Plugin-SDK`-Submodul auf Commit `2c33855c2c217c020188aff2a483ff489b138c57`. `VariantFilter/Cargo.toml` pinnt seine eigenständige SDK-Abhängigkeit auf denselben Commit. Im Root-Workspace leitet der `[patch]`-Eintrag in `Cargo.toml` diese Git-Abhängigkeit auf `Plugin-Platform/Plugin-SDK/PluginContracts` um; dieses Crate verwendet wiederum die lokalen Pfadabhängigkeiten zu `DatabaseContracts` und `PluginAbi`. Damit besitzt jedes SDK-Crate im Root-Dependency-Graph nur eine Quellidentität.
+Die Root-Git-Submodule sind `Plugin-Platform` und `Plugins/VariantFilter`; `Plugin-Platform` enthält das verschachtelte `Plugin-SDK`-Submodul. `VariantFilter/Cargo.toml` deklariert `PluginContracts` über dessen Git-Repository, damit VariantFilter unabhängig gebaut werden kann. Innerhalb des Backend-Root-Workspaces leitet der `[patch]`-Eintrag diese Abhängigkeit auf `Plugin-Platform/Plugin-SDK/PluginContracts` um; dieses lokale Crate verwendet wiederum Pfadabhängigkeiten zu seinen Geschwister-Crates `DatabaseContracts` und `PluginAbi`. Das Backend-Workspace löst die SDK-Verträge damit über eine einzige lokale Quelle auf, während das eigenständige VariantFilter-Manifest separat nutzbar bleibt.
 
 ## Anwendungskomposition und Startup
 
@@ -145,21 +146,30 @@ flowchart TD
   A[BackendSrv Composition Root] --> B[PluginHostConfig aus Umgebung aufbauen]
   B --> C[PluginHostInstance erzeugen]
   C --> D[Infrastructure registriert Database Callback]
-  D --> E[MainConfig laden und AppState konstruieren]
-  E --> F[UserApi startApi]
-  F --> G[API-/Domain-Bibliotheken aus plugin_root laden]
-  G --> H[DataSource-Bibliotheken aus Unterverzeichnissen von plugin_root/database laden]
-  H --> I[Genau eine auswählbare DataSource verlangen]
-  I --> J[Katalog auflösen; erforderliche API-Endpunkte und Provider-Health prüfen]
-  J --> K[Dynamische Rocket-Routen und OpenAPI aufbauen]
-  K --> L[API starten]
-  L --> M[/healthz Liveness]
-  L --> N[/readyz vollständige Readiness plus SELECT 1]
+  D --> E{API-Start?}
+  E -->|ja| F[BackendSrv lädt zuerst DataSource-Plugins]
+  F --> G[BackendSrv lädt Domain-Plugins]
+  G --> H[AppState aufbauen; UserApi erhält den geladenen Host]
+  H --> I[Rocket-Routen und OpenAPI aus der aktiven Registry aufbauen]
+  I --> J[API starten]
+  J --> K[/healthz Liveness]
+  J --> L[/readyz vollständige Readiness plus SELECT 1]
+  J --> M[Rocket-Fairing markiert AppState als herunterfahrend]
+  M --> N[BackendSrv wartet auf den API-Thread]
+  N --> O[BackendSrv führt den einmaligen geordneten Plugin-Shutdown aus]
+  E -->|nein| P[CLI-Operationen laden bei Bedarf eine DataSource]
+  P --> O
 ```
 
-API-/Domain-Bibliotheken werden direkt im konfigurierten Plugin-Root gesucht. DataSource-Bibliotheken werden unter jedem direkten Unterverzeichnis von `<plugin_root>/database` gesucht. Beim allgemeinen Plugin-Scan verwendet der API-Start `PluginLoadPolicy::optional_all()` und lädt danach die DataSource-Verzeichnisse separat. Optionale Ladefehler werden protokolliert; die Startfreigabe verlangt dennoch die konfigurierte API-Endpunktmenge, gesunde Endpunkt-Provider und eine eindeutige DataSource-Auswahl.
+BackendSrv besitzt die Plugin-Discovery. DataSource-Bibliotheken werden unter jedem direkten Unterverzeichnis von `<plugin_root>/database` geladen, bevor die API-/Domain-Bibliotheken direkt im konfigurierten Plugin-Root mit `PluginLoadPolicy::optional_all()` geladen werden. Optionale Ladefehler werden protokolliert; die Startfreigabe verlangt dennoch die konfigurierte API-Endpunktmenge, gesunde Endpunkt-Provider und eine eindeutige DataSource-Auswahl.
 
 Der Host-Katalog entsteht aus den Plugin-Manifesten. `PluginRouteFactory` erstellt pro Manifest-Endpunkt eine Rocket-Route und erweitert OpenAPI aus denselben Deskriptoren. Der Plugin-Pfad ist relativ zum konfigurierten `MainConfig.baseUrlExtension`; Plugins dürfen diesen Anwendungsprefix nicht in ihre Manifest-Pfade einbauen.
+
+## Gemeinsamer Dataset-Transfer-Vertrag
+
+`Contracts/ProcessDataset/src/DatasetTransferContract.rs` definiert den anwendungsbezogenen Integrationsvertrag für Prozess-Dataset-Transfers. Er wird von `Infrastructure` und der Komponente verwendet, die diese Fähigkeit implementiert. Er enthält Operationskennungen, aktuelle Routenbindungen, Query-Parameter, Response-Wire-Typen und numerische Ergebnisse, Base64-/JSON-Kodierung und die unabhängige logische Vertragsversion `DATASET_TRANSFER_CONTRACT_VERSION = 1`. Er liegt bewusst außerhalb von `Plugin-Platform` und `Plugin-SDK`; das generische SDK kennt weder Anwendungsrouten noch Prozess-Dataset-Semantik oder konkrete Plugin-Namen.
+
+Die bestehenden Query-basierten Routen bleiben kompatibel. Vom Backend erzeugte Aufrufe senden `contractVersion=1`; ältere direkte Aufrufer ohne `contractVersion` werden als Version 1 behandelt. Unbekannte oder ungültige Versionen werden mit HTTP 400 abgewiesen. Import-/Export-Erfolgsantworten bleiben JSON-Zahlen; Fehler verwenden weiterhin den Standardvertrag `PluginEndpointError`.
 
 ## HTTP-Oberfläche und Route-Mounts
 
@@ -240,7 +250,7 @@ Die erforderliche Menge wird über HTTP-Methode und Pfad im Katalog geprüft, ni
 - `GET /healthz` ist ein öffentlicher Liveness-Endpunkt und liefert `ok`. Er führt keinen Datenbank-Probeaufruf aus.
 - `GET /readyz` prüft das Vorhandensein der erforderlichen Routen, den Health-Zustand ihrer Provider und eine Live-Datenbankprüfung über die ausgewählte DataSource. Der Probeaufruf führt `SELECT 1` aus und erwartet genau eine Zeile. Bei vorübergehender Nichterreichbarkeit der Datenbank liefert der Endpunkt `503`; ein späterer Probeaufruf kann ohne Neustart der API wieder erfolgreich sein.
 - Beim Startup werden API-/Plugin-Komposition und DataSource-Kardinalität geprüft. Die tatsächliche SQL-Verbindung wird bewusst erst über `/readyz` geprüft.
-- Das API-Lifecycle-Fairing markiert `AppState` beim Rocket-Shutdown als herunterfahrend und versucht, Plugins zu entladen bzw. Worker herunterzufahren. CLI-Operationen führen vor dem Prozessende ihren eigenen expliziten Plugin-Shutdown aus.
+- Das API-Lifecycle-Fairing markiert `AppState` beim Rocket-Shutdown als herunterfahrend; es entlädt keine Plugins. `BackendSrv` wartet auf den Rocket-Thread und führt den einmaligen, abhängigkeitsgerechten Plugin-Shutdown aus. API- und CLI-Ausführung verwenden denselben Cleanup-Pfad.
 
 ## Plugin-Artefaktstruktur
 

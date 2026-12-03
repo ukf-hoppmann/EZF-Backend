@@ -328,22 +328,30 @@ pub(super) fn manifest() -> PluginManifest {
                     .documented("Base64 encoded filter JSON")
             ),
         PluginContracts::ApiContract::PluginEndpointDescriptor
-            ::get("export-dataset", "/exportDataset")
+            ::get(DATASET_EXPORT_ENDPOINT_ID, DATASET_EXPORT_PATH)
             .documented(
                 TITLE,
                 "Exports process datasets to files",
-                Some("Query: path={directory}[&template={true/false}]")
+                Some("Query: path={directory}[&template={true/false}][&contractVersion=1]")
             )
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
-                    ::required("path")
+                    ::required(DATASET_EXPORT_PATH_QUERY_PARAMETER)
                     .documented("Directory from where the data will be exported")
             )
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
-                    ::optional("template")
+                    ::optional(DATASET_TRANSFER_TEMPLATE_QUERY_PARAMETER)
                     .documented("When true, exports a template; defaults to false")
                     .example("false")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::optional(DATASET_TRANSFER_CONTRACT_VERSION_QUERY_PARAMETER)
+                    .documented(
+                        "Dataset transfer contract version; omitted legacy callers use version 1"
+                    )
+                    .example("1")
             ),
         post(
             TITLE,
@@ -376,23 +384,33 @@ pub(super) fn manifest() -> PluginManifest {
             )
             .request_body_example(persist_recursive_process_form_request_example()),
         PluginContracts::ApiContract::PluginEndpointDescriptor
-            ::post("import-dataset", "/importDataset")
+            ::post(DATASET_IMPORT_ENDPOINT_ID, DATASET_IMPORT_PATH)
             .documented(
                 TITLE,
                 "Imports process datasets to database",
-                Some("Query: data={Base64-encoded dataset JSON}[&template={true/false}]")
+                Some(
+                    "Query: data={Base64-encoded dataset JSON}[&template={true/false}][&contractVersion=1]"
+                )
             )
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
-                    ::required("data")
+                    ::required(DATASET_IMPORT_DATA_QUERY_PARAMETER)
                     .documented("Base64-encoded dataset JSON")
                     .multiline()
             )
             .query_parameter(
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
-                    ::optional("template")
+                    ::optional(DATASET_TRANSFER_TEMPLATE_QUERY_PARAMETER)
                     .documented("Import as a process template; defaults to false")
                     .example("false")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::optional(DATASET_TRANSFER_CONTRACT_VERSION_QUERY_PARAMETER)
+                    .documented(
+                        "Dataset transfer contract version; omitted legacy callers use version 1"
+                    )
+                    .example("1")
             )
     ];
 

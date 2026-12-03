@@ -9,6 +9,7 @@ repository = "https://github.com/hoppmann/EZF-Backend.git"
 
 [dependencies]
 DatabaseContracts = {path = "../../Plugin-Platform/Plugin-SDK/DatabaseContracts"}
+ProcessDatasetContracts = { path = "../../Contracts/ProcessDataset" }
 FilterContracts = {path = "../../Plugin-Platform/FilterContracts"}
 PluginContracts = {path = "../../Plugin-Platform/Plugin-SDK/PluginContracts"}
 base64 = "0.22.0"

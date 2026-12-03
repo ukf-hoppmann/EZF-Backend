@@ -9,6 +9,7 @@ PluginContracts = { path = "Plugin-Platform/Plugin-SDK/PluginContracts" }
 [workspace]
 exclude = ["Plugin-Platform", "odbc-rs"]
 members = [
+    "Contracts/ProcessDataset",
 	"ApplicationConfig",
 	"UserApi",
 	"UseCases",
@@ -29,7 +30,7 @@ resolver = "2"
 [workspace.package]
 edition = "2024"
 license = "MIT OR Apache-2.0"
-version = "3.5.20"
+version = "3.5.21"
 
 [profile.dev]
 opt-level = 0

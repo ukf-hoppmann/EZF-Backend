@@ -178,6 +178,11 @@ fn manifest_exports_expected_routes() {
             .iter()
             .any(|parameter| parameter.name == "template" && !parameter.required)
     );
+    assert!(
+        export.query_parameters
+            .iter()
+            .any(|parameter| parameter.name == "contractVersion" && !parameter.required)
+    );
 
     let import = manifest.endpoints
         .iter()
@@ -194,6 +199,11 @@ fn manifest_exports_expected_routes() {
         import.query_parameters
             .iter()
             .any(|parameter| parameter.name == "template" && !parameter.required)
+    );
+    assert!(
+        import.query_parameters
+            .iter()
+            .any(|parameter| parameter.name == "contractVersion" && !parameter.required)
     );
 
     let process_view = manifest.endpoints

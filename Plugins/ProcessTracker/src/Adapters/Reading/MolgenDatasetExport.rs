@@ -184,7 +184,7 @@ impl DatasetExportSource for MolgenProcessSource {
     fn export_dataset(&self, user_id: &str, request: &ExportDatasetRequest) -> Result<u64, String> {
         export_rows(
             execute_query(build_query(user_id, request.template)?)?,
-            &request.path,
+            std::path::Path::new(&request.path),
             request.template
         )
     }
@@ -222,9 +222,9 @@ mod tests {
         assert!(enum_lookup.contains("value_row.active = 1"));
         assert!(enum_lookup.contains("option_row.active = 1"));
         assert!(query.statement.contains("fv.process_value_id = ft.process_value_id"));
-        assert!(query.statement.contains(
-            "WHEN 'ENUM' THEN CONVERT(NVARCHAR(36), enum_value.enum_id)"
-        ));
+        assert!(
+            query.statement.contains("WHEN 'ENUM' THEN CONVERT(NVARCHAR(36), enum_value.enum_id)")
+        );
     }
 
     #[test]

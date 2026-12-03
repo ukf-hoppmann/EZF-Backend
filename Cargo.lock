@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "ApplicationConfig"
-version = "3.5.20"
+version = "3.5.21"
 dependencies = [
  "serde",
  "serde_json",
@@ -12,7 +12,7 @@ dependencies = [
 
 [[package]]
 name = "BackendSrv"
-version = "3.5.20"
+version = "3.5.21"
 dependencies = [
  "ApplicationConfig",
  "Infrastructure",
@@ -34,7 +34,7 @@ dependencies = [
 
 [[package]]
 name = "DatabaseContracts"
-version = "1.0.5"
+version = "1.0.6"
 dependencies = [
  "chrono",
  "serde",
@@ -43,7 +43,7 @@ dependencies = [
 
 [[package]]
 name = "FilterContracts"
-version = "1.0.15"
+version = "1.0.17"
 dependencies = [
  "serde",
  "serde_json",
@@ -51,16 +51,16 @@ dependencies = [
 
 [[package]]
 name = "Infrastructure"
-version = "3.5.20"
+version = "3.5.21"
 dependencies = [
  "ApplicationConfig",
  "DatabaseContracts",
  "PluginAbi",
  "PluginContracts",
  "PluginHost",
+ "ProcessDatasetContracts",
  "UseCases",
  "anyhow",
- "base64 0.22.1",
  "log",
  "log4rs",
  "rust-embed",
@@ -113,11 +113,11 @@ dependencies = [
 
 [[package]]
 name = "PluginAbi"
-version = "1.0.5"
+version = "1.0.6"
 
 [[package]]
 name = "PluginContracts"
-version = "1.0.5"
+version = "1.0.6"
 dependencies = [
  "DatabaseContracts",
  "PluginAbi",
@@ -130,7 +130,7 @@ dependencies = [
 
 [[package]]
 name = "PluginExecutionCore"
-version = "1.0.15"
+version = "1.0.17"
 dependencies = [
  "PluginAbi",
  "libloading 0.9.1",
@@ -138,7 +138,7 @@ dependencies = [
 
 [[package]]
 name = "PluginHost"
-version = "1.0.15"
+version = "1.0.17"
 dependencies = [
  "DatabaseContracts",
  "PluginAbi",
@@ -154,7 +154,7 @@ dependencies = [
 
 [[package]]
 name = "PluginIpc"
-version = "1.0.15"
+version = "1.0.17"
 dependencies = [
  "serde",
  "serde_json",
@@ -177,12 +177,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ProcessDatasetContracts"
+version = "3.5.21"
+dependencies = [
+ "base64 0.23.1",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ProcessTracker"
 version = "2.0.4"
 dependencies = [
  "DatabaseContracts",
  "FilterContracts",
  "PluginContracts",
+ "ProcessDatasetContracts",
  "base64 0.22.1",
  "form_urlencoded",
  "rust-embed",
@@ -195,7 +205,7 @@ dependencies = [
 
 [[package]]
 name = "UseCases"
-version = "3.5.20"
+version = "3.5.21"
 dependencies = [
  "schemars",
  "serde",
@@ -204,7 +214,7 @@ dependencies = [
 
 [[package]]
 name = "UserApi"
-version = "3.5.20"
+version = "3.5.21"
 dependencies = [
  "ApplicationConfig",
  "Infrastructure",
@@ -237,7 +247,7 @@ dependencies = [
 
 [[package]]
 name = "VariantFilter"
-version = "0.13.1"
+version = "0.13.2"
 dependencies = [
  "PluginContracts",
  "base64 0.22.1",
@@ -308,18 +318,18 @@ checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
 
 [[package]]
 name = "android_system_properties"
-version = "0.1.6"
+version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ae221649c9976a6f6c56ae1facf410f3ddb33cc661c4b7b61020a912d4237fbc"
+checksum = "204ddd8b860c1ff4b89d3cef1d23180caa4d0c34d34c9c2b009bc441ffb94d0f"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "anstream"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "824a212faf96e9acacdbd09febd34438f8f711fb84e09a8916013cd7815ca28d"
+checksum = "85c097ce94629611e0a15ef1078a2fe2ce3b4a0f4b44708e85eeb09dd5f188eb"
 dependencies = [
  "anstyle",
  "anstyle-parse",
@@ -332,37 +342,37 @@ dependencies = [
 
 [[package]]
 name = "anstyle"
-version = "1.0.14"
+version = "1.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "940b3a0ca603d1eade50a4846a2afffd5ef57a9feac2c0e2ec2e14f9ead76000"
+checksum = "6c7a9e344b352bef7873e51ff425c2f90d5aa2a252db2b84289c93ff30beb3d7"
 
 [[package]]
 name = "anstyle-parse"
-version = "1.0.0"
+version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "52ce7f38b242319f7cabaa6813055467063ecdc9d355bbb4ce0c68908cd8130e"
+checksum = "a0571a23d2188b4aae7adc1df454cc81d6232cf37674fa717ac119f6c74d0dc1"
 dependencies = [
  "utf8parse",
 ]
 
 [[package]]
 name = "anstyle-query"
-version = "1.1.5"
+version = "1.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "40c48f72fd53cd289104fc64099abca73db4166ad86ea0b4341abe65af83dadc"
+checksum = "76a5cf9d05ffa9c878c447b33b069605e890ebcd36d2761f86367873c2ecaa7f"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
 name = "anstyle-wincon"
-version = "3.0.11"
+version = "3.0.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "291e6a250ff86cd4a820112fb8898808a366d8f9f58ce16d1f538353ad55747d"
+checksum = "2c2d00c1b2d84cef823d89d4da02ad8ff1e76c969e029da990b40f16dc834221"
 dependencies = [
  "anstyle",
  "once_cell_polyfill",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -428,7 +438,7 @@ dependencies = [
  "async-task",
  "concurrent-queue",
  "fastrand 2.5.0",
- "futures-lite 2.6.1",
+ "futures-lite 2.7.0",
  "pin-project-lite",
  "slab",
 ]
@@ -444,7 +454,7 @@ dependencies = [
  "async-io 2.6.0",
  "async-lock 3.5.0",
  "blocking",
- "futures-lite 2.6.1",
+ "futures-lite 2.7.0",
  "once_cell",
 ]
 
@@ -478,7 +488,7 @@ dependencies = [
  "cfg-if",
  "concurrent-queue",
  "futures-io",
- "futures-lite 2.6.1",
+ "futures-lite 2.7.0",
  "parking",
  "polling 3.11.0",
  "rustix 1.1.6",
@@ -542,7 +552,7 @@ dependencies = [
  "futures-channel",
  "futures-core",
  "futures-io",
- "futures-lite 2.6.1",
+ "futures-lite 2.7.0",
  "gloo-timers",
  "kv-log-macro",
  "log",
@@ -793,7 +803,7 @@ dependencies = [
  "async-channel 2.5.0",
  "async-task",
  "futures-io",
- "futures-lite 2.6.1",
+ "futures-lite 2.7.0",
  "piper",
 ]
 
@@ -900,7 +910,7 @@ dependencies = [
  "num-traits",
  "serde",
  "wasm-bindgen",
- "windows-link",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -975,9 +985,9 @@ dependencies = [
 
 [[package]]
 name = "colorchoice"
-version = "1.0.5"
+version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1d07550c9036bf2ae0c684c4297d503f838287c83c53686d05370d0e139ae570"
+checksum = "8f7f11958434c85b6efac08f8299dc08bd263184ce080232e2168940cda4368e"
 
 [[package]]
 name = "colored"
@@ -1655,9 +1665,9 @@ dependencies = [
 
 [[package]]
 name = "futures-lite"
-version = "2.6.1"
+version = "2.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f78e10609fe0e0b3f4157ffab1876319b5b0db102a2c60dc4626306dc46b44ad"
+checksum = "28aadd44bf60a243dd4f49b467a5ff30fee9e4dbaed326795d433ffa8a561730"
 dependencies = [
  "fastrand 2.5.0",
  "futures-core",
@@ -2356,7 +2366,7 @@ dependencies = [
  "simd_cesu8",
  "thiserror 2.0.21",
  "walkdir",
- "windows-link",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -2480,7 +2490,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55"
 dependencies = [
  "cfg-if",
- "windows-link",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -2490,7 +2500,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a1832accd5a4ca2795ace4d05d15c4039be15b62d3b950eff99746a990e3cc10"
 dependencies = [
  "cfg-if",
- "windows-link",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -2952,7 +2962,7 @@ dependencies = [
  "libc",
  "redox_syscall 0.5.18",
  "smallvec",
- "windows-link",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -3005,9 +3015,9 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.18"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c938015719552d665fd0553b90d96cd7ff58e83e4c061ca99e6bb78865a72752"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pin-utils"
@@ -5325,7 +5335,7 @@ dependencies = [
 
 [[package]]
 name = "welds"
-version = "3.5.20"
+version = "3.5.21"
 dependencies = [
  "anyhow",
  "async-std",
@@ -5343,7 +5353,7 @@ dependencies = [
 
 [[package]]
 name = "welds-connections"
-version = "3.5.20"
+version = "3.5.21"
 dependencies = [
  "async-mutex",
  "async-trait",
@@ -5363,7 +5373,7 @@ dependencies = [
 
 [[package]]
 name = "welds-macros"
-version = "3.5.20"
+version = "3.5.21"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5441,7 +5451,7 @@ checksum = "b8e83a14d34d0623b51dce9581199302a221863196a1dde71a7663a4c2be9deb"
 dependencies = [
  "windows-implement",
  "windows-interface",
- "windows-link",
+ "windows-link 0.2.1",
  "windows-result",
  "windows-strings",
 ]
@@ -5475,12 +5485,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
 
 [[package]]
+name = "windows-link"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4"
+
+[[package]]
 name = "windows-registry"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "02752bf7fbdcce7f2a27a742f798510f3e5ad88dbe84871e5168e2120c3d5720"
 dependencies = [
- "windows-link",
+ "windows-link 0.2.1",
  "windows-result",
  "windows-strings",
 ]
@@ -5491,7 +5507,7 @@ version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7781fa89eaf60850ac3d2da7af8e5242a5ea78d1a11c49bf2910bb5a73853eb5"
 dependencies = [
- "windows-link",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -5500,7 +5516,7 @@ version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7837d08f69c77cf6b07689544538e017c1bfcf57e34b4c0ff58e6c2cd3b37091"
 dependencies = [
- "windows-link",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -5536,7 +5552,16 @@ version = "0.61.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
 dependencies = [
- "windows-link",
+ "windows-link 0.2.1",
+]
+
+[[package]]
+name = "windows-sys"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c"
+dependencies = [
+ "windows-link 0.101.0",
 ]
 
 [[package]]

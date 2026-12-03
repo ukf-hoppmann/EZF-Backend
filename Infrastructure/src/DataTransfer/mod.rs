@@ -6,26 +6,48 @@ use PluginContracts::ApiContract::{
     PluginHttpMethod,
     PluginPrincipal,
 };
-use base64::Engine;
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
+use ProcessDatasetContracts::DatasetTransferContract::{
+    DATASET_IMPORT_ENDPOINT_ID,
+    DATASET_IMPORT_PATH,
+    DATASET_EXPORT_ENDPOINT_ID,
+    DATASET_EXPORT_PATH,
+    DATASET_IMPORT_DATA_QUERY_PARAMETER,
+    DATASET_EXPORT_PATH_QUERY_PARAMETER,
+    DATASET_TRANSFER_TEMPLATE_QUERY_PARAMETER,
+    DATASET_TRANSFER_CONTRACT_VERSION_QUERY_PARAMETER,
+    DATASET_TRANSFER_CONTRACT_VERSION,
+    DatasetImportResponse,
+    DatasetExportResponse,
+    encode_import_dataset,
+};
 use std::{ path::Path, sync::Arc };
 use PluginHost::PluginHostInstance::PluginHostInstance;
 use UseCases::DataTransfer::Application::service::{ DatasetTransferPort, DatasetTransferService };
 
-struct PluginDatasetTransfer {
+struct ProcessDatasetTransferAdapter {
     plugin_host: Arc<PluginHostInstance>,
 }
 
-impl DatasetTransferPort for PluginDatasetTransfer {
+impl DatasetTransferPort for ProcessDatasetTransferAdapter {
     fn import_dataset(&self, user_id: &str, data: &Value, template: bool) -> Result<(), String> {
-        let payload = base64::engine::general_purpose::STANDARD.encode(data.to_string());
-        let inner_query = format!("data={}&template={}", urlencoding::encode(&payload), template);
+        let payload = encode_import_dataset(data).map_err(|error| error.to_string())?;
+        let inner_query = format!(
+            "{}={}&{}={}&{}={}",
+            DATASET_IMPORT_DATA_QUERY_PARAMETER,
+            urlencoding::encode(&payload),
+            DATASET_TRANSFER_TEMPLATE_QUERY_PARAMETER,
+            template,
+            DATASET_TRANSFER_CONTRACT_VERSION_QUERY_PARAMETER,
+            DATASET_TRANSFER_CONTRACT_VERSION,
+        );
         let request = PluginEndpointRequest {
             request_id: None,
-            endpoint_id: "import-dataset".to_owned(),
+            endpoint_id: DATASET_IMPORT_ENDPOINT_ID.to_owned(),
             method: PluginHttpMethod::Post,
-            raw_path: "/importDataset".to_owned(),
+            raw_path: DATASET_IMPORT_PATH.to_owned(),
             base_path: "/".to_owned(),
             raw_query: Some(inner_query),
             content_type: None,
@@ -33,21 +55,30 @@ impl DatasetTransferPort for PluginDatasetTransfer {
             principal: principal(user_id),
         };
 
-        execute(&self.plugin_host, request, "Dataset import failed")
+        let _response: DatasetImportResponse = execute(
+            &self.plugin_host,
+            request,
+            "Dataset import failed",
+        )?;
+        Ok(())
     }
 
     fn export_dataset(&self, user_id: &str, path: &Path, template: bool) -> Result<(), String> {
         let path_value = path.to_string_lossy();
         let inner_query = format!(
-            "path={}&template={}",
+            "{}={}&{}={}&{}={}",
+            DATASET_EXPORT_PATH_QUERY_PARAMETER,
             urlencoding::encode(path_value.as_ref()),
-            template
+            DATASET_TRANSFER_TEMPLATE_QUERY_PARAMETER,
+            template,
+            DATASET_TRANSFER_CONTRACT_VERSION_QUERY_PARAMETER,
+            DATASET_TRANSFER_CONTRACT_VERSION,
         );
         let request = PluginEndpointRequest {
             request_id: None,
-            endpoint_id: "export-dataset".to_owned(),
+            endpoint_id: DATASET_EXPORT_ENDPOINT_ID.to_owned(),
             method: PluginHttpMethod::Get,
-            raw_path: "/exportDataset".to_owned(),
+            raw_path: DATASET_EXPORT_PATH.to_owned(),
             base_path: "/".to_owned(),
             raw_query: Some(inner_query),
             content_type: None,
@@ -55,7 +86,12 @@ impl DatasetTransferPort for PluginDatasetTransfer {
             principal: principal(user_id),
         };
 
-        execute(&self.plugin_host, request, "Dataset export failed")
+        let _response: DatasetExportResponse = execute(
+            &self.plugin_host,
+            request,
+            "Dataset export failed",
+        )?;
+        Ok(())
     }
 }
 
@@ -78,15 +114,19 @@ struct PluginFailurePayload {
     detailed_message: Option<String>,
 }
 
-fn execute(
+fn execute<T: DeserializeOwned>(
     plugin_host: &PluginHostInstance,
     request: PluginEndpointRequest,
-    fallback_message: &str
-) -> Result<(), String> {
+    fallback_message: &str,
+) -> Result<T, String> {
     // Backend services use the registry loaded during startup. They must not
     // trigger plugin discovery as a side effect of an import/export operation.
     match plugin_host.handle_loaded_endpoint(request) {
-        Ok(response) if (200..300).contains(&response.status) => Ok(()),
+        Ok(response) if (200..300).contains(&response.status) => {
+            serde_json::from_slice(&response.body).map_err(|error| {
+                format!("{fallback_message}: plugin returned an invalid success payload: {error}")
+            })
+        },
         Ok(response) => Err(format_plugin_failure(&response, fallback_message)),
         Err(error) => {
             let details = error.detailed_message.unwrap_or_default();
@@ -119,5 +159,5 @@ fn format_plugin_failure(response: &PluginEndpointResponse, fallback_message: &s
 
 /// Builds the application-facing dataset transfer service.
 pub fn build_service_with_host(plugin_host: Arc<PluginHostInstance>) -> DatasetTransferService {
-    DatasetTransferService::new(Arc::new(PluginDatasetTransfer { plugin_host }))
+    DatasetTransferService::new(Arc::new(ProcessDatasetTransferAdapter { plugin_host }))
 }

@@ -2,7 +2,7 @@
 name = "odbc"
 edition = "2015"
 description = "ODBC wrapper for idiomatic Rust"
-version = "3.5.20"
+version = "3.5.21"
 authors = ["Konstantin Salikhov <koka58@yandex.ru>", "Markus Klein <markus-klein@live.de>"]
 readme = "README.md"
 keywords = ["odbc", "binding", "sql", "database", "db"]

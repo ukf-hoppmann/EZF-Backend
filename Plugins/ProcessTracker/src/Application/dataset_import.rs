@@ -1,11 +1,12 @@
 //! Application boundary for importing process datasets.
 
-use serde::{ Deserialize, Serialize };
+use serde_json::Value;
 use std::fmt;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Application input for the process dataset import use case.
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ImportDatasetRequest {
-    pub data: String,
+    pub dataset: Value,
     pub template: bool,
 }
 
@@ -55,7 +56,7 @@ mod tests {
         let result = import_dataset_with(
             &FakeSource,
             "user-1",
-            &(ImportDatasetRequest { data: String::default(), template: false })
+            &(ImportDatasetRequest { dataset: serde_json::json!({"process": {}}), template: false })
         ).expect("import count should be returned");
 
         assert_eq!(result, 3);

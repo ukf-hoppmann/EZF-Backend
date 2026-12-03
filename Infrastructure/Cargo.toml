@@ -1,6 +1,6 @@
 [package]
 name = "Infrastructure"
-version = "3.5.20"
+version = "3.5.21"
 edition = "2024"
 authors = ["Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>", "Georg Kohnke <georg.kohnke@uniklinik-freiburg.de>", "Frederik Voigt <frederik.voigt@uniklinik-freiburg.de>", "Jonas Gassenschmidt <jonas.gassenschmidt@uniklinik-freiburg.de>"]
 description = "Backend service for domain specific use cases"
@@ -12,10 +12,10 @@ PluginHost = {path = "../Plugin-Platform/PluginHost"}
 PluginAbi = {path = "../Plugin-Platform/Plugin-SDK/PluginAbi"}
 PluginContracts = {path = "../Plugin-Platform/Plugin-SDK/PluginContracts"}
 DatabaseContracts = {path = "../Plugin-Platform/Plugin-SDK/DatabaseContracts"}
+ProcessDatasetContracts = { path = "../Contracts/ProcessDataset" }
 ApplicationConfig = { path = "../ApplicationConfig" }
 UseCases = {path = "../UseCases"}
 anyhow = "1.0.80"
-base64 = "0.22.0"
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4.21"

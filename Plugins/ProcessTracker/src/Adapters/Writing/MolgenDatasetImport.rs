@@ -25,25 +25,24 @@ fn build_execute_request(
         format!("ProcessTracker SQL asset '{PERSIST_DATASET_IMPORT}' is missing")
     )?;
 
-    // Keep the application boundary as JSON text for the existing HTTP contract,
-    // but reject malformed input before it reaches the database.
-    let dataset = serde_json
-        ::from_str::<serde_json::Value>(&request.data)
-        .map_err(|error| format!("Dataset import payload is not valid JSON: {error}"))?;
-
-    if !dataset.is_object() {
+    // The shared endpoint contract has already decoded the Base64 JSON payload. Keep
+    // validating its domain shape here as this adapter is also exercised independently.
+    if !request.dataset.is_object() {
         return Err("Dataset import payload must be a JSON object".to_owned());
     }
 
-    if dataset.get("process").is_none() {
+    if !request.dataset.get("process").map(serde_json::Value::is_object).unwrap_or(false) {
         return Err("Dataset import payload does not contain a process object".to_owned());
     }
+
+    let dataset_json = serde_json::to_string(&request.dataset)
+        .map_err(|error| format!("Dataset import payload could not be serialized: {error}"))?;
 
     Ok(ExecuteRequest {
         statement,
         parameters: vec![
             DatabaseParameter::new(DatabaseValue::Text(username.to_owned())),
-            DatabaseParameter::new(DatabaseValue::Text(request.data.clone()))
+            DatabaseParameter::new(DatabaseValue::Text(dataset_json))
         ],
         ..Default::default()
     })
@@ -75,7 +74,7 @@ mod tests {
 
     fn request(data: &str) -> ImportDatasetRequest {
         ImportDatasetRequest {
-            data: data.to_owned(),
+            dataset: serde_json::from_str(data).expect("test dataset must be JSON"),
             template: false,
         }
     }
@@ -127,12 +126,6 @@ mod tests {
         assert!(!execute.statement.contains("@fieldValueType = 'FORM'"));
         assert!(!execute.statement.contains("@fieldValueType = 'STR'"));
         assert!(!execute.statement.contains("COMMIT TRANSACTION"));
-    }
-
-    #[test]
-    fn rejects_invalid_json_before_database_call() {
-        let result = build_execute_request("user-1", &request("not-json"));
-        assert!(result.unwrap_err().contains("not valid JSON"));
     }
 
     #[test]

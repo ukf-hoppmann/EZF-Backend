@@ -1,6 +1,19 @@
 use base64::{ engine::general_purpose, Engine };
 use form_urlencoded::parse as parse_form_urlencoded;
 use crate::Entities::{ form::Form, process::Process, process_view::ViewByPatient };
+use ProcessDatasetContracts::DatasetTransferContract::{
+    DATASET_IMPORT_ENDPOINT_ID,
+    DATASET_IMPORT_PATH,
+    DATASET_EXPORT_ENDPOINT_ID,
+    DATASET_EXPORT_PATH,
+    DATASET_IMPORT_DATA_QUERY_PARAMETER,
+    DATASET_EXPORT_PATH_QUERY_PARAMETER,
+    DATASET_TRANSFER_TEMPLATE_QUERY_PARAMETER,
+    DATASET_TRANSFER_CONTRACT_VERSION_QUERY_PARAMETER,
+    DatasetImportResponse,
+    DatasetExportResponse,
+    decode_import_dataset,
+};
 use PluginContracts::ApiContract::{
     PluginEndpointError,
     PluginEndpointRequest,
@@ -91,8 +104,8 @@ pub(crate) fn handle(
         "get-field-extension" => handlers::get_field_extension(&request),
         "get-view-row-count" => handlers::get_view_row_count(&request),
         "get-view" => handlers::get_view(&request),
-        "export-dataset" => handlers::export_dataset(&request),
-        "import-dataset" => handlers::import_dataset(&request),
+        DATASET_EXPORT_ENDPOINT_ID => handlers::export_dataset(&request),
+        DATASET_IMPORT_ENDPOINT_ID => handlers::import_dataset(&request),
         "persist-process-template" => handlers::persist_process_template(&request),
         "persist-process-form" => handlers::persist_process_form(&request),
         "persist-recursive-process-form" => handlers::persist_recursive_process_form(&request),
