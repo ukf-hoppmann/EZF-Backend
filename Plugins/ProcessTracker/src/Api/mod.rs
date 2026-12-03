@@ -32,6 +32,7 @@ use crate::{
             MolgenDatasetImport::MolgenDatasetImport,
             MolgenFormPersistence::MolgenFormPersistence,
             MolgenProcessTemplatePersistence::MolgenProcessTemplatePersistence,
+            MolgenProcessValueActiveStatePersistence::MolgenProcessValueActiveStatePersistence,
             MolgenRecursiveFormPersistence::MolgenRecursiveFormPersistence,
         },
     },
@@ -68,6 +69,10 @@ use crate::{
         },
         persist_process_form::{ PersistProcessFormRequest, persist_process_form_with },
         persist_process_template::{ PersistProcessTemplateRequest, persist_process_template_with },
+        set_process_value_active_state::{
+            SetProcessValueActiveStateRequest,
+            set_process_value_active_state_with,
+        },
         persist_recursive_process_form::{
             PersistRecursiveProcessFormRequest,
             persist_recursive_process_form_with,
@@ -109,6 +114,7 @@ pub(crate) fn handle(
         "persist-process-template" => handlers::persist_process_template(&request),
         "persist-process-form" => handlers::persist_process_form(&request),
         "persist-recursive-process-form" => handlers::persist_recursive_process_form(&request),
+        "set-process-value-active-state" => handlers::set_process_value_active_state(&request),
         _ => Err(PluginEndpointError::not_supported(&request.endpoint_id)),
     }
 }

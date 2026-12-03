@@ -79,7 +79,6 @@ FormTree AS (
        AND process_for_forms.active = 1
     INNER JOIN process_values AS pv
         ON pv.process_id = cpf.process_id
-       AND pv.active = 1
     OUTER APPLY (
         SELECT TOP (1)
             fv.id,
@@ -353,7 +352,6 @@ SELECT
 FROM process_values AS pv
 WHERE
     pv.id = @processValueId
-    AND pv.active = 1
     AND EXISTS (
         SELECT 1
         FROM processes AS process_definition_check

@@ -62,6 +62,13 @@ fn persist_process_form_request_example() -> Value {
     })
 }
 
+fn set_process_value_active_state_request_example() -> Value {
+    json!({
+        "process_value_id": "44444444-4444-4444-4444-444444444444",
+        "active": true
+    })
+}
+
 fn persist_recursive_process_form_request_example() -> Value {
     json!({
         "is_new": true,
@@ -383,6 +390,18 @@ pub(super) fn manifest() -> PluginManifest {
                 "Process and patient identifiers together with the recursive child form values to persist"
             )
             .request_body_example(persist_recursive_process_form_request_example()),
+        post(
+            TITLE,
+            "set-process-value-active-state",
+            "/setProcessValueActiveState",
+            "Activates or deactivates one process-value record; activation selects the newest inactive record in the process scope resolved from process_value_id",
+            None
+        )
+            .authenticated_only()
+            .request_body_description(
+                "A process_value_id and the desired active state. The response returns the process_value_id that was actually activated."
+            )
+            .request_body_example(set_process_value_active_state_request_example()),
         PluginContracts::ApiContract::PluginEndpointDescriptor
             ::post(DATASET_IMPORT_ENDPOINT_ID, DATASET_IMPORT_PATH)
             .documented(

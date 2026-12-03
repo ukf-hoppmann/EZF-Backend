@@ -57,5 +57,4 @@ WHERE
     AND fv.process_value_id = @processValueId
     AND fv.form_id = @formId
     AND fv.active = 1
-    AND pv.active = 1
     AND (@fieldType <> 'ENUM' OR process_row.active = 1);

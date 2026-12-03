@@ -8,7 +8,7 @@
 | Bibliothekstyp | `cdylib` |
 | ABI | Plugin ABI V2 (`2`) |
 | Manifest-Vertrag | Version `11` |
-| Manifest-Endpunkte | 14 (aus dem Plugin-Manifest registriert) |
+| Manifest-Endpunkte | 15 (aus dem Plugin-Manifest registriert) |
 
 `ProcessTracker` besitzt die fachliche Prozess-/Formularfunktionalität: Prozessvorlagen, Patientenprozessinstanzen, Formularbäume und -felder, prozessorientierte Patienten-Views, Dataset-Import/-Export sowie Formularpersistierung. Es ist ein Domain-Plugin, kein Rocket-Service und kein Datenbanktreiber-Plugin.
 
@@ -59,6 +59,7 @@ Das Manifest wird in `src/Api/manifest.rs` durch `manifest()` erzeugt. `PluginHo
 | POST | `/persistProcessTemplate` | Deserialisiert ein JSON-Array von Prozessvorlagen und persistiert es. Erfolg: `204 No Content`. |
 | POST | `/persistProcessForm` | Deserialisiert Prozess-/Patienten-IDs und ein Formular-Payload und persistiert es. Erfolg: `204 No Content`. |
 | POST | `/persistRecursiveProcessForm` | Deserialisiert Prozess-/Patienten-IDs und ein rekursives Unterformular und persistiert es. Erfolg: `204 No Content`. |
+| POST | `/setProcessValueActiveState` | Aktiviert oder deaktiviert einen einzelnen `process_values`-Datensatz. Request: `process_value_id` und `active`; bei Reaktivierung wird der jüngste inaktive Datensatz im intern aus der übergebenen ID aufgelösten Prozess-/Patientenkontext aktiviert. Die Response enthält die tatsächlich aktivierte ID. |
 | GET | `/exportDataset` | Exportiert Prozess-Datasets; `path` ist verpflichtend, `template` ist optional (Default `false`) und `contractVersion` ist optional (Default `1`). |
 | POST | `/importDataset` | Importiert Base64-kodierte JSON-Dataset-Daten; `data` ist verpflichtend, `template` ist optional (Default `false`) und `contractVersion` ist optional (Default `1`). Die Nutzdaten werden als Query-Parameter und nicht als JSON-Request-Body übertragen. |
 
@@ -68,7 +69,7 @@ Das Manifest stellt die Business-Felder als direkte URL-Query-Parameter bereit u
 
 Beim Backend-Startup wird keine feste Liste erforderlicher ProcessTracker-Routen gepflegt. `UserApi` wertet den aktiven Domain-API-Snapshot der `PluginHostInstance` aus: Er enthält die aktiven Endpoint-Registrierungen, fehlende Route-Registrierungen werden erkannt und der Zustand der Plugin-Eigentümer dieser Endpoints wird geprüft. Die API-Startup-Readiness setzt einen nicht leeren Snapshot, keine fehlenden Route-Registrierungen und gesunde Eigentümer für die aktiven Domain-API-Endpunkte voraus.
 
-Die 14 Routen im ProcessTracker-Manifest werden daher nicht zusätzlich in einer ProcessTracker-spezifischen Startup-Required-Liste geführt. Beide Tree-Endpunkte sind separat registriert und gehen als Teil des aktiven Domain-API-Snapshots in die Readiness ein.
+Die 15 Routen im ProcessTracker-Manifest werden daher nicht zusätzlich in einer ProcessTracker-spezifischen Startup-Required-Liste geführt. Beide Tree-Endpunkte sind separat registriert und gehen als Teil des aktiven Domain-API-Snapshots in die Readiness ein.
 
 ## Schichten und Quellstruktur
 
@@ -98,7 +99,7 @@ Plugins/ProcessTracker/
     └── Support/mod.rs           # Pluginlokaler RustEmbed-SQL-Helper
 ```
 
-Die Application-Module sind nach Use Cases getrennt: `process_tree`, `process_templates`, `patient_processes`, `form_lists`, `form_fields`, `recursive_form_fields`, `field_extensions`, `process_view`, `view_row_count`, `dataset_export`, `dataset_import`, `persist_process_template`, `persist_process_form` und `persist_recursive_process_form`.
+Die Application-Module sind nach Use Cases getrennt: `process_tree`, `process_templates`, `patient_processes`, `form_lists`, `form_fields`, `recursive_form_fields`, `field_extensions`, `process_view`, `view_row_count`, `dataset_export`, `dataset_import`, `persist_process_template`, `persist_process_form`, `persist_recursive_process_form` und `set_process_value_active_state`.
 
 Die Read-Adapter umfassen Prozessbaum-, Formularbaum-, Prozess-View-, View-Row-, Feld- und Formularfeld-Operationen. Die Write-Adapter decken Dataset-Import, Prozessvorlagenpersistierung, Formularpersistierung und rekursive Formularpersistierung ab. SQL wird über `rust-embed` aus `sql/` eingebettet; das Plugin muss SQL-Quelldateien zur Laufzeit nicht separat lesen.
 

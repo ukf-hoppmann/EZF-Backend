@@ -21,7 +21,6 @@ WITH TargetProcess AS (
     WHERE
         @isTemplate = 0
         AND pv.id = @targetId
-        AND pv.active = 1
 ),
 FilteredProcesses AS (
     SELECT *

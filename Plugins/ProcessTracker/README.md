@@ -8,7 +8,7 @@
 | Library type | `cdylib` |
 | ABI | Plugin ABI V2 (`2`) |
 | Manifest contract | version `11` |
-| Manifest endpoints | 14 (registered from the plugin manifest) |
+| Manifest endpoints | 15 (registered from the plugin manifest) |
 
 `ProcessTracker` owns the process/form domain capability: process templates, patient process instances, form trees and fields, process-oriented patient views, dataset import/export, and form persistence. It is a Domain plugin, not a Rocket service and not a database-driver plugin.
 
@@ -59,6 +59,7 @@ The manifest is built in `src/Api/manifest.rs` by `manifest()` and consumed by `
 | POST | `/persistProcessTemplate` | Deserializes a JSON array of process templates and persists it. Success is `204 No Content`. |
 | POST | `/persistProcessForm` | Deserializes process/patient identifiers and a form payload, then persists it. Success is `204 No Content`. |
 | POST | `/persistRecursiveProcessForm` | Deserializes process/patient identifiers and a recursive child form, then persists it. Success is `204 No Content`. |
+| POST | `/setProcessValueActiveState` | Activates or deactivates one `process_values` record. Request: `process_value_id` and `active`; reactivation selects the newest inactive record in the process/patient scope resolved internally from the supplied ID. The response contains the ID actually activated. |
 | GET | `/exportDataset` | Exports process datasets; `path` is required, optional `template` defaults to `false`, and optional `contractVersion` defaults to `1`. |
 | POST | `/importDataset` | Imports Base64-encoded JSON dataset data; `data` is required, optional `template` defaults to `false`, and optional `contractVersion` defaults to `1`. The payload is supplied as query parameters, not a JSON request body. |
 
@@ -68,7 +69,7 @@ The manifest exposes the business fields as direct URL query parameters, matchin
 
 Application startup does not maintain a fixed list of required ProcessTracker routes. `UserApi` evaluates the active Domain API snapshot provided by `PluginHostInstance`: it reports the active endpoint registrations, detects missing route registrations, and checks the health of the plugins that own those endpoints. Startup API readiness requires a non-empty snapshot, no missing route registrations and healthy owners for the active Domain API set.
 
-The 14 routes in the ProcessTracker manifest are therefore not duplicated in a separate ProcessTracker-specific startup-required list. Both tree endpoints are registered independently and participate in readiness as part of the active Domain API snapshot.
+The 15 routes in the ProcessTracker manifest are therefore not duplicated in a separate ProcessTracker-specific startup-required list. Both tree endpoints are registered independently and participate in readiness as part of the active Domain API snapshot.
 
 ## Layer and source layout
 
@@ -98,7 +99,7 @@ Plugins/ProcessTracker/
     └── Support/mod.rs           # Plugin-local RustEmbed SQL helper
 ```
 
-The application modules are split by use case: `process_tree`, `process_templates`, `patient_processes`, `form_lists`, `form_fields`, `recursive_form_fields`, `field_extensions`, `process_view`, `view_row_count`, `dataset_export`, `dataset_import`, `persist_process_template`, `persist_process_form` and `persist_recursive_process_form`.
+The application modules are split by use case: `process_tree`, `process_templates`, `patient_processes`, `form_lists`, `form_fields`, `recursive_form_fields`, `field_extensions`, `process_view`, `view_row_count`, `dataset_export`, `dataset_import`, `persist_process_template`, `persist_process_form`, `persist_recursive_process_form` and `set_process_value_active_state`.
 
 Read adapters include process-tree, form-tree, process-view, view-row, field and form-field operations. Write adapters cover dataset import, process-template persistence, form persistence and recursive-form persistence. SQL is embedded from `sql/` through `rust-embed`, so the plugin does not need to read source SQL files at runtime.
 

@@ -34,7 +34,6 @@ OUTER APPLY (
         AND child_value.process_value_id = @processValueId
         AND relation.active = 1
         AND child_value.active = 1
-        AND process_value.active = 1
     ORDER BY relation.child_form_value_id
 ) existing
 CROSS APPLY (
@@ -49,7 +48,6 @@ LEFT JOIN form_values chosen
     AND chosen.active = 1
 WHERE
     requested_process.patient_id = @patientId
-    AND requested_process.active = 1
     AND NULLIF(
         LTRIM(RTRIM(CONVERT(varchar(36), requested_definition.created_by))),
         ''

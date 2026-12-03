@@ -418,6 +418,10 @@ mod tests {
         assert_eq!(query.columns.len(), 6);
         assert!(query.statement.contains("INNER JOIN processes"));
         assert!(query.statement.contains("@p1"));
+        assert!(query.statement.contains("PARTITION BY pv.patient_id, pv.process_id"));
+        assert!(query.statement.contains("CASE WHEN pv.active = 1 THEN 0 ELSE 1 END"));
+        assert!(query.statement.contains("pv.created_at DESC"));
+        assert!(query.statement.contains("pv.selection_rank = 1"));
     }
 
     #[test]

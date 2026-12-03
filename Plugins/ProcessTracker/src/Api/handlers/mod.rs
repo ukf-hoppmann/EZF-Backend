@@ -13,6 +13,7 @@ pub(super) use self::persistence::{
     persist_process_form,
     persist_process_template,
     persist_recursive_process_form,
+    set_process_value_active_state,
 };
 pub(super) use self::processes::{ get_process_by_id, get_process_list_by_id };
 pub(super) use self::trees::{ get_tree_by_process_id, get_tree_by_process_value_id };

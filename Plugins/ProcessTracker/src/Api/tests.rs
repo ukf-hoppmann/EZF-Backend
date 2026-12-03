@@ -46,7 +46,7 @@ fn missing_process_value_is_reported_as_not_found() {
 #[test]
 fn manifest_exports_expected_routes() {
     let manifest = manifest();
-    assert_eq!(manifest.endpoints.len(), 14);
+    assert_eq!(manifest.endpoints.len(), 15);
     assert!(
         manifest.endpoints
             .iter()
@@ -56,6 +56,7 @@ fn manifest_exports_expected_routes() {
         "business query fields must be declared directly, not through a query wrapper"
     );
     assert!(manifest.endpoints.iter().any(|endpoint| endpoint.path == "/persistProcessForm"));
+    assert!(manifest.endpoints.iter().any(|endpoint| endpoint.path == "/setProcessValueActiveState"));
 
     let authenticated_only_paths = [
         "/getTreeByProcessId",
@@ -67,6 +68,7 @@ fn manifest_exports_expected_routes() {
         "/persistProcessTemplate",
         "/persistProcessForm",
         "/persistRecursiveProcessForm",
+        "/setProcessValueActiveState",
     ];
     for path in authenticated_only_paths {
         let endpoint = manifest.endpoints

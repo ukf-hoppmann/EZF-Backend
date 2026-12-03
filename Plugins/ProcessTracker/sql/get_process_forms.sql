@@ -30,7 +30,6 @@ WITH SelectedProcess AS (
     WHERE
         @isTemplate = 0
         AND pv.id = @targetId
-        AND pv.active = 1
         AND NULLIF(LTRIM(RTRIM(CONVERT(varchar(36), p.created_by))), '') IS NOT NULL
 ),
 FilteredProcesses AS (

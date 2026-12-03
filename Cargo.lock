@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "ApplicationConfig"
-version = "3.5.21"
+version = "3.6.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -12,7 +12,7 @@ dependencies = [
 
 [[package]]
 name = "BackendSrv"
-version = "3.5.21"
+version = "3.6.1"
 dependencies = [
  "ApplicationConfig",
  "Infrastructure",
@@ -51,7 +51,7 @@ dependencies = [
 
 [[package]]
 name = "Infrastructure"
-version = "3.5.21"
+version = "3.6.1"
 dependencies = [
  "ApplicationConfig",
  "DatabaseContracts",
@@ -178,7 +178,7 @@ dependencies = [
 
 [[package]]
 name = "ProcessDatasetContracts"
-version = "3.5.21"
+version = "3.6.1"
 dependencies = [
  "base64 0.23.1",
  "serde",
@@ -205,7 +205,7 @@ dependencies = [
 
 [[package]]
 name = "UseCases"
-version = "3.5.21"
+version = "3.6.1"
 dependencies = [
  "schemars",
  "serde",
@@ -214,7 +214,7 @@ dependencies = [
 
 [[package]]
 name = "UserApi"
-version = "3.5.21"
+version = "3.6.1"
 dependencies = [
  "ApplicationConfig",
  "Infrastructure",
@@ -5335,7 +5335,7 @@ dependencies = [
 
 [[package]]
 name = "welds"
-version = "3.5.21"
+version = "3.6.1"
 dependencies = [
  "anyhow",
  "async-std",
@@ -5353,7 +5353,7 @@ dependencies = [
 
 [[package]]
 name = "welds-connections"
-version = "3.5.21"
+version = "3.6.1"
 dependencies = [
  "async-mutex",
  "async-trait",
@@ -5373,7 +5373,7 @@ dependencies = [
 
 [[package]]
 name = "welds-macros"
-version = "3.5.21"
+version = "3.6.1"
 dependencies = [
  "proc-macro2",
  "quote",

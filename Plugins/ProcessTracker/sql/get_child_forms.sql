@@ -31,7 +31,6 @@ WITH ChildValues AS (
         AND relation.active = 1
         AND parent_value.active = 1
         AND child_value.active = 1
-        AND process_value.active = 1
 ),
 FilteredForms AS (
     SELECT *

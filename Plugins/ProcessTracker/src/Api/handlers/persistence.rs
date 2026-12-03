@@ -1,4 +1,5 @@
 //! Process and form persistence endpoint handlers.
+use crate::Api::common::{ json_result, operation_error };
 use super::super::*;
 
 #[derive(Debug, Deserialize)]
@@ -168,4 +169,36 @@ pub(crate) fn persist_recursive_process_form(
     })?;
 
     Ok(PluginEndpointResponse::no_content())
+}
+
+#[derive(Debug, Deserialize)]
+struct SetProcessValueActiveStatePayload {
+    process_value_id: Uuid,
+    active: bool,
+}
+
+pub(crate) fn set_process_value_active_state(
+    request: &PluginEndpointRequest
+) -> Result<PluginEndpointResponse, PluginEndpointError> {
+    let payload: SetProcessValueActiveStatePayload = serde_json
+        ::from_slice(&request.body)
+        .map_err(|error| {
+            PluginEndpointError::bad_request(
+                "invalid_process_value_active_state",
+                "The process-value active-state request is invalid",
+                error.to_string()
+            )
+        })?;
+
+    let result = set_process_value_active_state_with(
+        &MolgenProcessValueActiveStatePersistence,
+        &(SetProcessValueActiveStateRequest {
+            process_value_id: payload.process_value_id,
+            active: payload.active,
+        })
+    ).map_err(|error| {
+        operation_error("Failed to change process-value active state", error.to_string())
+    });
+
+    json_result(result)
 }
