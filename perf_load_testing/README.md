@@ -190,7 +190,7 @@ Für Load/Filter mindestens:
 export SNV_PATIENT_IDS='uuid1,uuid2'
 ```
 
-`getSnvCache` und `filterSnvData` laden pro VU einmalig den Session-Cache vor dem eigentlichen Mess-Request.
+`POST /loadSnvData` lädt die SNV-Daten pro VU in die jeweilige Session. Bei Filtermessungen folgt optional `POST /filterSnvData`; `GET /getSnvState` prüft den Sitzungsstatus und `GET /getSnvTable` liest die paginierte Tabellenansicht.
 
 ## Token refresh
 

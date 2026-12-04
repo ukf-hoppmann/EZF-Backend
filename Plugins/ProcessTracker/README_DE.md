@@ -7,7 +7,7 @@
 | Plugin-Typ | `Domain` |
 | Bibliothekstyp | `cdylib` |
 | ABI | Plugin ABI V2 (`2`) |
-| Manifest-Vertrag | Version `11` |
+| Manifest-Vertrag | Version `12` |
 | Manifest-Endpunkte | 15 (aus dem Plugin-Manifest registriert) |
 
 `ProcessTracker` besitzt die fachliche Prozess-/Formularfunktionalität: Prozessvorlagen, Patientenprozessinstanzen, Formularbäume und -felder, prozessorientierte Patienten-Views, Dataset-Import/-Export sowie Formularpersistierung. Es ist ein Domain-Plugin, kein Rocket-Service und kein Datenbanktreiber-Plugin.
@@ -132,7 +132,7 @@ Die Bibliothekserweiterung ist plattformabhängig (`.so`, `.dylib` oder `.dll`).
 
 ## Vertragsdetails, die synchron bleiben müssen
 
-- Die aktuelle Paketversion ist `2.0.4`; der logische Manifest-Vertrag hat SDK-Version `11`; die binäre ABI bleibt Version `2`.
+- Die aktuelle Paketversion ist `2.0.4`; der logische Manifest-Vertrag hat SDK-Version `12`; die binäre ABI bleibt Version `2`.
 - `GET /exportDataset` deklariert `path` verpflichtend und `template` sowie `contractVersion` optional. `POST /importDataset` deklariert `data` verpflichtend und `template` sowie `contractVersion` optional; ein Request-Body wird nicht verarbeitet. Beide verwenden den anwendungsbezogenen Vertrag `ProcessDatasetContracts::DatasetTransferContract` Version `1`.
 - `GET /getTreeByProcessId` und `GET /getTreeByProcessValueId` sind getrennte Manifest-Routen. Die Readiness wird über den aktiven Domain-API-Snapshot und nicht über eine fest codierte ProcessTracker-Routenliste ermittelt.
 - ProcessTracker ist der fachliche Eigentümer des Prozess-/Formular-Trackings. Er verwendet Patientenidentität über IDs/Principal-Daten, übernimmt aber nicht die fachliche Ownership der Patientenstammdaten.

@@ -1,9 +1,9 @@
 # REST-API-Architektur
 
-> Quellstand: 9. November 2026. Dieses Dokument beschreibt die aktuelle Rocket-API und das dynamische Plugin-Routing im Repository.
+> Quellstand: 4. Dezember 2026. Dieses Dokument beschreibt die aktuelle Rocket-API und das dynamische Plugin-Routing im Repository.
 
 
-> **Dependency-Quellstrategie:** Das verschachtelte Submodul `Plugin-Platform/Plugin-SDK` und die unveränderliche Git-Revision in `Plugins/VariantFilter` zeigen beide auf `2c33855c2c217c020188aff2a483ff489b138c57`. Das Root-`Cargo.toml` patcht die SDK-Git-URL auf das lokale `PluginContracts`-Crate. Dessen Abhängigkeiten `DatabaseContracts` und `PluginAbi` sind lokale Geschwisterpfade; damit löst der Backend-Root-Dependency-Graph jedes SDK-Crate nur einmal auf. Die Root-`Cargo.lock` ist die einzige maßgebliche Lockdatei des Backend-Workspaces.
+> **Dependency-Quellstrategie:** Das verschachtelte Submodul `Plugin-Platform/Plugin-SDK` und die unveränderliche Git-Revision in `Plugins/VariantFilter` zeigen beide auf `ee994ace5f8f032edd3502354b949d148bfb5e54`. Das Root-`Cargo.toml` patcht die SDK-Git-URL auf das lokale `PluginContracts`-Crate. Dessen Abhängigkeiten `DatabaseContracts` und `PluginAbi` sind lokale Geschwisterpfade; damit löst der Backend-Root-Dependency-Graph jedes SDK-Crate nur einmal auf. Die Root-`Cargo.lock` ist die einzige maßgebliche Lockdatei des Backend-Workspaces.
 
 ## 1. Architekturgrenze
 
@@ -72,13 +72,13 @@ Fehler beim Laden optionaler Plugins werden protokolliert. Ein Plugin, dessen Ma
 
 ## 4. Dynamischer Endpoint-Vertrag
 
-Die aktuelle `PLUGIN_CONTRACT_VERSION` ist **11**. Davon unabhängig sind:
+Die aktuelle `PLUGIN_CONTRACT_VERSION` ist **12**. Davon unabhängig sind:
 
 - `PLUGIN_ABI_VERSION_V2 = 2` – binäre Dynamic-Library-ABI;
 - PluginIpc-Protokollversion `1.0` – Nachrichtenframing zwischen Host und Worker;
-- SDK-Cargo-Paketversion `1.0.5` – Paketmetadaten.
+- SDK-Cargo-Paketversion `1.0.8` – Paketmetadaten.
 
-Ein Manifest enthält Plugin-Namen, Plugin-Paketversion, `PluginKind` (`Domain` oder `DataSource`) und Endpoint-Descriptors. Ein Descriptor enthält mindestens eine stabile ID, HTTP-Methode, Pfad, Response-Medientyp und Metadaten zur Verarbeitung von Request-Body/Query sowie zur OpenAPI-Erzeugung. Der Katalog validiert Contract-Version, normalisierte Pfade, doppelte Plugin-Namen, Endpoint-IDs und Kollisionen aus HTTP-Methode plus Pfad.
+Ein Manifest enthält Plugin-Namen, Plugin-Paketversion, `PluginKind` (`Domain` oder `DataSource`) und Endpoint-Descriptors. Ein Descriptor enthält mindestens eine stabile ID, HTTP-Methode, Pfad, Response-Medientyp und Metadaten zur Verarbeitung von Request-Body/Query sowie zur OpenAPI-Erzeugung. Der Host akzeptiert aktuell Manifest-Verträge der Versionen 8 bis 12. Der Katalog validiert Contract-Version, normalisierte Pfade, doppelte Plugin-Namen, Endpoint-IDs und Kollisionen aus HTTP-Methode plus Pfad.
 
 Die Endpoint-Autorisierung wird je `PluginEndpointDescriptor` deklariert: `permission_checked` prüft Ressource und HTTP-Scope über UMA ohne Prozess-Claim; `authenticated_only` erfordert eine gültige Backend-Session und überspringt die zusätzliche UMA-Prüfung (Contract v10); `process_scoped` ergänzt einen Claim aus `pid`; `template_scoped` verwendet `pid` bei `template=true` als Vorlagen-ID, andernfalls wird der zugehörige Prozess zur Prozesswert-ID aufgelöst (Contract v11). Fehlende oder nicht auflösbare Prozess-IDs werden bei scoped Endpoints abgewiesen; einen konfigurationsbasierten Blacklist-Fallback gibt es nicht.
 
@@ -125,7 +125,7 @@ Diese Werte sind keine Synonyme. Ein Request kann vom API-Gate zugelassen und an
 - `no_content()` für HTTP 204 mit leerem Body;
 - `redirect(location)` für HTTP 303 mit `Location`.
 
-Eine erfolgreiche Plugin-Response muss einen erlaubten 2xx-Status oder 303 verwenden. Bei `204` muss der Body leer sein. Bei anderen Erfolgsresponses muss der Content-Type dem `produces`-Wert des Manifests entsprechen. Plugin-Endpoint-Fehler verwenden einen 4xx-/5xx-Status und den strukturierten `PluginEndpointError`-Vertrag.
+Eine erfolgreiche Plugin-Response muss einen erlaubten 2xx-Status oder 303 verwenden. Bei `204` muss der Body leer sein. Bei anderen Erfolgsresponses muss der Content-Type dem `produces`-Wert des Manifests entsprechen. Plugin-Endpoint-Fehler verwenden einen 4xx-/5xx-Status und den strukturierten `PluginEndpointError`-Vertrag. Das optionale Feld `display_handling` kann dem Frontend eine semantische Darstellungshilfe geben: `severity` ist `info`, `warning` oder `error`; `behavior` ist `transient`, `dismissable` oder `permanent`. Ohne Angabe wird das Feld weggelassen; ältere Error-Payloads ohne dieses Feld bleiben lesbar. Es handelt sich nur um einen Hinweis – Popup-Implementierung, Interaktion, Farben, Icons und Timeout liegen beim Frontend.
 
 Fehler dürfen nicht als HTTP 200 mit `null` oder als Fehlerobjekt in einer erfolgreichen Response transportiert werden. Stattdessen wird ein echter HTTP-Fehlerstatus mit stabilem Fehlercode und Meldungsfeldern verwendet. Die Transportschicht besitzt die HTTP-Statusabbildung; fachliche Plugin-Logik darf nicht von Rocket-Response-Typen abhängen.
 
@@ -161,7 +161,7 @@ Swagger UI ist optional; Route- und OpenAPI-Erzeugung sind in `UserApi/src/ApiHe
 |---|---|---|
 | `PatientMaster` | Domain | `GET /getTableRowCount`, `GET /getPatientList`, `POST /persistPatient` |
 | `ProcessTracker` | Domain | `GET /getTreeByProcessId`, `GET /getTreeByProcessValueId`, `GET /getProcessListById`, `GET /getProcessById`, `GET /getFormById`, `GET /getRecursiveFormById`, `GET /getFieldExtension`, `GET /getViewByProcessIdRowCount`, `GET /getViewByProcessId`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistRecursiveProcessForm`, `GET /exportDataset`, `POST /importDataset` |
-| `VariantFilter` | Domain | `GET /getSnvCache`, `POST /filterSnvData`, `POST /loadSnvData` |
+| `VariantFilter` | Domain | `GET /getSnvState`, `GET /getSnvTable`, `POST /filterSnvData`, `POST /loadSnvData` |
 | `MolgenDB` | DataSource | Keine REST-Endpoints |
 
 Die Tabelle beschreibt die aktuell eingecheckten Plugin-Manifeste. Die Zuordnung wird nicht aus einer alten statischen Route-Tabelle abgeleitet.

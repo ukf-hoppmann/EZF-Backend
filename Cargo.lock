@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "ApplicationConfig"
-version = "3.6.1"
+version = "3.6.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -12,7 +12,7 @@ dependencies = [
 
 [[package]]
 name = "BackendSrv"
-version = "3.6.1"
+version = "3.6.3"
 dependencies = [
  "ApplicationConfig",
  "Infrastructure",
@@ -34,7 +34,7 @@ dependencies = [
 
 [[package]]
 name = "DatabaseContracts"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "chrono",
  "serde",
@@ -43,7 +43,7 @@ dependencies = [
 
 [[package]]
 name = "FilterContracts"
-version = "1.0.18"
+version = "1.0.19"
 dependencies = [
  "serde",
  "serde_json",
@@ -51,7 +51,7 @@ dependencies = [
 
 [[package]]
 name = "Infrastructure"
-version = "3.6.1"
+version = "3.6.3"
 dependencies = [
  "ApplicationConfig",
  "DatabaseContracts",
@@ -113,11 +113,11 @@ dependencies = [
 
 [[package]]
 name = "PluginAbi"
-version = "1.0.7"
+version = "1.0.8"
 
 [[package]]
 name = "PluginContracts"
-version = "1.0.7"
+version = "1.0.8"
 dependencies = [
  "DatabaseContracts",
  "PluginAbi",
@@ -130,7 +130,7 @@ dependencies = [
 
 [[package]]
 name = "PluginExecutionCore"
-version = "1.0.18"
+version = "1.0.19"
 dependencies = [
  "PluginAbi",
  "libloading 0.9.1",
@@ -138,7 +138,7 @@ dependencies = [
 
 [[package]]
 name = "PluginHost"
-version = "1.0.18"
+version = "1.0.19"
 dependencies = [
  "DatabaseContracts",
  "PluginAbi",
@@ -154,7 +154,7 @@ dependencies = [
 
 [[package]]
 name = "PluginIpc"
-version = "1.0.18"
+version = "1.0.19"
 dependencies = [
  "serde",
  "serde_json",
@@ -178,7 +178,7 @@ dependencies = [
 
 [[package]]
 name = "ProcessDatasetContracts"
-version = "3.6.1"
+version = "3.6.3"
 dependencies = [
  "base64 0.23.1",
  "serde",
@@ -205,7 +205,7 @@ dependencies = [
 
 [[package]]
 name = "UseCases"
-version = "3.6.1"
+version = "3.6.3"
 dependencies = [
  "schemars",
  "serde",
@@ -214,7 +214,7 @@ dependencies = [
 
 [[package]]
 name = "UserApi"
-version = "3.6.1"
+version = "3.6.3"
 dependencies = [
  "ApplicationConfig",
  "Infrastructure",
@@ -490,7 +490,7 @@ dependencies = [
  "futures-io",
  "futures-lite 2.7.0",
  "parking",
- "polling 3.11.0",
+ "polling 3.12.0",
  "rustix 1.1.6",
  "slab",
  "windows-sys 0.61.2",
@@ -588,9 +588,9 @@ dependencies = [
 
 [[package]]
 name = "async-task"
-version = "4.7.1"
+version = "4.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8b75356056920673b02621b35afd0f7dda9306d03c79a30f5c56c44cf256e3de"
+checksum = "ba73fde82d895a41b0f864a3657264424d9804474e343edc5ca2a4a804218736"
 
 [[package]]
 name = "async-trait"
@@ -1435,7 +1435,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2074,7 +2074,7 @@ dependencies = [
  "http 1.6.0",
  "hyper 1.13.0",
  "hyper-util",
- "rustls 0.23.47",
+ "rustls 0.23.48",
  "tokio",
  "tokio-rustls 0.26.6",
  "tower-service",
@@ -2328,7 +2328,7 @@ checksum = "3640c1c38b8e4e43584d8df18be5fc6b0aa314ce6ebf51b53313d4306cca8e46"
 dependencies = [
  "hermit-abi 0.5.3",
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2770,7 +2770,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3087,16 +3087,16 @@ dependencies = [
 
 [[package]]
 name = "polling"
-version = "3.11.0"
+version = "3.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5d0e4f59085d47d8241c88ead0f274e8a0cb551f3625263c05eb8dd897c34218"
+checksum = "7ef68681b8567f8908e84dbaf3e0ca8d6200671d9c4b6b791b6ced20341465bb"
 dependencies = [
  "cfg-if",
  "concurrent-queue",
  "hermit-abi 0.5.3",
  "pin-project-lite",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -3210,8 +3210,8 @@ dependencies = [
  "quinn-proto",
  "quinn-udp",
  "rustc-hash",
- "rustls 0.23.47",
- "socket2 0.5.10",
+ "rustls 0.23.48",
+ "socket2 0.6.5",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -3232,7 +3232,7 @@ dependencies = [
  "rand_pcg",
  "ring",
  "rustc-hash",
- "rustls 0.23.47",
+ "rustls 0.23.48",
  "rustls-pki-types",
  "slab",
  "thiserror 2.0.21",
@@ -3250,9 +3250,9 @@ dependencies = [
  "cfg_aliases",
  "libc",
  "once_cell",
- "socket2 0.5.10",
+ "socket2 0.6.5",
  "tracing",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3494,7 +3494,7 @@ dependencies = [
  "percent-encoding",
  "pin-project-lite",
  "quinn",
- "rustls 0.23.47",
+ "rustls 0.23.48",
  "rustls-pki-types",
  "rustls-platform-verifier",
  "serde",
@@ -3750,7 +3750,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3767,9 +3767,9 @@ dependencies = [
 
 [[package]]
 name = "rustls"
-version = "0.23.47"
+version = "0.23.48"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ac0e747c10d93d873fd4c50b26ef47ad92d1bfb48f6922003bb514070f6e88c"
+checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
 dependencies = [
  "aws-lc-rs",
  "once_cell",
@@ -3822,14 +3822,14 @@ dependencies = [
  "jni",
  "log",
  "once_cell",
- "rustls 0.23.47",
+ "rustls 0.23.48",
  "rustls-native-certs",
  "rustls-platform-verifier-android",
  "rustls-webpki 0.103.17",
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4275,7 +4275,7 @@ dependencies = [
  "memchr",
  "once_cell",
  "percent-encoding",
- "rustls 0.23.47",
+ "rustls 0.23.48",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -4571,10 +4571,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand 2.5.0",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4776,7 +4776,7 @@ version = "0.26.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c9cc2678c2cdd569ef8215e2afd7954ada2ae20b4fdd2c5fe6139a3b02d105db"
 dependencies = [
- "rustls 0.23.47",
+ "rustls 0.23.48",
  "tokio",
 ]
 
@@ -5335,7 +5335,7 @@ dependencies = [
 
 [[package]]
 name = "welds"
-version = "3.6.1"
+version = "3.6.3"
 dependencies = [
  "anyhow",
  "async-std",
@@ -5353,7 +5353,7 @@ dependencies = [
 
 [[package]]
 name = "welds-connections"
-version = "3.6.1"
+version = "3.6.3"
 dependencies = [
  "async-mutex",
  "async-trait",
@@ -5373,7 +5373,7 @@ dependencies = [
 
 [[package]]
 name = "welds-macros"
-version = "3.6.1"
+version = "3.6.3"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5412,7 +5412,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.48.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

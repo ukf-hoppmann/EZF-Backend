@@ -10,14 +10,14 @@ Das EZF-Backend ist ein Rust-Service mit einer Rocket-basierten REST-API und dyn
 | ------------------------------------------- | ------------------------------------------------------------------------- |
 | Root-Cargo-Workspace                        | `EZF-Backend`                                                             |
 | Rust-Edition                                | 2024                                                                      |
-| Workspace-/Backend-Paketversion             | `3.6.1`                                                                   |
-| Plugin-Platform-Workspace-Version           | `1.0.17`                                                                  |
-| Verschachtelte Plugin-SDK-Workspace-Version | `1.0.6`                                                                   |
+| Workspace-/Backend-Paketversion             | `3.6.3`                                                                   |
+| Plugin-Platform-Workspace-Version           | `1.0.19`                                                                  |
+| Verschachtelte Plugin-SDK-Workspace-Version | `1.0.8`                                                                   |
 | Plugin-ABI                                  | ABI V2 (`PLUGIN_ABI_VERSION_V2 = 2`)                                      |
-| Logischer Plugin-Vertrag                    | `PLUGIN_CONTRACT_VERSION = 11` (Host akzeptiert Manifeste von v8 bis v11) |
+| Logischer Plugin-Vertrag                    | `PLUGIN_CONTRACT_VERSION = 12` (Host akzeptiert Manifeste von v8 bis v12) |
 | Host/Worker-IPC                             | Protokoll `1.0`                                                           |
 | Standard-Runtime-Executor                   | `InProcess`                                                               |
-| Standard-Limits je Plugin-Runtime           | 16 Worker-Threads, 32 zugelassene Calls, Queue-Kapazität 24               |
+| Standard-Limits je Plugin-Runtime           | 16 Host-Threads, 1 Prozess-Worker als Minimum, 32 zugelassene Calls, Queue-Kapazität 24 |
 | Standard-API-Dispatchlimit                  | 32 zugelassene Calls pro API-Prozess                                      |
 
 Diese Versionsnummern gehören zu unterschiedlichen Grenzen und dürfen nicht als eine gemeinsame Version interpretiert werden. Die Paketversionen der aktuell enthaltenen Plugins stehen weiter unten.
@@ -161,7 +161,7 @@ flowchart TD
   P --> O
 ```
 
-BackendSrv besitzt die Plugin-Discovery. DataSource-Bibliotheken werden unter jedem direkten Unterverzeichnis von `<plugin_root>/database` geladen, bevor die API-/Domain-Bibliotheken direkt im konfigurierten Plugin-Root mit `PluginLoadPolicy::optional_all()` geladen werden. Optionale Ladefehler werden protokolliert; die Startfreigabe verlangt dennoch die konfigurierte API-Endpunktmenge, gesunde Endpunkt-Provider und eine eindeutige DataSource-Auswahl.
+BackendSrv besitzt die Plugin-Discovery. DataSource-Bibliotheken werden unter jedem direkten Unterverzeichnis von `<plugin_root>/database` geladen, bevor die API-/Domain-Bibliotheken direkt im konfigurierten Plugin-Root mit `PluginLoadPolicy::optional_all()` geladen werden. Optionale Ladefehler werden protokolliert. Die Startfreigabe validiert den nichtleeren, konsistenten Snapshot der aktiven Domain-API, die Route-Index-Einträge und den Health-Zustand der Endpoint-Provider sowie die eindeutige DataSource-Auswahl. Es gibt keine separat gepflegte, feste Liste erforderlicher API-Pfade. Die tatsächliche SQL-Konnektivität wird erst durch `/readyz` geprüft.
 
 Der Host-Katalog entsteht aus den Plugin-Manifesten. `PluginRouteFactory` erstellt pro Manifest-Endpunkt eine Rocket-Route und erweitert OpenAPI aus denselben Deskriptoren. Der Plugin-Pfad ist relativ zum konfigurierten `MainConfig.baseUrlExtension`; Plugins dürfen diesen Anwendungsprefix nicht in ihre Manifest-Pfade einbauen.
 
@@ -221,7 +221,7 @@ Es gibt zwei voneinander unabhängige Admission-Grenzen:
 - `AppState` besitzt ein API-weites Semaphor (`EZF_API_PLUGIN_DISPATCH_CAPACITY`, Standard `32`, Maximum `4096`). Bei voller Belegung wird ein Request abgewiesen, bevor ein weiterer Blocking-Task in Tokio eingestellt wird.
 - Jede Plugin-Runtime besitzt eine eigene `PluginRuntimeConfig`: Call-Timeout, Unload-/Lifecycle-Timeouts, Host-Worker-Threads, maximale Anzahl zugelassener Calls und Queue-Kapazität. Defaults sind 30 s, 10 s, 10 s, 16 Threads, 32 zugelassene Calls und Queue-Kapazität 24.
 
-Im In-Process-Modus können Plugin-Calls innerhalb der Worker- und Admission-Limits parallel laufen. Der aktuelle Process-Executor verwendet einen Worker-Prozess und einen Single-Flight-IPC-Aufrufpfad; mehr `worker_threads` erhöhen daher nicht die parallele Ausführung innerhalb dieses einen Child-Prozesses. Der Process-Executor verwendet derzeit Unix-Domain-Sockets und wird auf Unix-Zielen unterstützt.
+Im In-Process-Modus können Plugin-Calls innerhalb der Worker- und Admission-Limits parallel laufen. Im Process-Modus verarbeitet jeder Worker-Prozess jeweils einen Top-Level-IPC-Aufruf; mehrere unabhängige Worker-Prozesse können parallel arbeiten. Das Standard-Minimum beträgt einen Prozess. Automatisches Scale-up wird aktiviert, wenn `EZF_PLUGIN_PROCESS_MAX_WORKERS` größer als `EZF_PLUGIN_PROCESS_WORKERS` konfiguriert wird. Requests derselben nichtleeren Session-ID bleiben bis zum Session-Close demselben Prozess zugeordnet. Leerlaufende Worker ohne Session-Affinity-Zuordnungen können heruntergefahren werden. Abgestürzte Worker werden mit Backoff ersetzt; ein laufender Request wird nicht erneut ausgeführt. Jeder Prozess besitzt eine unabhängige Plugin-Instanz; prozesslokaler Zustand wird nicht zwischen Instanzen geteilt. Mehr `worker_threads` allein erhöhen die Parallelität im Process-Modus nicht. Der Process-Executor verwendet Unix-Domain-Sockets und wird auf Unix-Zielen unterstützt.
 
 Die Database Capability wird von `PluginHostInstance` anhand der geladenen Plugins mit Manifest-Kind `DataSource` ausgewählt. Die aktuelle Komposition erwartet genau ein solches Plugin. Domain-Plugins übermitteln `DatabaseContracts`-Requests über die Host-Capability; sie linken nicht gegen MolgenDB und bauen keine eigene MolgenDB-Verbindung auf.
 
@@ -231,24 +231,15 @@ Die Database Capability wird von `PluginHostInstance` anhand der geladenen Plugi
 | ---------------- | -----------: | ------------ | ----------------------------------------------------------------------------------------------------------------------------- |
 | `PatientMaster`  |      `0.5.4` | `Domain`     | Patientenliste, Anzahl und Persistierung. Es ist der fachliche Eigentümer der Patientenstammdaten-Use-Cases.                  |
 | `ProcessTracker` |      `2.0.4` | `Domain`     | Prozessdefinitionen, Patientenprozessinstanzen, Formulare, Views, Dataset-Import/-Export und rekursive Formularpersistierung. |
-| `VariantFilter`  |     `0.9.94` | `Domain`     | Sessionbezogenes Laden und Filtern von SNV-Daten.                                                                             |
+| `VariantFilter`  |     `0.13.3` | `Domain`     | Sessionbezogenes Laden und Filtern von SNV-Daten, Statusabfragen und Tabellen-Paging.                                          |
 | `MolgenDB`       |      `2.1.0` | `DataSource` | MSSQL-Implementierung des neutralen Datenbankvertrags.                                                                        |
 
-Plugin-Endpunkte werden dynamisch registriert. Die API-Startup-Readiness-Prüfung validiert die erforderlichen Methoden-/Pfadverträge und den Health-Zustand der zugehörigen Plugins. Beide Prozessbaum-Routen (`GET /getTreeByProcessId` und `GET /getTreeByProcessValueId`) sind beim Startup erforderlich.
-
-### Ausgewählte beim API-Startup erforderliche Methoden-/Pfadverträge
-
-| Plugin         | Erforderliche Routen                                                                                                                                                                                                                                                                                                                                                                               |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PatientMaster  | `GET /getTableRowCount`, `GET /getPatientList`, `POST /persistPatient`                                                                                                                                                                                                                                                                                                                             |
-| ProcessTracker | `GET /getTreeByProcessId`, `GET /getTreeByProcessValueId`, `GET /getProcessListById`, `GET /getProcessById`, `GET /getFormById`, `GET /getRecursiveFormById`, `GET /getFieldExtension`, `GET /getViewByProcessIdRowCount`, `GET /getViewByProcessId`, `GET /exportDataset`, `POST /importDataset`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistRecursiveProcessForm` |
-
-Die erforderliche Menge wird über HTTP-Methode und Pfad im Katalog geprüft, nicht über einen fest codierten Plugin-Namen. Zusätzlich wird der Health-Zustand jedes Plugins geprüft, das eine dieser Routen bereitstellt.
+Plugin-Endpunkte werden dynamisch aus den Manifesten der erfolgreich geladenen Domain-Plugins registriert. Der PluginHost hält dafür den unveränderlichen `ActiveDomainApiSnapshot` mit HTTP-Methode, Pfad, Endpoint-ID und Plugin-Eigentümer. Die API-Startup-Readiness und `/readyz` prüfen, ob der Snapshot nichtleer und konsistent ist, ob jeder deklarierte Endpoint im Route-Index registriert ist und ob alle Endpoint-besitzenden Domain-Plugins gesund sind. Es gibt keine fest codierte Liste erforderlicher Methoden-/Pfadkombinationen. DataSource-Plugins und Domain-Plugins ohne Endpoints gehören nicht zur aktiven Domain-API-Oberfläche. Ein Plugin, dessen Manifest vor der Aktivierung nicht akzeptiert wird, erscheint nicht im Snapshot; ob sein Ladefehler den Start blockiert, wird separat über die Required-/Optional-Load-Policy entschieden.
 
 ## Health, Readiness und Shutdown
 
 - `GET /healthz` ist ein öffentlicher Liveness-Endpunkt und liefert `ok`. Er führt keinen Datenbank-Probeaufruf aus.
-- `GET /readyz` prüft das Vorhandensein der erforderlichen Routen, den Health-Zustand ihrer Provider und eine Live-Datenbankprüfung über die ausgewählte DataSource. Der Probeaufruf führt `SELECT 1` aus und erwartet genau eine Zeile. Bei vorübergehender Nichterreichbarkeit der Datenbank liefert der Endpunkt `503`; ein späterer Probeaufruf kann ohne Neustart der API wieder erfolgreich sein.
+- `GET /readyz` prüft den nichtleeren und konsistenten `ActiveDomainApiSnapshot`, den Eintrag jedes aktiven Endpoints im Route-Index, den Health-Zustand der Endpoint-Provider und eine Live-Datenbankprüfung über die ausgewählte DataSource. Der Probeaufruf führt `SELECT 1` aus und erwartet genau eine Zeile. Bei vorübergehender Nichterreichbarkeit der Datenbank liefert der Endpunkt `503`; ein späterer Probeaufruf kann ohne Neustart der API wieder erfolgreich sein.
 - Beim Startup werden API-/Plugin-Komposition und DataSource-Kardinalität geprüft. Die tatsächliche SQL-Verbindung wird bewusst erst über `/readyz` geprüft.
 - Das API-Lifecycle-Fairing markiert `AppState` beim Rocket-Shutdown als herunterfahrend; es entlädt keine Plugins. `BackendSrv` wartet auf den Rocket-Thread und führt den einmaligen, abhängigkeitsgerechten Plugin-Shutdown aus. API- und CLI-Ausführung verwenden denselben Cleanup-Pfad.
 
@@ -315,10 +306,9 @@ Die wiederverwendbaren Runtime-Komponenten sind in der [Plugin-Platform-Übersic
 
 Die folgenden Punkte beschreiben den Ist-Zustand im Quellcode und sind nicht als gewünschtes API-Design zu verstehen:
 
-1. **Abweichender PatientMaster-Request-Body-Vertrag:** `Plugins/PatientMaster/src/Api/mod.rs` beschreibt und zeigt für `POST /persistPatient` derzeit ein Payload vom Typ `LoadRequest { patient_ids }`; der Handler deserialisiert dagegen `WrapupPatient` mit `is_new` und `patient_core`. Das Deserialisierungsverhalten des Handlers ist die tatsächlich ausgeführte Implementierung; sowohl Body-Beschreibung als auch Beispiel im Manifest müssen im Quellcode korrigiert werden.
-2. **ProcessTracker-Export-/Import-Query-Verarbeitung:** `GET /exportDataset` ist mit dem GET-Deskriptor und `POST /importDataset` mit dem POST-Helper registriert. Beide Handler beziehen `path` bzw. `data` aktuell aus dem `query`-Vertrag und deserialisieren `request.body` nicht; Aufrufer müssen daher den Query-basierten Handler-Vertrag verwenden.
-3. **SDK-Quellidentität:** Der Root-Workspace leitet die gepinnte Git-Abhängigkeit von `VariantFilter` auf das ausgecheckte SDK-Submodul um. Bei SDK-Updates müssen das verschachtelte SDK-Submodul und der unveränderliche `VariantFilter`-Pin gemeinsam aktualisiert und anschließend die Backend-Root-`Cargo.lock` neu erzeugt und geprüft werden. Der separate Plugin-Platform-Workspace verwendet `Plugin-Platform/Cargo.lock`.
-4. **Datenbank-Konfigurationsfelder:** `MolgenDB` deserialisiert mehrere Kompatibilitäts-/Konfigurationsfelder, die im aktuellen Connector-Pfad nicht verwendet werden. Eine feldgenaue Beschreibung steht in [`Plugins/Database/MolgenDB/README.md`](Plugins/Database/MolgenDB/README.md).
+1. **ProcessTracker-Export-/Import-Query-Verarbeitung:** `GET /exportDataset` ist mit dem GET-Deskriptor und `POST /importDataset` mit dem POST-Helper registriert. Beide Handler beziehen `path` bzw. `data` aktuell aus dem `query`-Vertrag und deserialisieren `request.body` nicht; Aufrufer müssen daher den Query-basierten Handler-Vertrag verwenden.
+2. **SDK-Quellidentität:** Der Root-Workspace leitet die gepinnte Git-Abhängigkeit von `VariantFilter` auf das ausgecheckte SDK-Submodul um. Bei SDK-Updates müssen das verschachtelte SDK-Submodul und der unveränderliche `VariantFilter`-Pin gemeinsam aktualisiert und anschließend die Backend-Root-`Cargo.lock` neu erzeugt und geprüft werden. Der separate Plugin-Platform-Workspace verwendet `Plugin-Platform/Cargo.lock`.
+3. **Datenbank-Konfigurationsfelder:** `MolgenDB` deserialisiert mehrere Kompatibilitäts-/Konfigurationsfelder, die im aktuellen Connector-Pfad nicht verwendet werden. Eine feldgenaue Beschreibung steht in [`Plugins/Database/MolgenDB/README.md`](Plugins/Database/MolgenDB/README.md).
 
 ## Weiterführende Dokumentation
 

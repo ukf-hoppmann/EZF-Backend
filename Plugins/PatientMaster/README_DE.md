@@ -7,7 +7,7 @@
 | Plugin-Typ | `Domain` |
 | Bibliothekstyp | `cdylib` |
 | ABI | Plugin ABI V2 (`2`) |
-| Manifest-Vertrag | Version `11` |
+| Manifest-Vertrag | Version `12` |
 | Manifest-Endpunkte | 3 |
 
 `PatientMaster` ist der fachliche Eigentümer des Patientenstammdaten-Verhaltens in diesem Repository. Es besitzt die Use Cases für Patientenliste, Patientenzähler und Patientenpersistierung einschließlich Patientendomänen-Typen, Filtersemantik, SQL-Adapter-Assets und Endpoint-Vertrag. Diese Use Cases sind im Plugin `Plugins/PatientMaster` implementiert und nicht Bestandteil der generischen `UseCases`-Crate.
