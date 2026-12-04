@@ -34,7 +34,7 @@ dependencies = [
 
 [[package]]
 name = "DatabaseContracts"
-version = "1.0.8"
+version = "1.0.6"
 dependencies = [
  "chrono",
  "serde",
@@ -43,7 +43,7 @@ dependencies = [
 
 [[package]]
 name = "FilterContracts"
-version = "1.0.19"
+version = "1.0.17"
 dependencies = [
  "serde",
  "serde_json",
@@ -113,11 +113,11 @@ dependencies = [
 
 [[package]]
 name = "PluginAbi"
-version = "1.0.8"
+version = "1.0.6"
 
 [[package]]
 name = "PluginContracts"
-version = "1.0.8"
+version = "1.0.6"
 dependencies = [
  "DatabaseContracts",
  "PluginAbi",
@@ -130,7 +130,7 @@ dependencies = [
 
 [[package]]
 name = "PluginExecutionCore"
-version = "1.0.19"
+version = "1.0.17"
 dependencies = [
  "PluginAbi",
  "libloading 0.9.1",
@@ -138,7 +138,7 @@ dependencies = [
 
 [[package]]
 name = "PluginHost"
-version = "1.0.19"
+version = "1.0.17"
 dependencies = [
  "DatabaseContracts",
  "PluginAbi",
@@ -154,7 +154,7 @@ dependencies = [
 
 [[package]]
 name = "PluginIpc"
-version = "1.0.19"
+version = "1.0.17"
 dependencies = [
  "serde",
  "serde_json",
@@ -247,7 +247,7 @@ dependencies = [
 
 [[package]]
 name = "VariantFilter"
-version = "0.13.4"
+version = "0.13.3"
 dependencies = [
  "PluginContracts",
  "base64 0.22.1",
@@ -1435,7 +1435,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2328,7 +2328,7 @@ checksum = "3640c1c38b8e4e43584d8df18be5fc6b0aa314ce6ebf51b53313d4306cca8e46"
 dependencies = [
  "hermit-abi 0.5.3",
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3211,7 +3211,7 @@ dependencies = [
  "quinn-udp",
  "rustc-hash",
  "rustls 0.23.48",
- "socket2 0.6.5",
+ "socket2 0.5.10",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -3250,9 +3250,9 @@ dependencies = [
  "cfg_aliases",
  "libc",
  "once_cell",
- "socket2 0.6.5",
+ "socket2 0.5.10",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3750,7 +3750,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3829,7 +3829,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4571,10 +4571,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand 2.5.0",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5412,7 +5412,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.48.0",
 ]
 
 [[package]]
