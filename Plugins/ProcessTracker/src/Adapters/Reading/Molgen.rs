@@ -415,13 +415,31 @@ mod tests {
         ).expect("embedded patient-process SQL must exist");
 
         assert_eq!(query.parameters, vec![DatabaseParameter::new(DatabaseValue::Uuid(patient_id))]);
-        assert_eq!(query.columns.len(), 6);
-        assert!(query.statement.contains("INNER JOIN processes"));
-        assert!(query.statement.contains("@p1"));
-        assert!(query.statement.contains("PARTITION BY pv.patient_id, pv.process_id"));
-        assert!(query.statement.contains("CASE WHEN pv.active = 1 THEN 0 ELSE 1 END"));
-        assert!(query.statement.contains("pv.created_at DESC"));
-        assert!(query.statement.contains("pv.selection_rank = 1"));
+        assert_eq!(query.columns, vec![
+            ResultColumn::new("process_id", DatabaseType::Uuid),
+            ResultColumn::new("process_name", DatabaseType::Text),
+            ResultColumn::new("process_value_id", DatabaseType::Uuid),
+            ResultColumn::new("current_step", DatabaseType::I32),
+            ResultColumn::new("active", DatabaseType::Bool),
+            ResultColumn::new("initial_created_at", DatabaseType::DateTime),
+        ]);
+
+        let normalized_statement = query.statement
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+
+        assert!(normalized_statement.contains("SELECT DISTINCT"));
+        assert!(normalized_statement.contains(
+            "FROM process_values pv INNER JOIN processes p ON p.id = pv.process_id"
+        ));
+        assert!(normalized_statement.contains("pv.patient_id = @p1"));
+        assert!(normalized_statement.contains(
+            "NULLIF(LTRIM(RTRIM(CONVERT(varchar(36), p.created_by))), '') IS NOT NULL"
+        ));
+        assert!(!normalized_statement.contains("ROW_NUMBER()"));
+        assert!(!normalized_statement.contains("PARTITION BY"));
+        assert!(!normalized_statement.contains("selection_rank"));
     }
 
     #[test]

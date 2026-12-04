@@ -53,8 +53,6 @@ CREATE INDEX IX_fc_field
     ON #fc(fieldId)
     INCLUDE (logic, jsonKey, operator, rawValue, valueDate, valueNumber);
 
--- Match the process-view query: prefer active process_values per patient/process,
--- otherwise use the newest inactive row as the representative.
 /* -------------------------------------------------------------------------
    2. Materialize candidate process values once
    ------------------------------------------------------------------------- */
@@ -70,29 +68,18 @@ CREATE TABLE #candidatePv (
 
 INSERT INTO #candidatePv (processValueId, process_id, patient_id, created_by)
 SELECT
-    ranked.id,
-    ranked.process_id,
-    ranked.patient_id,
-    ranked.created_by
-FROM (
-    SELECT
-        pv.id,
-        pv.process_id,
-        pv.patient_id,
-        pv.created_by,
-        ROW_NUMBER() OVER (
-            PARTITION BY pv.patient_id, pv.process_id
-            ORDER BY
-                CASE WHEN pv.active = 1 THEN 0 ELSE 1 END,
-                pv.created_at DESC,
-                pv.id DESC
-        ) AS selection_rank
-    FROM process_values AS pv
-    WHERE pv.process_id = @processId
-) AS ranked
+    pv.id,
+    pv.process_id,
+    pv.patient_id,
+    pv.created_by
+FROM process_values AS pv
 INNER JOIN users AS creator
-    ON creator.id = ranked.created_by
-WHERE ranked.selection_rank = 1;
+    ON creator.id = pv.created_by
+WHERE pv.process_id = @processId;
+
+-- TODO to discuss whether the active filter should be applied here
+-- WHERE pv.active = 1
+--   AND pv.process_id = @processId;
 
 CREATE INDEX IX_candidatePv_patient
     ON #candidatePv(patient_id)

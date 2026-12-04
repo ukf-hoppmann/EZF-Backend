@@ -77,36 +77,23 @@ CREATE INDEX IX_fc_fieldId
     INCLUDE (logic, jsonKey, operator, rawValue, valueDate, valueNumber, columnLabel)
     WHERE fieldId IS NOT NULL;
 
--- Prefer an active process_value per patient/process; fall back to the newest
--- inactive row only when no active version exists.
 /* --------------------------------------------------------------------------
    2. Candidate process values
       users.created_by validation is redundant because process_values.created_by
       has a FK to users.id in the schema.
    -------------------------------------------------------------------------- */
 SELECT
-    ranked.id AS processValueId,
-    ranked.process_id,
-    ranked.patient_id,
-    ranked.created_by
+    pv.id AS processValueId,
+    pv.process_id,
+    pv.patient_id,
+    pv.created_by
 INTO #candidatePv
-FROM (
-    SELECT
-        pv.id,
-        pv.process_id,
-        pv.patient_id,
-        pv.created_by,
-        ROW_NUMBER() OVER (
-            PARTITION BY pv.patient_id, pv.process_id
-            ORDER BY
-                CASE WHEN pv.active = 1 THEN 0 ELSE 1 END,
-                pv.created_at DESC,
-                pv.id DESC
-        ) AS selection_rank
-    FROM process_values AS pv
-    WHERE pv.process_id = @processId
-) AS ranked
-WHERE ranked.selection_rank = 1;
+FROM process_values pv
+WHERE pv.process_id = @processId;
+
+-- TODO to discuss whether the active filter should be applied here
+-- WHERE pv.active = 1
+--   AND pv.process_id = @processId;
 
 CREATE UNIQUE CLUSTERED INDEX CX_candidatePv
     ON #candidatePv(processValueId);
