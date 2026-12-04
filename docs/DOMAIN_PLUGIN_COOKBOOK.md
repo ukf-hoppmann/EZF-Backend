@@ -1,6 +1,6 @@
 # Domain plugin cookbook
 
-> Source snapshot: 30 November 2026. This guide follows the current SDK and host implementation. The current logical plugin contract is version 11; the binary ABI is V2.
+> Source snapshot: 4 December 2026. This guide follows the current SDK and host implementation. The current logical plugin contract is version 12; the binary ABI is V2.
 
 ## 1. What a Domain plugin is
 
@@ -14,7 +14,7 @@ Current examples:
 |---|---|---|
 | `PatientMaster` | Patient master data and persistence | `GET /getTableRowCount`, `GET /getPatientList`, `POST /persistPatient` |
 | `ProcessTracker` | Process templates, process/form data and datasets | `GET /getTreeByProcessId`, `GET /getTreeByProcessValueId`, `GET /getProcessListById`, `GET /getProcessById`, `GET /getFormById`, `GET /getRecursiveFormById`, `GET /getFieldExtension`, `GET /getViewByProcessIdRowCount`, `GET /getViewByProcessId`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistRecursiveProcessForm`, `GET /exportDataset`, `POST /importDataset` |
-| `VariantFilter` | Session-bound SNV data loading and filtering | `GET /getSnvCache`, `POST /filterSnvData`, `POST /loadSnvData` |
+| `VariantFilter` | Session-bound SNV data loading and filtering | `GET /getSnvState`, `GET /getSnvTable`, `POST /filterSnvData`, `POST /loadSnvData` |
 
 ## 2. Repository and crate shape
 
@@ -40,7 +40,7 @@ A plugin's `Cargo.toml` should resolve `PluginContracts` from the same SDK sourc
 
 `Plugin-Platform` is already a Git submodule with its own Cargo workspace. It contains `PluginHost`, `PluginExecutionCore`, `PluginIpc`, `PluginWorker`, `PluginTestHost` and the nested `Plugin-SDK` submodule. The SDK packages form their own Cargo workspace. `PluginTestHost` can inspect and execute plugins without starting `BackendSrv`.
 
-The nested SDK submodule and the Git revision pinned in `Plugins/VariantFilter/Cargo.toml` are both at `2c33855c2c217c020188aff2a483ff489b138c57`. The backend root `Cargo.toml` patches that Git source to the local `PluginContracts` package; its sibling path dependencies ensure that `DatabaseContracts` and `PluginAbi` are also resolved locally. This removes duplicate SDK package identities from the integrated backend build while keeping VariantFilter independently buildable against its immutable Git pin. After changing the SDK, advance the nested submodule and VariantFilter pin together, regenerate the root lockfile, and inspect `cargo tree -d`.
+The nested SDK submodule and the Git revision pinned in `Plugins/VariantFilter/Cargo.toml` are both at `ee994ace5f8f032edd3502354b949d148bfb5e54`. The backend root `Cargo.toml` patches that Git source to the local `PluginContracts` package; its sibling path dependencies ensure that `DatabaseContracts` and `PluginAbi` are also resolved locally. This removes duplicate SDK package identities from the integrated backend build while keeping VariantFilter independently buildable against its immutable Git pin. After changing the SDK, advance the nested submodule and VariantFilter pin together, regenerate the root lockfile, and inspect `cargo tree -d`.
 
 ## 3. Cargo package essentials
 
@@ -131,7 +131,7 @@ The snippet is a shape example; adapt `Clone`, `Send`/`Sync`, state ownership an
 
 ## 5. Describe endpoints in the manifest
 
-Each API plugin returns a `PluginManifest` with `PluginKind::Domain` and a list of `PluginEndpointDescriptor`s. The current manifest contract constant is `PLUGIN_CONTRACT_VERSION = 11`.
+Each API plugin returns a `PluginManifest` with `PluginKind::Domain` and a list of `PluginEndpointDescriptor`s. The current manifest contract constant is `PLUGIN_CONTRACT_VERSION = 12`.
 
 Example:
 
@@ -191,7 +191,7 @@ PluginEndpointResponse::redirect(location)  // HTTP 303 with Location
 
 Use `no_content()` for successful mutations that have no response representation. Do not encode an application error as `200` with a `null` body or an error-shaped success payload. Return a `PluginEndpointError` with a 4xx/5xx status for failures. The host/API validates the response against the endpoint descriptor: accepted success responses are 2xx or 303; a 204 response must have an empty body; non-204 content type must match `produces`; error statuses must be in the 400–599 range.
 
-Keep user-facing messages distinct from internal diagnostic detail. The error contract supports a stable code, user message and optional detailed message.
+Keep user-facing messages distinct from internal diagnostic detail. The error contract supports a stable code, user message and optional detailed message. `PluginEndpointError::with_display_handling` can optionally attach frontend presentation guidance. `PluginEndpointDisplayHandling` contains `severity` (`Info`, `Warning`, `Error`) and `behavior` (`Transient`, `Dismissable`, `Permanent`); the wire values use snake_case. The field is absent from legacy payloads and omitted when unset. The frontend remains responsible for the concrete display, colors, icons, interaction and timeout duration. `PluginEndpointError::with_display_handling` can optionally attach frontend presentation guidance. `PluginEndpointDisplayHandling` contains `severity` (`Info`, `Warning`, `Error`) and `behavior` (`Transient`, `Dismissable`, `Permanent`); the wire values use snake_case. The field is absent from legacy payloads and omitted when unset. The frontend remains responsible for the concrete display, colors, icons, interaction and timeout duration.
 
 ## 7. Use the database capability
 
@@ -233,7 +233,7 @@ Current default `PluginRuntimeConfig` values:
 | Maximum admitted calls | 32 |
 | Queue capacity | 24 |
 
-The in-process effective parallelism is constrained by worker threads and admission limits. Process execution currently uses a single-flight IPC gate, so increasing worker-thread or concurrent-call settings does not make one child process execute multiple top-level plugin operations in parallel.
+In-process effective parallelism is constrained by worker threads and admission limits. In process mode, each worker process executes one top-level IPC call at a time; multiple worker processes can run in parallel. `EZF_PLUGIN_PROCESS_WORKERS` sets the minimum process count (default `1`); `EZF_PLUGIN_PROCESS_MAX_WORKERS` sets the upper bound and defaults to the minimum when unset. Setting the maximum above the minimum enables automatic scale-up. Idle workers without session-affinity assignments can be retired after the configured idle period. Requests with the same non-empty session ID retain process affinity until session close. Each process owns an independent plugin instance; process-local state is not shared. A crashed worker is replaced; the failed in-flight request is not replayed.
 
 ## 10. Build, load and test
 
@@ -264,11 +264,11 @@ For process mode, build the worker and configure an appropriate worker path and 
 
 | Version identifier | Current value | Layer |
 |---|---:|---|
-| `PLUGIN_CONTRACT_VERSION` | 11 | Logical manifest/API contract |
+| `PLUGIN_CONTRACT_VERSION` | 12 | Logical manifest/API contract |
 | `PLUGIN_ABI_VERSION_V2` | 2 | Binary plugin ABI |
 | PluginIpc protocol | 1.0 | Host/worker wire protocol |
 
-These are independent version numbers. Do not increment or describe them as if they were interchangeable. The SDK package version `1.0.5` is a Cargo package version, not the logical contract version.
+These are independent version numbers. Do not increment or describe them as if they were interchangeable. The SDK package version `1.0.8` is a Cargo package version, not the logical contract version.
 
 Primary references:
 

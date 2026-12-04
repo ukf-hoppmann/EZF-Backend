@@ -7,7 +7,7 @@
 | Plugin kind | `Domain` |
 | Library type | `cdylib` |
 | ABI | Plugin ABI V2 (`2`) |
-| Manifest contract | version `11` |
+| Manifest contract | version `12` |
 | Manifest endpoints | 3 |
 
 `PatientMaster` is the fachlicher Eigentümer of patient master-data behavior in this repository. It owns patient-list, patient-row-count and patient-persistence use cases, their patient-domain types, filter semantics, SQL adapter assets and endpoint contract. These use cases are implemented in the `Plugins/PatientMaster` plugin; they are not part of the generic `UseCases` crate.

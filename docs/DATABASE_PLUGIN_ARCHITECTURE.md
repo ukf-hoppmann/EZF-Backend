@@ -126,7 +126,7 @@ The host must provide the capability before plugin load. Plugin implementations 
 
 ## 8. SDK source identity in the backend workspace
 
-The backend root workspace uses one resolved source for each SDK crate. The nested `Plugin-Platform/Plugin-SDK` submodule and the immutable Git revision in `Plugins/VariantFilter/Cargo.toml` both point to `2c33855c2c217c020188aff2a483ff489b138c57`. The root `[patch]` entry redirects the VariantFilter Git dependency to the local `PluginContracts` package; its `DatabaseContracts` and `PluginAbi` dependencies resolve through sibling paths. This prevents duplicate Rust crate identities in the integrated backend build. Independent builds of the VariantFilter repository still use the immutable Git pin. The backend root `Cargo.lock` is the single lockfile for the combined root workspace.
+The backend root workspace uses one resolved source for each SDK crate. The nested `Plugin-Platform/Plugin-SDK` submodule and the immutable Git revision in `Plugins/VariantFilter/Cargo.toml` both point to `ee994ace5f8f032edd3502354b949d148bfb5e54`. The root `[patch]` entry redirects the VariantFilter Git dependency to the local `PluginContracts` package; its `DatabaseContracts` and `PluginAbi` dependencies resolve through sibling paths. This prevents duplicate Rust crate identities in the integrated backend build. Independent builds of the VariantFilter repository still use the immutable Git pin. The backend root `Cargo.lock` is the single lockfile for the combined root workspace.
 
 ## 9. Source references
 

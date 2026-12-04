@@ -1,9 +1,9 @@
 # REST API architecture
 
-> Source snapshot: 9 November 2026. This document describes the current Rocket API and dynamic plugin routing in this repository.
+> Source snapshot: 4 December 2026. This document describes the current Rocket API and dynamic plugin routing in this repository.
 
 
-> **Dependency source policy:** The nested `Plugin-Platform/Plugin-SDK` submodule and the immutable Git revision pinned by `Plugins/VariantFilter` both point to `2c33855c2c217c020188aff2a483ff489b138c57`. The root `Cargo.toml` patches the SDK Git URL to the local `PluginContracts` package. Its `DatabaseContracts` and `PluginAbi` dependencies are local sibling paths, so the backend root dependency graph resolves one source identity per SDK crate. The root `Cargo.lock` is the single authoritative lockfile for the backend workspace.
+> **Dependency source policy:** The nested `Plugin-Platform/Plugin-SDK` submodule and the immutable Git revision pinned by `Plugins/VariantFilter` both point to `ee994ace5f8f032edd3502354b949d148bfb5e54`. The root `Cargo.toml` patches the SDK Git URL to the local `PluginContracts` package. Its `DatabaseContracts` and `PluginAbi` dependencies are local sibling paths, so the backend root dependency graph resolves one source identity per SDK crate. The root `Cargo.lock` is the single authoritative lockfile for the backend workspace.
 
 ## 1. Architectural boundary
 
@@ -72,15 +72,15 @@ Optional plugin load failures are reported. A plugin that fails before its manif
 
 ## 4. Dynamic endpoint contract
 
-The current `PLUGIN_CONTRACT_VERSION` is **11**. It is distinct from:
+The current `PLUGIN_CONTRACT_VERSION` is **12**. It is distinct from:
 
 - `PLUGIN_ABI_VERSION_V2 = 2` — binary dynamic-library ABI;
 - PluginIpc protocol version `1.0` — host/worker message framing;
-- SDK Cargo package version `1.0.5` — package release metadata.
+- SDK Cargo package version `1.0.8` — package release metadata.
 
-A manifest includes plugin name, plugin package version, `PluginKind` (`Domain` or `DataSource`) and endpoint descriptors. An endpoint descriptor declares at least a stable ID, HTTP method, path, response media type and metadata used for request-body/query handling and OpenAPI. The catalog validates contract version, normalized paths, duplicate plugin names, endpoint IDs and collisions by HTTP method plus path.
+A manifest includes plugin name, plugin package version, `PluginKind` (`Domain` or `DataSource`) and endpoint descriptors. An endpoint descriptor declares at least a stable ID, HTTP method, path, response media type and metadata used for request-body/query handling and OpenAPI. The host currently accepts manifest contract versions 8 through 12. The catalog validates contract version, normalized paths, duplicate plugin names, endpoint IDs and collisions by HTTP method plus path.
 
-Endpoint authorization is declared on each `PluginEndpointDescriptor`: `permission_checked` performs the resource/scope UMA check without a process claim; `authenticated_only` requires a valid backend session and skips the additional UMA check (contract v10); `process_scoped` adds a claim from `pid`; and `template_scoped` uses `pid` as a template ID when `template=true`, otherwise resolves the process owning the process-value ID (contract v11). Missing or unresolvable process IDs on scoped endpoints are denied; there is no configuration-based blacklist fallback.
+Endpoint authorization is declared on each `PluginEndpointDescriptor`: `permission_checked` performs the resource/scope UMA check without a process claim; `authenticated_only` requires a valid backend session and skips the additional UMA check (contract v10); `process_scoped` adds a claim from `pid`; and `template_scoped` uses `pid` as a template ID when `template=true`, otherwise resolves the process owning the process-value ID (contract v11). Optional endpoint-error display guidance (`display_handling`) is introduced in contract v12. Missing or unresolvable process IDs on scoped endpoints are denied; there is no configuration-based blacklist fallback.
 
 Supported plugin HTTP methods are GET, POST, PUT, PATCH and DELETE. The current helper functions include `get` and `post`; endpoint descriptors can provide explicit query parameter and request-body metadata. A GET helper can describe the conventional `query` parameter. Special parameters such as `pid` are declared explicitly. The `post` helper defaults to `application/json` and a 2 MiB JSON body limit.
 
@@ -125,7 +125,7 @@ These values are not aliases. A request may be admitted by the API gate and subs
 - `no_content()` for HTTP 204 with an empty body;
 - `redirect(location)` for HTTP 303 with `Location`.
 
-A successful plugin response must use an accepted 2xx status or 303. A `204` must not contain a body. For other success responses, the content type must match the manifest's `produces` value. Plugin endpoint errors must use a 4xx or 5xx status and the structured `PluginEndpointError` contract.
+A successful plugin response must use an accepted 2xx status or 303. A `204` must not contain a body. For other success responses, the content type must match the manifest's `produces` value. Plugin endpoint errors must use a 4xx or 5xx status and the structured `PluginEndpointError` contract. The optional `display_handling` object can provide frontend presentation guidance: `severity` is `info`, `warning` or `error`; `behavior` is `transient`, `dismissable` or `permanent`. The field is omitted when unset, and older error payloads without it remain readable. It is a semantic hint only; the frontend owns the popup implementation, interaction and timeout.
 
 Do not represent failures as HTTP 200 with `null`, or with a successful response body that merely contains an error object. Use an actual HTTP error status and stable error code/message fields. The transport layer owns HTTP status mapping; plugin business logic should not depend on Rocket response types.
 
@@ -161,7 +161,7 @@ Swagger UI is optional; the route and OpenAPI generation are implemented in `Use
 |---|---|---|
 | `PatientMaster` | Domain | `GET /getTableRowCount`, `GET /getPatientList`, `POST /persistPatient` |
 | `ProcessTracker` | Domain | `GET /getTreeByProcessId`, `GET /getTreeByProcessValueId`, `GET /getProcessListById`, `GET /getProcessById`, `GET /getFormById`, `GET /getRecursiveFormById`, `GET /getFieldExtension`, `GET /getViewByProcessIdRowCount`, `GET /getViewByProcessId`, `POST /persistProcessTemplate`, `POST /persistProcessForm`, `POST /persistRecursiveProcessForm`, `GET /exportDataset`, `POST /importDataset` |
-| `VariantFilter` | Domain | `GET /getSnvCache`, `POST /filterSnvData`, `POST /loadSnvData` |
+| `VariantFilter` | Domain | `GET /getSnvState`, `GET /getSnvTable`, `POST /filterSnvData`, `POST /loadSnvData` |
 | `MolgenDB` | DataSource | No REST endpoints |
 
 This table describes the checked-in plugin manifests; endpoint ownership is not inferred from a legacy static route map.

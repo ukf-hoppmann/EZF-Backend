@@ -72,7 +72,7 @@ Run the focused tests serially because the tests modify process environment vari
 cargo test -p UserApi --features component-test-auth component_test -- --test-threads=1
 ```
 
-The API test uses `GET /login` without a special request, then checks `/isAuthenticated`, `/pluginCatalog` and a dynamic `GET /getSnvCache` request with the issued cookie. An empty cache may legitimately return `404`; the relevant assertion is that the request is not rejected as unauthenticated (`401`, `403` or `412`).
+The API test uses `GET /login` without a special request, then checks `/isAuthenticated`, `/pluginCatalog` and a dynamic `GET /getPatientList` request with the issued cookie. The test does not require a particular business response from the patient-list endpoint; it asserts only that the request is not rejected by the authentication/authorization guards (`401`, `403` or `412`).
 
 ## Distinguish from backend-capacity tests
 

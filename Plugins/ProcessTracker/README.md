@@ -7,7 +7,7 @@
 | Plugin kind | `Domain` |
 | Library type | `cdylib` |
 | ABI | Plugin ABI V2 (`2`) |
-| Manifest contract | version `11` |
+| Manifest contract | version `12` |
 | Manifest endpoints | 15 (registered from the plugin manifest) |
 
 `ProcessTracker` owns the process/form domain capability: process templates, patient process instances, form trees and fields, process-oriented patient views, dataset import/export, and form persistence. It is a Domain plugin, not a Rocket service and not a database-driver plugin.
@@ -132,7 +132,7 @@ Use the platform-specific library suffix (`.so`, `.dylib` or `.dll`). Scenario a
 
 ## Contract details to keep aligned
 
-- The current plugin package version is `2.0.4`; the logical manifest contract is SDK contract version `11`; the binary ABI remains version `2`.
+- The current plugin package version is `2.0.4`; the logical manifest contract is SDK contract version `12`; the binary ABI remains version `2`.
 - `GET /exportDataset` declares required `path` and optional `template` and `contractVersion`. `POST /importDataset` declares required `data` and optional `template` and `contractVersion`; it does not consume or deserialize a request body. Both use the application-level `ProcessDatasetContracts::DatasetTransferContract` version `1`.
 - `GET /getTreeByProcessId` and `GET /getTreeByProcessValueId` are separate manifest routes. Readiness is evaluated through the active Domain API snapshot, not through a hard-coded ProcessTracker route list.
 - ProcessTracker is the fachliche Eigentümer of process/form tracking behavior; it consumes patient identity through identifiers/principal data but does not become the owner of patient master data.
