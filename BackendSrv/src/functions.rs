@@ -122,6 +122,40 @@ pub(crate) fn create_system_user(
     Ok(username)
 }
 
+#[cfg(all(feature = "component-test-auth", debug_assertions))]
+/// Ensures the database identity backing the synthetic Selenium principal exists.
+///
+/// This is called only for an explicitly enabled component-test auto-login server. It first
+/// ensures the configured system user exists (so the Selenium row has a valid creator), then
+/// persists the exact identity used by the synthetic API session. UserIdentity's existing
+/// insert-or-update behavior makes repeated backend starts idempotent.
+pub(crate) fn ensure_component_test_auth_user(
+    main_config: &MainConfig,
+    plugin_host: Arc<PluginHostInstance>
+) -> Result<(), String> {
+    let system_username = create_system_user(main_config, Arc::clone(&plugin_host))?;
+    let user_service = Infrastructure::UserIdentity::build_service_with_host(plugin_host);
+    let user = UserApi::ApiHelper::component_test_identity::user_core();
+
+    user_service
+        .persist_user(
+            UserApi::ApiHelper::component_test_identity::AUTHENTICATED_USER,
+            false,
+            &main_config.systemuser,
+            user
+        )
+        .map_err(|error| format!("failed to persist Selenium component-test user: {error}"))?;
+
+    log::info!(
+        target: crate::LOGGER_TARGET,
+        "COMPONENT_TEST_AUTH_USER_READY username={} authenticated_user={} system_user={}",
+        UserApi::ApiHelper::component_test_identity::USERNAME,
+        UserApi::ApiHelper::component_test_identity::AUTHENTICATED_USER,
+        system_username
+    );
+    Ok(())
+}
+
 pub(crate) fn export_files(
     args: &Args,
     username: &str,

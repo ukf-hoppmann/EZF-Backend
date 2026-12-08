@@ -1,6 +1,6 @@
 # Component-test authentication (Selenium)
 
-> Source snapshot: 2 November 2026. This document describes the implementation in this repository, not a production authentication mode.
+> Source snapshot: 8 December 2026. This document describes the implementation in this repository, not a production authentication mode.
 
 ## Purpose and boundary
 
@@ -14,7 +14,7 @@ From the backend workspace root:
 
 ```bash
 export EZF_COMPONENT_TEST_AUTH_AUTO_LOGIN=1
-cargo run -p BackendSrv --features component-test-auth
+cargo run -p BackendSrv --features component-test-auth -- -s
 ```
 
 Two independent conditions are required:
@@ -23,6 +23,10 @@ Two independent conditions are required:
 2. `EZF_COMPONENT_TEST_AUTH_AUTO_LOGIN` must equal `1` at runtime.
 
 The implementation is compiled only under `cfg(all(feature = "component-test-auth", debug_assertions))`. A release build therefore does not contain this route implementation, even if the environment variable is set. Without runtime opt-in, the test login route refuses the request and does not issue a session cookie.
+
+When `EZF_COMPONENT_TEST_AUTH_AUTO_LOGIN=1` is set, BackendSrv also provisions the database identity for the synthetic principal before loading the API plugins and starting Rocket. It first ensures the configured system user exists, then inserts or updates the dedicated `component-test` user through the existing `UserIdentity::UserService` persistence path. The operation is idempotent across backend restarts. If the database plugin or either user-persistence operation fails, API startup is aborted with a clear error; the server does not start in a partially provisioned test state. No manual SQL setup is required.
+
+This provisioning is subject to the same compile-time feature and debug-build gate as the synthetic login. Merely setting the environment variable on a normal backend build does not create users. The `-s` argument in the example enables Swagger UI and is optional; it does not activate component-test authentication.
 
 ## Client restriction
 
@@ -51,6 +55,7 @@ The identity is defined by the backend, not supplied by the browser:
 | username | `component-test` |
 | given name | `Selenium` |
 | family name | `Component Test` |
+| database row | `users.username = component-test,component-test` |
 | groups | configured groups from `oiusergroupkeys`; fallback `MV/ComponentTest` |
 | lifetime | 30 minutes |
 
@@ -81,6 +86,8 @@ The API test uses `GET /login` without a special request, then checks `/isAuthen
 ## Implementation references
 
 - `BackendSrv/Cargo.toml` and `UserApi/Cargo.toml` — feature wiring.
+- `BackendSrv/src/main.rs` and `BackendSrv/src/functions.rs` — startup-time database-user provisioning.
+- `UserApi/src/ApiHelper/component_test_identity.rs` — shared synthetic/database identity contract.
 - `UserApi/src/RestApi/StaticApi/mod.rs` — conditional `GET /login` route and client restriction.
 - `UserApi/src/ApiHelper/RequestGuards/AuthenticateManager.rs` — synthetic session store, expiry and logout removal.
 - `UserApi/src/ApiHelper/RequestGuards/AuthenticateToken.rs` — authentication guard integration.

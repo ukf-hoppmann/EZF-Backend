@@ -255,6 +255,19 @@ fn start_api(swagger: bool, config: MainConfig, plugin_host: Arc<PluginHostInsta
         }
     };
 
+    #[cfg(all(feature = "component-test-auth", debug_assertions))]
+    if std::env::var("EZF_COMPONENT_TEST_AUTH_AUTO_LOGIN").ok().as_deref() == Some("1") {
+        if
+            let Err(error) = functions::ensure_component_test_auth_user(
+                &config,
+                Arc::clone(&plugin_host)
+            )
+        {
+            eprintln!("Component-test authentication user provisioning failed: {error}");
+            return EXIT_API_START_FAILED;
+        }
+    }
+
     if let Err(error) = plugin_runtime::load_api_plugins(plugin_host.as_ref()) {
         eprintln!("Failed to load API plugins: {error}");
         return EXIT_API_START_FAILED;

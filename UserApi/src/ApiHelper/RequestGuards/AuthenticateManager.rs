@@ -933,10 +933,10 @@ impl AuthService {
 
         let session = ComponentTestSession {
             principal: ComponentTestPrincipal {
-                user_id: "component-test,component-test".to_owned(),
-                username: "component-test".to_owned(),
-                given_name: "Selenium".to_owned(),
-                family_name: "Component Test".to_owned(),
+                user_id: crate::ApiHelper::component_test_identity::AUTHENTICATED_USER.to_owned(),
+                username: crate::ApiHelper::component_test_identity::USERNAME.to_owned(),
+                given_name: crate::ApiHelper::component_test_identity::GIVEN_NAME.to_owned(),
+                family_name: crate::ApiHelper::component_test_identity::FAMILY_NAME.to_owned(),
                 groups,
             },
             expires_at: Utc::now().timestamp() + super::COMPONENT_TEST_SESSION_TTL_SECONDS,
