@@ -9,6 +9,8 @@ use uuid::Uuid;
 pub(crate) struct GetProcessViewRequest {
     pub process_id: Uuid,
     pub filter: Option<serde_json::Value>,
+    #[serde(default)]
+    pub include_inactives: bool,
 }
 
 pub(crate) trait ProcessViewSource: Send + Sync {
@@ -56,6 +58,7 @@ mod tests {
         ) -> Result<Vec<ViewByPatient>, String> {
             assert_eq!(user_id, "user-1");
             assert_eq!(request.process_id.to_string(), "11111111-1111-1111-1111-111111111111");
+            assert!(request.include_inactives);
             Ok(vec![ViewByPatient::default()])
         }
     }
@@ -68,6 +71,7 @@ mod tests {
             &(GetProcessViewRequest {
                 process_id: "11111111-1111-1111-1111-111111111111".parse().unwrap(),
                 filter: None,
+                include_inactives: true,
             })
         ).expect("view should be returned");
 
@@ -94,6 +98,7 @@ mod tests {
             &(GetProcessViewRequest {
                 process_id: "11111111-1111-1111-1111-111111111111".parse().unwrap(),
                 filter: None,
+                include_inactives: false,
             })
         ).expect("an empty view is a valid collection result");
 

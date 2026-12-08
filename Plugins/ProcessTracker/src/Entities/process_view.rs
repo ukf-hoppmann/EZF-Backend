@@ -6,6 +6,9 @@ use serde_json::Value;
 #[repr(C)]
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct ViewByPatient {
+    #[serde(rename = "process_value_id")]
+    pub process_value_id: String,
+    pub active: bool,
     #[serde(rename = "patient")]
     pub patient: ProcessViewPatient,
     #[serde(rename = "fieldsByForms")]
@@ -53,4 +56,24 @@ pub(crate) struct ViewByForm {
     pub form_id: String,
     #[serde(rename = "fields")]
     pub fields: Vec<Field>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn view_row_serializes_process_value_identity_and_active_state() {
+        let view = ViewByPatient {
+            process_value_id: "11111111-1111-1111-1111-111111111111".to_owned(),
+            active: false,
+            ..Default::default()
+        };
+
+        let json = serde_json::to_value(view).expect("view row should serialize");
+        assert_eq!(json["process_value_id"], "11111111-1111-1111-1111-111111111111");
+        assert_eq!(json["active"].as_bool(), Some(false));
+        assert!(json.get("patient").is_some());
+        assert!(json.get("fieldsByForms").is_some());
+    }
 }

@@ -129,11 +129,13 @@ fn build_query(request: &GetProcessViewRequest) -> Result<QueryRequest, String> 
                 options.fetch
                     .map(DatabaseValue::I64)
                     .unwrap_or(DatabaseValue::Null(DatabaseType::I64))
-            )
+            ),
+            DatabaseParameter::new(DatabaseValue::Bool(request.include_inactives))
         ],
         columns: vec![
             ResultColumn::new("page_position", DatabaseType::I64),
             ResultColumn::new("process_value_id", DatabaseType::Uuid),
+            ResultColumn::new("process_value_active", DatabaseType::Bool),
             ResultColumn::new("patient_id", DatabaseType::Uuid),
             ResultColumn::new("primary_hospital_id", DatabaseType::Text),
             ResultColumn::new("first_name", DatabaseType::Text),
@@ -274,6 +276,8 @@ fn map_result(result_set: ResultSet) -> Result<Vec<ViewByPatient>, String> {
                 let index = patients.len();
                 patients.push(PatientAccumulator {
                     view: ViewByPatient {
+                        process_value_id: process_value_id.to_string(),
+                        active: required_bool(row, "process_value_active")?,
                         patient: ProcessViewPatient {
                             id: Some(patient_id.to_string()),
                             first_name: required_text(row, "first_name")?,
@@ -369,6 +373,50 @@ impl ProcessViewSource for MolgenProcessSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use DatabaseContracts::DatabaseColumn;
+
+    #[test]
+    fn result_maps_process_value_identity_and_active_state() {
+        let process_value_id = Uuid::from_u128(1);
+        let patient_id = Uuid::from_u128(2);
+        let row = DatabaseRow {
+            columns: vec![
+                ("process_value_id", DatabaseValue::Uuid(process_value_id)),
+                ("process_value_active", DatabaseValue::Bool(false)),
+                ("patient_id", DatabaseValue::Uuid(patient_id)),
+                ("primary_hospital_id", DatabaseValue::Text("hospital-1".to_owned())),
+                ("first_name", DatabaseValue::Text("Ada".to_owned())),
+                ("last_name", DatabaseValue::Text("Lovelace".to_owned())),
+                ("date_of_birth", DatabaseValue::Null(DatabaseType::Date)),
+                ("sex", DatabaseValue::Text("f".to_owned())),
+                ("form_id", DatabaseValue::Uuid(Uuid::from_u128(3))),
+                ("form_position", DatabaseValue::I32(0)),
+                ("field_id", DatabaseValue::Uuid(Uuid::from_u128(4))),
+                ("field_label", DatabaseValue::Null(DatabaseType::Text)),
+                ("field_name", DatabaseValue::Text("sample".to_owned())),
+                ("field_abbreviation", DatabaseValue::Null(DatabaseType::Text)),
+                ("field_type", DatabaseValue::Text("STR".to_owned())),
+                ("field_position", DatabaseValue::I32(0)),
+                ("field_active", DatabaseValue::Bool(true)),
+                ("text_value", DatabaseValue::Text("value".to_owned())),
+                ("bool_value", DatabaseValue::Null(DatabaseType::Bool)),
+                ("date_value", DatabaseValue::Null(DatabaseType::DateTime)),
+                ("number_value", DatabaseValue::Null(DatabaseType::F64)),
+                ("enum_value", DatabaseValue::Null(DatabaseType::Text)),
+                ("identifier_type", DatabaseValue::Null(DatabaseType::Text)),
+                ("identifier_value", DatabaseValue::Null(DatabaseType::Text)),
+            ].into_iter().map(|(name, value)| DatabaseColumn {
+                name: name.to_owned(),
+                value,
+            }).collect(),
+        };
+
+        let rows = map_result(ResultSet { rows: vec![row] }).expect("view row should map");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].process_value_id, process_value_id.to_string());
+        assert!(!rows[0].active);
+        assert_eq!(rows[0].patient.id, Some(patient_id.to_string()));
+    }
 
     #[test]
     fn query_has_a_stable_schema_and_typed_parameters() {
@@ -376,13 +424,32 @@ mod tests {
             &(GetProcessViewRequest {
                 process_id: "11111111-1111-1111-1111-111111111111".parse().unwrap(),
                 filter: None,
+                include_inactives: true,
             })
         ).expect("embedded process-view SQL must exist");
 
-        assert_eq!(query.parameters.len(), 7);
-        assert_eq!(query.columns.len(), 24);
+        assert_eq!(query.parameters.len(), 8);
+        assert_eq!(query.columns.len(), 25);
         assert!(matches!(&query.parameters[0].value, DatabaseValue::Uuid(_)));
         assert_eq!(&query.parameters[1].value, &DatabaseValue::Text("[]".to_owned()));
+        assert_eq!(&query.parameters[7].value, &DatabaseValue::Bool(true));
+        assert!(
+            query.columns.contains(&ResultColumn::new("process_value_active", DatabaseType::Bool))
+        );
+        assert!(query.statement.contains("AND (@includeInactives = 1 OR pv.active = 1)"));
+        assert!(!query.statement.contains("rankedInactiveProcessValues"));
+        assert!(!query.statement.contains("inactive_rank"));
+        assert!(!query.statement.contains("created_at DESC"));
         assert!(!query.statement.contains("PIVOT"));
+
+        let active_only_query = build_query(
+            &(GetProcessViewRequest {
+                process_id: "11111111-1111-1111-1111-111111111111".parse().unwrap(),
+                filter: None,
+                include_inactives: false,
+            })
+        ).expect("embedded process-view SQL must exist for active-only request");
+        assert_eq!(&active_only_query.parameters[7].value, &DatabaseValue::Bool(false));
+        assert!(active_only_query.statement.contains("AND (@includeInactives = 1 OR pv.active = 1)"));
     }
 }

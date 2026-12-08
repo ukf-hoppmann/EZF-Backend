@@ -6,19 +6,19 @@ Das EZF-Backend ist ein Rust-Service mit einer Rocket-basierten REST-API und dyn
 
 ## Aktueller Quellstand
 
-| Merkmal                                     | Aktueller Wert                                                            |
-| ------------------------------------------- | ------------------------------------------------------------------------- |
-| Root-Cargo-Workspace                        | `EZF-Backend`                                                             |
-| Rust-Edition                                | 2024                                                                      |
-| Workspace-/Backend-Paketversion             | `3.6.3`                                                                   |
-| Plugin-Platform-Workspace-Version           | `1.0.19`                                                                  |
-| Verschachtelte Plugin-SDK-Workspace-Version | `1.0.8`                                                                   |
-| Plugin-ABI                                  | ABI V2 (`PLUGIN_ABI_VERSION_V2 = 2`)                                      |
-| Logischer Plugin-Vertrag                    | `PLUGIN_CONTRACT_VERSION = 12` (Host akzeptiert Manifeste von v8 bis v12) |
-| Host/Worker-IPC                             | Protokoll `1.0`                                                           |
-| Standard-Runtime-Executor                   | `InProcess`                                                               |
+| Merkmal                                     | Aktueller Wert                                                                          |
+| ------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Root-Cargo-Workspace                        | `EZF-Backend`                                                                           |
+| Rust-Edition                                | 2024                                                                                    |
+| Workspace-/Backend-Paketversion             | `3.6.5`                                                                                 |
+| Plugin-Platform-Workspace-Version           | `1.0.19`                                                                                |
+| Verschachtelte Plugin-SDK-Workspace-Version | `1.0.8`                                                                                 |
+| Plugin-ABI                                  | ABI V2 (`PLUGIN_ABI_VERSION_V2 = 2`)                                                    |
+| Logischer Plugin-Vertrag                    | `PLUGIN_CONTRACT_VERSION = 12` (Host akzeptiert Manifeste von v8 bis v12)               |
+| Host/Worker-IPC                             | Protokoll `1.0`                                                                         |
+| Standard-Runtime-Executor                   | `InProcess`                                                                             |
 | Standard-Limits je Plugin-Runtime           | 16 Host-Threads, 1 Prozess-Worker als Minimum, 32 zugelassene Calls, Queue-Kapazität 24 |
-| Standard-API-Dispatchlimit                  | 32 zugelassene Calls pro API-Prozess                                      |
+| Standard-API-Dispatchlimit                  | 32 zugelassene Calls pro API-Prozess                                                    |
 
 Diese Versionsnummern gehören zu unterschiedlichen Grenzen und dürfen nicht als eine gemeinsame Version interpretiert werden. Die Paketversionen der aktuell enthaltenen Plugins stehen weiter unten.
 
@@ -231,7 +231,7 @@ Die Database Capability wird von `PluginHostInstance` anhand der geladenen Plugi
 | ---------------- | -----------: | ------------ | ----------------------------------------------------------------------------------------------------------------------------- |
 | `PatientMaster`  |      `0.5.4` | `Domain`     | Patientenliste, Anzahl und Persistierung. Es ist der fachliche Eigentümer der Patientenstammdaten-Use-Cases.                  |
 | `ProcessTracker` |      `2.0.4` | `Domain`     | Prozessdefinitionen, Patientenprozessinstanzen, Formulare, Views, Dataset-Import/-Export und rekursive Formularpersistierung. |
-| `VariantFilter`  |     `0.13.3` | `Domain`     | Sessionbezogenes Laden und Filtern von SNV-Daten, Statusabfragen und Tabellen-Paging.                                          |
+| `VariantFilter`  |     `0.13.3` | `Domain`     | Sessionbezogenes Laden und Filtern von SNV-Daten, Statusabfragen und Tabellen-Paging.                                         |
 | `MolgenDB`       |      `2.1.0` | `DataSource` | MSSQL-Implementierung des neutralen Datenbankvertrags.                                                                        |
 
 Plugin-Endpunkte werden dynamisch aus den Manifesten der erfolgreich geladenen Domain-Plugins registriert. Der PluginHost hält dafür den unveränderlichen `ActiveDomainApiSnapshot` mit HTTP-Methode, Pfad, Endpoint-ID und Plugin-Eigentümer. Die API-Startup-Readiness und `/readyz` prüfen, ob der Snapshot nichtleer und konsistent ist, ob jeder deklarierte Endpoint im Route-Index registriert ist und ob alle Endpoint-besitzenden Domain-Plugins gesund sind. Es gibt keine fest codierte Liste erforderlicher Methoden-/Pfadkombinationen. DataSource-Plugins und Domain-Plugins ohne Endpoints gehören nicht zur aktiven Domain-API-Oberfläche. Ein Plugin, dessen Manifest vor der Aktivierung nicht akzeptiert wird, erscheint nicht im Snapshot; ob sein Ladefehler den Start blockiert, wird separat über die Required-/Optional-Load-Policy entschieden.

@@ -7,6 +7,7 @@ DECLARE @dynamicSort BIT = @p4;
 DECLARE @sortDescending BIT = @p5;
 DECLARE @offsetRows BIGINT = @p6;
 DECLARE @fetchRows BIGINT = @p7;
+DECLARE @includeInactives BIT = @p8;
 
 DECLARE @sortColumnLower NVARCHAR(100) = LOWER(@sortColumn);
 DECLARE @sortFieldId UNIQUEIDENTIFIER = TRY_CONVERT(UNIQUEIDENTIFIER, @sortColumn);
@@ -82,25 +83,25 @@ CREATE INDEX IX_fc_fieldId
       users.created_by validation is redundant because process_values.created_by
       has a FK to users.id in the schema.
    -------------------------------------------------------------------------- */
+/* Include every process_value belonging to the requested process when
+   includeInactives is enabled. Otherwise, restrict candidates to active rows. */
 SELECT
     pv.id AS processValueId,
     pv.process_id,
     pv.patient_id,
+    pv.active,
     pv.created_by
 INTO #candidatePv
-FROM process_values pv
-WHERE pv.process_id = @processId;
-
--- TODO to discuss whether the active filter should be applied here
--- WHERE pv.active = 1
---   AND pv.process_id = @processId;
+FROM process_values AS pv
+WHERE pv.process_id = @processId
+  AND (@includeInactives = 1 OR pv.active = 1);
 
 CREATE UNIQUE CLUSTERED INDEX CX_candidatePv
     ON #candidatePv(processValueId);
 
 CREATE INDEX IX_candidatePv_patient
     ON #candidatePv(patient_id)
-    INCLUDE (process_id, created_by);
+    INCLUDE (process_id, active, created_by);
 
 /* --------------------------------------------------------------------------
    3. Static conditions first
@@ -206,6 +207,7 @@ SELECT
     cpv.processValueId,
     cpv.process_id,
     cpv.patient_id,
+    cpv.active,
     cpv.created_by
 INTO #matchedPv
 FROM #candidatePv cpv
@@ -424,6 +426,7 @@ WHERE EXISTS (
    -------------------------------------------------------------------------- */
 SELECT
     mp.processValueId AS process_value_id,
+    mp.active AS process_value_active,
     mp.created_by,
     mp.patient_id,
     pat.primary_hospital_id,
@@ -541,6 +544,7 @@ CREATE INDEX IX_rankedPatients_processValue
 SELECT
     page.page_position,
     view_row.process_value_id,
+    view_row.process_value_active,
     view_row.patient_id,
     view_row.primary_hospital_id,
     view_row.first_name,

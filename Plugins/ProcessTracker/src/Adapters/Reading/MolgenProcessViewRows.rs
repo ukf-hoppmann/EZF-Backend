@@ -204,7 +204,8 @@ fn build_query(request: &GetViewRowCountRequest) -> Result<QueryRequest, String>
         statement,
         parameters: vec![
             DatabaseParameter::new(DatabaseValue::Uuid(request.process_id)),
-            DatabaseParameter::new(DatabaseValue::Text(compile_filter(filter.as_ref())?))
+            DatabaseParameter::new(DatabaseValue::Text(compile_filter(filter.as_ref())?)),
+            DatabaseParameter::new(DatabaseValue::Bool(request.include_inactives))
         ],
         columns: vec![ResultColumn::new("total_count", DatabaseType::I32)],
     })
@@ -246,13 +247,29 @@ mod tests {
             &(GetViewRowCountRequest {
                 process_id: "11111111-1111-1111-1111-111111111111".parse().unwrap(),
                 filter: None,
+                include_inactives: true,
             })
         ).expect("embedded count SQL must exist");
 
-        assert_eq!(query.parameters.len(), 2);
+        assert_eq!(query.parameters.len(), 3);
         assert_eq!(query.columns, vec![ResultColumn::new("total_count", DatabaseType::I32)]);
         assert!(matches!(&query.parameters[0].value, DatabaseValue::Uuid(_)));
         assert_eq!(&query.parameters[1].value, &DatabaseValue::Text("[]".to_owned()));
+        assert_eq!(&query.parameters[2].value, &DatabaseValue::Bool(true));
+        assert!(query.statement.contains("AND (@includeInactives = 1 OR pv.active = 1)"));
+        assert!(!query.statement.contains("rankedInactiveProcessValues"));
+        assert!(!query.statement.contains("inactive_rank"));
+        assert!(!query.statement.contains("created_at DESC"));
+
+        let active_only_query = build_query(
+            &(GetViewRowCountRequest {
+                process_id: "11111111-1111-1111-1111-111111111111".parse().unwrap(),
+                filter: None,
+                include_inactives: false,
+            })
+        ).expect("embedded count SQL must exist for active-only request");
+        assert_eq!(&active_only_query.parameters[2].value, &DatabaseValue::Bool(false));
+        assert!(active_only_query.statement.contains("AND (@includeInactives = 1 OR pv.active = 1)"));
     }
 
     #[test]

@@ -1,5 +1,6 @@
 DECLARE @processId UNIQUEIDENTIFIER = @p1;
 DECLARE @filterJson NVARCHAR(MAX) = @p2;
+DECLARE @includeInactives BIT = @p3;
 
 /* -------------------------------------------------------------------------
    1. Parse filters exactly once
@@ -62,28 +63,29 @@ CREATE TABLE #candidatePv (
     processValueId UNIQUEIDENTIFIER NOT NULL,
     process_id UNIQUEIDENTIFIER NOT NULL,
     patient_id UNIQUEIDENTIFIER NOT NULL,
+    active BIT NOT NULL,
     created_by UNIQUEIDENTIFIER NULL,
     CONSTRAINT PK_candidatePv PRIMARY KEY CLUSTERED (processValueId)
 );
 
-INSERT INTO #candidatePv (processValueId, process_id, patient_id, created_by)
+/* Include every process_value belonging to the requested process when
+   includeInactives is enabled. Otherwise, restrict candidates to active rows. */
+INSERT INTO #candidatePv (processValueId, process_id, patient_id, active, created_by)
 SELECT
     pv.id,
     pv.process_id,
     pv.patient_id,
+    pv.active,
     pv.created_by
 FROM process_values AS pv
 INNER JOIN users AS creator
     ON creator.id = pv.created_by
-WHERE pv.process_id = @processId;
-
--- TODO to discuss whether the active filter should be applied here
--- WHERE pv.active = 1
---   AND pv.process_id = @processId;
+WHERE pv.process_id = @processId
+  AND (@includeInactives = 1 OR pv.active = 1);
 
 CREATE INDEX IX_candidatePv_patient
     ON #candidatePv(patient_id)
-    INCLUDE (process_id);
+    INCLUDE (process_id, active);
 
 /* -------------------------------------------------------------------------
    3. Apply STATIC patient filters once per patient
@@ -94,13 +96,14 @@ CREATE TABLE #matchedPv (
     processValueId UNIQUEIDENTIFIER NOT NULL,
     process_id UNIQUEIDENTIFIER NOT NULL,
     patient_id UNIQUEIDENTIFIER NOT NULL,
+    active BIT NOT NULL,
     CONSTRAINT PK_matchedPv PRIMARY KEY CLUSTERED (processValueId)
 );
 
 IF NOT EXISTS (SELECT 1 FROM #fc WHERE columnLabel = 'STATIC')
 BEGIN
-    INSERT INTO #matchedPv (processValueId, process_id, patient_id)
-    SELECT processValueId, process_id, patient_id
+    INSERT INTO #matchedPv (processValueId, process_id, patient_id, active)
+    SELECT processValueId, process_id, patient_id, active
     FROM #candidatePv;
 END
 ELSE
@@ -197,11 +200,12 @@ BEGIN
         OR
         (MAX(sc.logic) = 'OR' AND SUM(matchValue.conditionMatch) > 0)
 
-    INSERT INTO #matchedPv (processValueId, process_id, patient_id)
+    INSERT INTO #matchedPv (processValueId, process_id, patient_id, active)
     SELECT
         cpv.processValueId,
         cpv.process_id,
-        cpv.patient_id
+        cpv.patient_id,
+        cpv.active
     FROM #candidatePv AS cpv
     INNER JOIN #staticMatchedPatients AS smp
         ON smp.patient_id = cpv.patient_id;

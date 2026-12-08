@@ -291,7 +291,7 @@ pub(super) fn manifest() -> PluginManifest {
                 TITLE,
                 "Returns the process view row count",
                 Some(
-                    "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
+                    "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>][&includeInactives=true/false]"
                 )
             )
             .query_parameter(
@@ -308,6 +308,14 @@ pub(super) fn manifest() -> PluginManifest {
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
                     ::optional("filter")
                     .documented("Base64 encoded filter JSON")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::optional("includeInactives")
+                    .documented(
+                        "Include all active process values and the newest inactive process value per patient; defaults to false"
+                    )
+                    .example("false")
             ),
         PluginContracts::ApiContract::PluginEndpointDescriptor
             ::get("get-view", "/getViewByProcessId")
@@ -316,7 +324,7 @@ pub(super) fn manifest() -> PluginManifest {
                 TITLE,
                 "Returns the process-oriented patient view",
                 Some(
-                    "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>]"
+                    "Query: table={tablename}&pid={processId}[&filter=<base64 encoded filter JSON>][&includeInactives=true/false]"
                 )
             )
             .query_parameter(
@@ -333,6 +341,14 @@ pub(super) fn manifest() -> PluginManifest {
                 PluginContracts::ApiContract::PluginQueryParameterDescriptor
                     ::optional("filter")
                     .documented("Base64 encoded filter JSON")
+            )
+            .query_parameter(
+                PluginContracts::ApiContract::PluginQueryParameterDescriptor
+                    ::optional("includeInactives")
+                    .documented(
+                        "Include all active process values and the newest inactive process value per patient; defaults to false"
+                    )
+                    .example("false")
             ),
         PluginContracts::ApiContract::PluginEndpointDescriptor
             ::get(DATASET_EXPORT_ENDPOINT_ID, DATASET_EXPORT_PATH)

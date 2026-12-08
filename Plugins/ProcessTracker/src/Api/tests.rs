@@ -56,7 +56,9 @@ fn manifest_exports_expected_routes() {
         "business query fields must be declared directly, not through a query wrapper"
     );
     assert!(manifest.endpoints.iter().any(|endpoint| endpoint.path == "/persistProcessForm"));
-    assert!(manifest.endpoints.iter().any(|endpoint| endpoint.path == "/setProcessValueActiveState"));
+    assert!(
+        manifest.endpoints.iter().any(|endpoint| endpoint.path == "/setProcessValueActiveState")
+    );
 
     let authenticated_only_paths = [
         "/getTreeByProcessId",
@@ -212,10 +214,22 @@ fn manifest_exports_expected_routes() {
         .iter()
         .find(|endpoint| endpoint.path == "/getViewByProcessId")
         .expect("process view endpoint is missing");
-    assert_eq!(process_view.query_parameters.len(), 3);
+    assert_eq!(process_view.query_parameters.len(), 4);
+    assert_eq!(process_view.query_parameters[3].name, "includeInactives");
     assert!(process_view.query_parameters[0].required);
     assert!(process_view.query_parameters[1].required);
     assert!(!process_view.query_parameters[2].required);
+    assert!(!process_view.query_parameters[3].required);
+    assert_eq!(process_view.query_parameters[3].example.as_deref(), Some("false"));
+
+    let process_view_row_count = manifest.endpoints
+        .iter()
+        .find(|endpoint| endpoint.path == "/getViewByProcessIdRowCount")
+        .expect("process-view row-count endpoint is missing");
+    assert_eq!(process_view_row_count.query_parameters.len(), 4);
+    assert_eq!(process_view_row_count.query_parameters[3].name, "includeInactives");
+    assert!(!process_view_row_count.query_parameters[3].required);
+    assert_eq!(process_view_row_count.query_parameters[3].example.as_deref(), Some("false"));
 
     let template_endpoint = manifest.endpoints
         .iter()
