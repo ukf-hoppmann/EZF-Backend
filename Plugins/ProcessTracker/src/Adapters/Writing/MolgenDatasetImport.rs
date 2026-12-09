@@ -116,6 +116,9 @@ mod tests {
         assert!(execute.statement.contains("boolean_values"));
         assert!(execute.statement.contains("datetime_values"));
         assert!(execute.statement.contains("enum_values"));
+        assert!(execute.statement.contains("INSERT INTO field_option_attributes"));
+        assert!(execute.statement.contains("$.attributes"));
+        assert!(execute.statement.contains("OPENJSON(@fieldOptionAttributesJson)"));
         assert!(execute.statement.contains("active = 0"));
         assert!(execute.statement.contains("@username"));
         assert!(execute.statement.contains("@valueFieldType NOT IN ('FORM', 'UNKNOWN')"));

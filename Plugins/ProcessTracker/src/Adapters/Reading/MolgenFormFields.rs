@@ -91,6 +91,16 @@ fn required_i32(row: &DatabaseRow, name: &str) -> Result<i32, String> {
     }
 }
 
+fn parse_option_attributes(raw: Option<String>) -> Result<Option<Vec<String>>, String> {
+    raw.map(|json| {
+        serde_json::from_str::<Vec<String>>(&json).map_err(|error|
+            format!("field-option attributes contain invalid JSON: {error}")
+        )
+    })
+    .transpose()
+    .map(|attributes| attributes.filter(|values| !values.is_empty()))
+}
+
 fn optional_text(row: &DatabaseRow, name: &str) -> Result<Option<String>, String> {
     match row.get(name) {
         Some(DatabaseValue::Text(value)) => Ok(Some(value.clone())),
@@ -264,7 +274,8 @@ fn load_field_options(form_id: Uuid, field_id: Uuid) -> Result<Option<Vec<FieldO
                 ResultColumn::new("option_id", DatabaseType::Uuid),
                 ResultColumn::new("option_name", DatabaseType::Text),
                 ResultColumn::new("option_value", DatabaseType::Text),
-                ResultColumn::new("option_active", DatabaseType::Bool)
+                ResultColumn::new("option_active", DatabaseType::Bool),
+                ResultColumn::new("option_attributes", DatabaseType::Text)
             ],
         },
         "field options"
@@ -275,6 +286,7 @@ fn load_field_options(form_id: Uuid, field_id: Uuid) -> Result<Option<Vec<FieldO
             let option = required_text(row, "option_name")?;
             let is_child_label = option.eq_ignore_ascii_case("CHILD_FORMVALUE_LABEL");
             let raw_value = optional_text(row, "option_value")?;
+            let attributes = parse_option_attributes(optional_text(row, "option_attributes")?)?;
             Ok(FieldOption {
                 id: Some(required_uuid(row, "option_id")?.to_string()),
                 option,
@@ -291,6 +303,7 @@ fn load_field_options(form_id: Uuid, field_id: Uuid) -> Result<Option<Vec<FieldO
                 } else {
                     Some(required_bool(row, "option_active")?)
                 },
+                attributes,
             })
         })
         .collect();
@@ -620,6 +633,24 @@ mod tests {
         assert_eq!(target_id.to_string(), "11111111-1111-1111-1111-111111111111");
         assert!(sql_asset(CONTEXT_QUERY).unwrap().contains("@p4"));
         assert!(sql_asset(FIELDS_QUERY).unwrap().contains("field_order"));
+    }
+
+    #[test]
+    fn field_option_attributes_are_parsed_as_an_optional_string_list() {
+        assert_eq!(
+            parse_option_attributes(Some(r#"["required","visible"]"#.to_owned())).unwrap(),
+            Some(vec!["required".to_owned(), "visible".to_owned()])
+        );
+        assert_eq!(parse_option_attributes(None).unwrap(), None);
+        assert_eq!(parse_option_attributes(Some("[]".to_owned())).unwrap(), None);
+    }
+
+    #[test]
+    fn field_options_query_reads_attributes_without_changing_option_row_cardinality() {
+        let query = sql_asset(FIELD_OPTIONS_QUERY).unwrap();
+        assert!(query.contains("FROM field_option_attributes AS attribute_row"));
+        assert!(query.contains("attribute_row.field_option_id = option_row.id"));
+        assert!(query.contains("AS option_attributes"));
     }
 
     #[test]

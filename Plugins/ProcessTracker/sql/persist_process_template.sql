@@ -80,6 +80,7 @@ BEGIN TRY
     DECLARE @optionValue NVARCHAR(256);
     DECLARE @optionValueJson NVARCHAR(MAX);
     DECLARE @optionType NVARCHAR(256);
+    DECLARE @optionAttributesJson NVARCHAR(MAX);
     DECLARE @existingOptionId UNIQUEIDENTIFIER;
     DECLARE @enumOptionIndex INT;
     DECLARE @enumOptionJson NVARCHAR(MAX);
@@ -856,6 +857,47 @@ BEGIN TRY
                     WHERE
                         fo.option_name = @optionName
                         AND fo.active = 1;
+
+                    /* Attributes belong to the shared option definition. Missing
+                       attributes preserve existing rows; an explicit [] clears them. */
+                    SET @optionAttributesJson = JSON_QUERY(@optionJson, '$.attributes');
+                    IF EXISTS (
+                        SELECT 1
+                        FROM OPENJSON(@optionJson)
+                        WHERE [key] = 'attributes' AND [type] <> 0
+                    )
+                    BEGIN
+                        IF NOT EXISTS (
+                            SELECT 1
+                            FROM OPENJSON(@optionJson)
+                            WHERE [key] = 'attributes' AND [type] = 4
+                        )
+                            THROW 51078, 'Field option attributes must be a JSON array.', 1;
+
+                        IF EXISTS (
+                            SELECT 1
+                            FROM OPENJSON(@optionAttributesJson)
+                            WHERE
+                                [type] <> 1
+                                OR DATALENGTH(CONVERT(VARCHAR(MAX), [value])) > 256
+                                OR DATALENGTH(CONVERT(NVARCHAR(MAX), CONVERT(VARCHAR(MAX), [value]))) <> DATALENGTH([value])
+                                OR CONVERT(NVARCHAR(MAX), CONVERT(VARCHAR(MAX), [value])) COLLATE Latin1_General_100_BIN2
+                                    <> [value] COLLATE Latin1_General_100_BIN2
+                        )
+                            THROW 51079, 'Field option attributes must be losslessly representable in VARCHAR(256).', 1;
+
+                        DELETE FROM field_option_attributes
+                        WHERE field_option_id = @existingOptionId;
+
+                        INSERT INTO field_option_attributes (
+                            field_option_id,
+                            option_attribute
+                        )
+                        SELECT DISTINCT
+                            @existingOptionId,
+                            [value]
+                        FROM OPENJSON(@optionAttributesJson);
+                    END;
 
                     IF NOT EXISTS (
                         SELECT 1

@@ -84,6 +84,9 @@ mod tests {
         assert!(execute.statement.contains("BEGIN TRY"));
         assert!(execute.statement.contains("@FormJson"));
         assert!(execute.statement.contains("form_form_values"));
+        assert!(execute.statement.contains("INSERT INTO field_option_attributes"));
+        assert!(execute.statement.contains("$.attributes"));
+        assert!(execute.statement.contains("OPENJSON(@FieldOptionAttributesJson)"));
         assert!(execute.statement.contains("text_values"));
         assert!(execute.statement.contains("TRY_CONVERT(DATE, @ValueFieldValue, 23)"));
         assert!(!execute.statement.contains("COMMIT TRANSACTION"));

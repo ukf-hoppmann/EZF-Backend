@@ -398,6 +398,7 @@ BEGIN TRY
             DECLARE @FieldOptionName NVARCHAR(256);
             DECLARE @FieldOptionActive BIT;
             DECLARE @FieldOptionValue NVARCHAR(MAX);
+            DECLARE @FieldOptionAttributesJson NVARCHAR(MAX);
             DECLARE @ChildFormLabelEnabled BIT;
 
             DECLARE field_option_cursor CURSOR LOCAL FAST_FORWARD FOR
@@ -453,6 +454,7 @@ BEGIN TRY
                 END;
 
                 DECLARE @ExistingFieldOptionId UNIQUEIDENTIFIER;
+                SET @ExistingFieldOptionId = NULL;
                 SELECT TOP (1)
                     @ExistingFieldOptionId = fo.id
                 FROM field_options AS fo
@@ -470,6 +472,50 @@ BEGIN TRY
                         @UserIdParam
                     );
                     SET @ExistingFieldOptionId = @FieldOptionId;
+                END;
+
+                /* Attributes belong to the shared option definition. Missing
+                   attributes preserve existing rows; an explicit [] clears them. */
+                SET @FieldOptionAttributesJson = JSON_QUERY(
+                    @FieldOptionJson,
+                    '$.attributes'
+                );
+                IF EXISTS (
+                    SELECT 1
+                    FROM OPENJSON(@FieldOptionJson)
+                    WHERE [key] = 'attributes' AND [type] <> 0
+                )
+                BEGIN
+                    IF NOT EXISTS (
+                        SELECT 1
+                        FROM OPENJSON(@FieldOptionJson)
+                        WHERE [key] = 'attributes' AND [type] = 4
+                    )
+                        THROW 51118, 'Field option attributes must be a JSON array.', 1;
+
+                    IF EXISTS (
+                        SELECT 1
+                        FROM OPENJSON(@FieldOptionAttributesJson)
+                        WHERE
+                            [type] <> 1
+                            OR DATALENGTH(CONVERT(VARCHAR(MAX), [value])) > 256
+                            OR DATALENGTH(CONVERT(NVARCHAR(MAX), CONVERT(VARCHAR(MAX), [value]))) <> DATALENGTH([value])
+                            OR CONVERT(NVARCHAR(MAX), CONVERT(VARCHAR(MAX), [value])) COLLATE Latin1_General_100_BIN2
+                                <> [value] COLLATE Latin1_General_100_BIN2
+                    )
+                        THROW 51119, 'Field option attributes must be losslessly representable in VARCHAR(256).', 1;
+
+                    DELETE FROM field_option_attributes
+                    WHERE field_option_id = @ExistingFieldOptionId;
+
+                    INSERT INTO field_option_attributes (
+                        field_option_id,
+                        option_attribute
+                    )
+                    SELECT DISTINCT
+                        @ExistingFieldOptionId,
+                        [value]
+                    FROM OPENJSON(@FieldOptionAttributesJson);
                 END;
 
                 IF NOT EXISTS (

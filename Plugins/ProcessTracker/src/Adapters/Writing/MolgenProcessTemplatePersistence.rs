@@ -80,6 +80,9 @@ mod tests {
         assert!(execute.statement.contains("processes"));
         assert!(execute.statement.contains("forms"));
         assert!(execute.statement.contains("form_form_fields"));
+        assert!(execute.statement.contains("INSERT INTO field_option_attributes"));
+        assert!(execute.statement.contains("$.attributes"));
+        assert!(execute.statement.contains("OPENJSON(@optionAttributesJson)"));
         assert!(!execute.statement.contains("CREATE PROCEDURE"));
         assert!(!execute.statement.contains("sp_executesql"));
         assert!(!execute.statement.contains("COMMIT TRANSACTION"));

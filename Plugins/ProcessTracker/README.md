@@ -3,7 +3,7 @@
 | Property           | Current source value                     |
 | ------------------ | ---------------------------------------- |
 | Cargo package      | `ProcessTracker`                         |
-| Package version    | `2.0.7`                                  |
+| Package version    | `2.1.2`                                  |
 | Plugin kind        | `Domain`                                 |
 | Library type       | `cdylib`                                 |
 | ABI                | Plugin ABI V2 (`2`)                      |
@@ -64,6 +64,8 @@ The manifest is built in `src/Api/manifest.rs` by `manifest()` and consumed by `
 | POST   | `/importDataset`               | Imports Base64-encoded JSON dataset data; `data` is required, optional `template` defaults to `false`, and optional `contractVersion` defaults to `1`. The payload is supplied as query parameters, not a JSON request body.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 The manifest exposes the business fields as direct URL query parameters, matching the handler behavior. The two tree endpoints also use direct query parameters (`pid`, and optional `includeInactives` for the process-definition tree). `getProcessListById` requires `pid` only for patient-process lists (`template=false`); it is omitted for template lists. For backwards compatibility, handlers that previously accepted `query=<encoded business query>` continue to accept legacy wrappers, including historical outer parameter names and an additional URL-encoding layer. Query values retain their original case (notably file-system paths and field option names); parameter names are matched case-insensitively. `importDataset` is query-based and does not consume a request body. Both dataset endpoints use the application-level `ProcessDatasetContracts::DatasetTransferContract` version `1`. Backend-generated calls send `contractVersion=1`; legacy callers may omit the parameter and are interpreted as version 1. Invalid or unsupported versions are rejected with HTTP 400. Successful responses remain numeric JSON values (the imported-row count or exported-file count).
+
+`field_options` may additionally contain an `attributes` array. The array is populated automatically from `field_option_attributes` when rows exist for the shared option definition; when no rows exist, the `attributes` property is omitted. Each item is transported as an opaque string. The same projection is used by form reads, process-tree reads and dataset exports. On definition persistence, an omitted property leaves existing attributes unchanged, while an explicit empty array clears them; a non-empty array replaces the option's attribute set. Attributes belong to the shared option definition, not to an individual field link.
 
 ### Application startup readiness
 

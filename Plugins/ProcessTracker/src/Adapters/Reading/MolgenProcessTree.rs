@@ -487,7 +487,7 @@ mod tests {
                         "field_order": 2,
                         "active": true,
                         "field_options": [
-                            {"id": "44444444-4444-4444-4444-444444444444", "option": "required_field", "active": true},
+                            {"id": "44444444-4444-4444-4444-444444444444", "option": "required_field", "active": true, "attributes": ["mandatory", "highlighted"]},
                             {"id": "55555555-5555-5555-5555-555555555555", "option": "child_formvalue_label", "value": {"active": ["66666666-6666-6666-6666-666666666666"]}, "active": true}
                         ],
                         "child_form_id": "77777777-7777-7777-7777-777777777777"
@@ -536,6 +536,11 @@ mod tests {
         assert_eq!(field["field_order"], 2);
         assert_eq!(field["active"], true);
         assert_eq!(field["field_options"][0]["active"], true);
+        assert_eq!(
+            field["field_options"][0]["attributes"],
+            json!(["mandatory", "highlighted"])
+        );
+        assert!(field["field_options"][1].get("attributes").is_none());
         assert_eq!(field["field_options"][1]["active"], true);
         assert_eq!(
             field["field_options"][1]["value"]["active"][0],
@@ -618,6 +623,8 @@ mod tests {
         ).expect("process-value SQL must be embedded");
 
         assert!(template_query.statement.contains("field_option.active AS active"));
+        assert!(template_query.statement.contains("FROM field_option_attributes AS option_attribute"));
+        assert!(template_query.statement.contains("option_attribute.field_option_id = field_option.id"));
         assert!(!template_query.statement.contains("ELSE field_option.active\n                                            END AS active"));
         assert_eq!(template_query.statement.matches("FOR JSON PATH, INCLUDE_NULL_VALUES").count(), 1);
 
@@ -625,6 +632,8 @@ mod tests {
         // as the single root-level `active` flag, plus definition flags for
         // forms, form fields and option definitions.
         assert!(value_query.statement.contains("field_option.active AS active"));
+        assert!(value_query.statement.contains("FROM field_option_attributes AS option_attribute"));
+        assert!(value_query.statement.contains("option_attribute.field_option_id = field_option.id"));
         assert!(value_query.statement.contains("field_definition.active AS active"));
         assert!(value_query.statement.contains("form_definition.active AS active"));
         assert!(!value_query.statement.contains("process_definition.active AS active"));

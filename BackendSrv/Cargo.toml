@@ -1,6 +1,6 @@
 [package]
 name = "BackendSrv"
-version = "3.6.6"
+version = "3.6.7"
 edition = "2024"
 authors = [
     "Anselm Hoppmann <anselm.hoppmann@uniklinik-freiburg.de>",

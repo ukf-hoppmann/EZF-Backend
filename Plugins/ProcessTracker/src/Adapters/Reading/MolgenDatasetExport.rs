@@ -111,6 +111,32 @@ fn normalize_field_values(dataset: &mut Value) {
     }
 }
 
+fn omit_null_field_option_attributes(value: &mut Value) {
+    match value {
+        Value::Object(object) => {
+            if let Some(options) = object.get_mut("field_options").and_then(Value::as_array_mut) {
+                for option in options {
+                    if let Some(option_object) = option.as_object_mut() {
+                        if option_object.get("attributes").is_some_and(Value::is_null) {
+                            option_object.remove("attributes");
+                        }
+                    }
+                }
+            }
+
+            for child in object.values_mut() {
+                omit_null_field_option_attributes(child);
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                omit_null_field_option_attributes(item);
+            }
+        }
+        _ => {}
+    }
+}
+
 fn remove_template_ids(dataset: &mut Value) {
     let Some(forms) = dataset.pointer_mut("/process/forms").and_then(Value::as_array_mut) else {
         return;
@@ -163,6 +189,9 @@ fn export_rows(
             .map_err(|error| format!("dataset-export returned invalid JSON: {error}"))?;
         normalize_field_values(&mut dataset);
         nest_child_forms(&mut dataset);
+        // datasets_export uses INCLUDE_NULL_VALUES for legacy option fields;
+        // keep the public optional-attributes contract by omitting null values.
+        omit_null_field_option_attributes(&mut dataset);
 
         if template {
             remove_template_ids(&mut dataset);
@@ -222,9 +251,44 @@ mod tests {
         assert!(enum_lookup.contains("value_row.active = 1"));
         assert!(enum_lookup.contains("option_row.active = 1"));
         assert!(query.statement.contains("fv.process_value_id = ft.process_value_id"));
+        assert!(query.statement.contains("FROM field_option_attributes AS option_attribute"));
+        assert!(query.statement.contains("option_attribute.field_option_id = field_option.id"));
         assert!(
             query.statement.contains("WHEN 'ENUM' THEN CONVERT(NVARCHAR(36), enum_value.enum_id)")
         );
+    }
+
+    #[test]
+    fn null_option_attributes_are_omitted_but_present_attributes_are_preserved() {
+        let mut dataset = serde_json::json!({
+            "process": {
+                "forms": [{
+                    "form_fields": [{
+                        "field_options": [
+                            {"option": "without_attributes", "attributes": null},
+                            {"option": "with_attributes", "attributes": ["a", "b"]}
+                        ],
+                        "child_forms": [{
+                            "form_fields": [{
+                                "field_options": [
+                                    {"option": "nested_without_attributes", "attributes": null}
+                                ]
+                            }]
+                        }]
+                    }]
+                }]
+            }
+        });
+
+        omit_null_field_option_attributes(&mut dataset);
+
+        let options = &dataset["process"]["forms"][0]["form_fields"][0]["field_options"];
+        assert!(options[0].get("attributes").is_none());
+        assert_eq!(options[1]["attributes"], serde_json::json!(["a", "b"]));
+        assert!(dataset["process"]["forms"][0]["form_fields"][0]["child_forms"][0]
+            ["form_fields"][0]["field_options"][0]
+            .get("attributes")
+            .is_none());
     }
 
     #[test]

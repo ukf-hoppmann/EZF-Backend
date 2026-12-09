@@ -511,7 +511,25 @@ ProcessDatasets AS (
                                                             WHEN LOWER(field_option.option_name) = 'child_formvalue_label'
                                                                 THEN NULL
                                                             ELSE field_option.active
-                                                        END AS active
+                                                        END AS active,
+                                                        JSON_QUERY((
+                                                            SELECT
+                                                                CASE
+                                                                    WHEN COUNT(option_attribute.option_attribute) = 0 THEN NULL
+                                                                    ELSE N'[' + STRING_AGG(
+                                                                        CAST(
+                                                                            N'"' + STRING_ESCAPE(
+                                                                                CONVERT(NVARCHAR(MAX), option_attribute.option_attribute),
+                                                                                'json'
+                                                                            ) + N'"'
+                                                                            AS NVARCHAR(MAX)
+                                                                        ),
+                                                                        N','
+                                                                    ) WITHIN GROUP (ORDER BY option_attribute.option_attribute) + N']'
+                                                                END
+                                                            FROM field_option_attributes AS option_attribute
+                                                            WHERE option_attribute.field_option_id = field_option.id
+                                                        )) AS attributes
                                                     FROM field_field_options AS field_link
                                                     INNER JOIN field_options AS field_option
                                                         ON field_option.id = field_link.field_option_id
