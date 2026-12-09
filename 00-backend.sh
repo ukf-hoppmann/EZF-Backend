@@ -3,7 +3,9 @@
 DOCKER_DIR="${EZF_DOCKER_DIR:-../EZF-Docker}"
 
 init_db() {
-  docker compose -p ezf-dev -f "$DOCKER_DIR/docker/db/docker-compose-db-init.yml" up --no-deps dbinit
+  (cd "$DOCKER_DIR" && docker compose -p ezf-dev --env-file config/db/db.env \
+    --env-file config/setup/setup.env -f docker/setup/docker-compose.yml \
+    -f docker/db/docker-compose.yml -f docker/db/docker-compose-db-init.yml up --no-deps dbinit)
 }
 
 usage() {
