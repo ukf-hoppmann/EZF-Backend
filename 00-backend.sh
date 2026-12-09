@@ -1,11 +1,20 @@
 #!/bin/bash
 
+DOCKER_DIR="${EZF_DOCKER_DIR:-../EZF-Docker}"
+
+init_db() {
+  docker compose -p ezf-dev -f "$DOCKER_DIR/docker/db/docker-compose-db-init.yml" up --no-deps dbinit
+}
+
 usage() {
   echo "Usage: $0 load -d | -l"
   echo "       $0 run"
+  echo "       $0 reloaddb"
   echo "  load -d  Daten über Docker laden"
   echo "  load -l  Daten lokal laden"
   echo "  run      Server lokal starten (component-test-auth)"
+  echo "  reloaddb DB leeren (dbinit) und danach lokal befüllen"
+  echo "  (EZF_DOCKER_DIR überschreibt den Pfad zu EZF-Docker, Default: ../EZF-Docker)"
   exit 1
 }
 
@@ -26,6 +35,9 @@ case "$1" in
     ;;
   run)
     cargo run -p BackendSrv --features component-test-auth -- -s
+    ;;
+  reloaddb)
+    init_db && ./02-ezf-backend.sh raw -u -d -i docs/TestCases
     ;;
   *)
     usage
