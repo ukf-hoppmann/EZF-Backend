@@ -117,6 +117,8 @@ mod tests {
         assert!(execute.statement.contains("datetime_values"));
         assert!(execute.statement.contains("enum_values"));
         assert!(execute.statement.contains("INSERT INTO field_option_attributes"));
+        assert!(execute.statement.contains("option_attribute,\n                            created_by"));
+        assert!(execute.statement.contains("@fieldOptionId,\n                            [value],\n                            @userId"));
         assert!(execute.statement.contains("$.attributes"));
         assert!(execute.statement.contains("OPENJSON(@fieldOptionAttributesJson)"));
         assert!(execute.statement.contains("active = 0"));

@@ -1009,11 +1009,13 @@ BEGIN TRY
 
                         INSERT INTO field_option_attributes (
                             field_option_id,
-                            option_attribute
+                            option_attribute,
+                            created_by
                         )
                         SELECT DISTINCT
                             @fieldOptionId,
-                            [value]
+                            [value],
+                            @userId
                         FROM OPENJSON(@fieldOptionAttributesJson);
                         SET @affectedRows += @@ROWCOUNT;
                     END;

@@ -891,11 +891,13 @@ BEGIN TRY
 
                         INSERT INTO field_option_attributes (
                             field_option_id,
-                            option_attribute
+                            option_attribute,
+                            created_by
                         )
                         SELECT DISTINCT
                             @existingOptionId,
-                            [value]
+                            [value],
+                            @userId
                         FROM OPENJSON(@optionAttributesJson);
                     END;
 

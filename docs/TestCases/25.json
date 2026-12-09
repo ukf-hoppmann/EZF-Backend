@@ -33,7 +33,8 @@
               {
                 "id": "a5786ba8-21e3-45c3-a2b9-b18323854eb4",
                 "option": "required_field",
-                "active": true
+                "active": true,
+                "attributes": ["colorized"]
               }
             ]
           },

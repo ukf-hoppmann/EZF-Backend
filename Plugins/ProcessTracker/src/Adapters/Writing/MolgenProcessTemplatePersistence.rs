@@ -81,6 +81,8 @@ mod tests {
         assert!(execute.statement.contains("forms"));
         assert!(execute.statement.contains("form_form_fields"));
         assert!(execute.statement.contains("INSERT INTO field_option_attributes"));
+        assert!(execute.statement.contains("option_attribute,\n                            created_by"));
+        assert!(execute.statement.contains("@existingOptionId,\n                            [value],\n                            @userId"));
         assert!(execute.statement.contains("$.attributes"));
         assert!(execute.statement.contains("OPENJSON(@optionAttributesJson)"));
         assert!(!execute.statement.contains("CREATE PROCEDURE"));

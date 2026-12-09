@@ -510,11 +510,13 @@ BEGIN TRY
 
                     INSERT INTO field_option_attributes (
                         field_option_id,
-                        option_attribute
+                        option_attribute,
+                        created_by
                     )
                     SELECT DISTINCT
                         @ExistingFieldOptionId,
-                        [value]
+                        [value],
+                        @UserIdParam
                     FROM OPENJSON(@FieldOptionAttributesJson);
                 END;
 
