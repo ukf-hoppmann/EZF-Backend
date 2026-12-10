@@ -8,13 +8,32 @@ init_db() {
     -f docker/db/docker-compose.yml -f docker/db/docker-compose-db-init.yml up --no-deps dbinit)
 }
 
+load_local() {
+  ./02-ezf-backend.sh raw -u -d -i docs/TestCases &&
+    python docs/TestCases/molgen/upload_test_fixtures.py --directory docs/TestCases/molgen
+}
+
+build() {
+  local profile="$1" target
+  local src="../EZF-Backend_Plugins/EZF-VariantFilter/docs/techdocs/VariantFilter.config.example.json"
+  if [[ "$profile" == "release" ]]; then
+    ./run_make.sh || return 1
+  else
+    ./run_make_dev.sh || return 1
+  fi
+  target="deployment/$profile/plugins"
+  mkdir -p "$target" && cp "$src" "$target/VariantFilter.config.json"
+}
+
 usage() {
   echo "Usage: $0 load -d | -l"
   echo "       $0 run"
   echo "       $0 reloaddb"
+  echo "       $0 make -dev | -prod"
   echo "  load -d  Daten über Docker laden"
-  echo "  load -l  Daten lokal laden"
+  echo "  load -l  Daten lokal laden (inkl. genetische Daten)"
   echo "  run      Server lokal starten (component-test-auth)"
+  echo "  make -dev|-prod  Backend bauen (run_make_dev.sh / run_make.sh) und VariantFilter.config.json nach deployment/<profil>/plugins/ kopieren"
   echo "  reloaddb DB leeren (dbinit) und danach lokal befüllen"
   echo "  (EZF_DOCKER_DIR überschreibt den Pfad zu EZF-Docker, Default: ../EZF-Docker)"
   exit 1
@@ -28,7 +47,7 @@ case "$1" in
         docker exec ezf-dev-backend-1 bash ./02-ezf-backend.sh raw -u -d -i docs/TestCases
         ;;
       -l)
-        ./02-ezf-backend.sh raw -u -d -i docs/TestCases
+        load_local
         ;;
       *)
         usage
@@ -39,7 +58,14 @@ case "$1" in
     cargo run -p BackendSrv --features component-test-auth -- -s
     ;;
   reloaddb)
-    init_db && ./02-ezf-backend.sh raw -u -d -i docs/TestCases
+    init_db && load_local
+    ;;
+  make)
+    case "$2" in
+      -dev) build debug ;;
+      -prod) build release ;;
+      *) usage ;;
+    esac
     ;;
   *)
     usage
