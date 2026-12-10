@@ -29,22 +29,23 @@ SELECT
     option_attributes.attributes_json AS option_attributes
 FROM FieldOptions option_row
 OUTER APPLY (
-    SELECT
-        CASE
-            WHEN COUNT(attribute_row.option_attribute) = 0 THEN NULL
-            ELSE N'[' + STRING_AGG(
-                CAST(
-                    N'"' + STRING_ESCAPE(
-                        CONVERT(NVARCHAR(MAX), attribute_row.option_attribute),
-                        'json'
-                    ) + N'"'
-                    AS NVARCHAR(MAX)
-                ),
-                N','
-            ) WITHIN GROUP (ORDER BY attribute_row.option_attribute) + N']'
-        END AS attributes_json
-    FROM field_option_attributes AS attribute_row
-    WHERE attribute_row.field_option_id = option_row.id
+    SELECT CASE
+        WHEN EXISTS (
+            SELECT 1
+            FROM field_option_attributes AS attribute_row
+            WHERE attribute_row.field_option_id = option_row.id
+        ) THEN (
+            SELECT
+                attribute_row.id AS id,
+                attribute_row.active AS active,
+                attribute_row.option_attribute AS attribute
+            FROM field_option_attributes AS attribute_row
+            WHERE attribute_row.field_option_id = option_row.id
+            ORDER BY attribute_row.option_attribute, attribute_row.id
+            FOR JSON PATH
+        )
+        ELSE NULL
+    END AS attributes_json
 ) AS option_attributes
 OUTER APPLY (
     SELECT STRING_AGG(

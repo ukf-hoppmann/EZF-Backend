@@ -872,33 +872,77 @@ BEGIN TRY
                             FROM OPENJSON(@optionJson)
                             WHERE [key] = 'attributes' AND [type] = 4
                         )
-                            THROW 51078, 'Field option attributes must be a JSON array.', 1;
+                        THROW 51270, 'Field option attributes must be a JSON array.', 1;
 
                         IF EXISTS (
                             SELECT 1
                             FROM OPENJSON(@optionAttributesJson)
-                            WHERE
-                                [type] <> 1
-                                OR DATALENGTH(CONVERT(VARCHAR(MAX), [value])) > 256
-                                OR DATALENGTH(CONVERT(NVARCHAR(MAX), CONVERT(VARCHAR(MAX), [value]))) <> DATALENGTH([value])
-                                OR CONVERT(NVARCHAR(MAX), CONVERT(VARCHAR(MAX), [value])) COLLATE Latin1_General_100_BIN2
-                                    <> [value] COLLATE Latin1_General_100_BIN2
+                            WHERE [type] <> 5
                         )
-                            THROW 51079, 'Field option attributes must be losslessly representable in VARCHAR(256).', 1;
+                            THROW 51271, 'Each field option attribute must be a JSON object.', 1;
+
+                        IF EXISTS (
+                            SELECT 1
+                            FROM OPENJSON(@optionAttributesJson) AS attribute_item
+                            WHERE NOT EXISTS (
+                                SELECT 1
+                                FROM OPENJSON(attribute_item.[value]) AS attribute_property
+                                WHERE attribute_property.[key] = 'attribute'
+                                  AND attribute_property.[type] = 1
+                            )
+                        )
+                        THROW 51272, 'Field option attribute object requires a string attribute property.', 1;
+
+                        IF EXISTS (
+                            SELECT 1
+                            FROM OPENJSON(@optionAttributesJson) AS attribute_item
+                            CROSS APPLY OPENJSON(attribute_item.[value]) AS attribute_property
+                            WHERE attribute_property.[key] = 'id'
+                              AND attribute_property.[type] <> 0
+                              AND (attribute_property.[type] <> 1 OR TRY_CONVERT(UNIQUEIDENTIFIER, attribute_property.[value]) IS NULL)
+                        )
+                            THROW 51273, 'Field option attribute id must be a valid UUID when provided.', 1;
+
+                        IF EXISTS (
+                            SELECT 1
+                            FROM OPENJSON(@optionAttributesJson) AS attribute_item
+                            CROSS APPLY OPENJSON(attribute_item.[value]) AS attribute_property
+                            WHERE attribute_property.[key] = 'active'
+                              AND attribute_property.[type] <> 0
+                              AND attribute_property.[type] <> 3
+                        )
+                            THROW 51274, 'Field option attribute active must be a JSON boolean when provided.', 1;
+
+                        IF EXISTS (
+                            SELECT 1
+                            FROM OPENJSON(@optionAttributesJson) AS attribute_item
+                            CROSS APPLY (VALUES (JSON_VALUE(attribute_item.[value], '$.attribute'))) AS attribute_value(option_attribute)
+                            WHERE
+                                DATALENGTH(CONVERT(VARCHAR(MAX), attribute_value.option_attribute)) > 256
+                                OR DATALENGTH(CONVERT(NVARCHAR(MAX), CONVERT(VARCHAR(MAX), attribute_value.option_attribute))) <> DATALENGTH(attribute_value.option_attribute)
+                                OR CONVERT(NVARCHAR(MAX), CONVERT(VARCHAR(MAX), attribute_value.option_attribute)) COLLATE Latin1_General_100_BIN2
+                                    <> attribute_value.option_attribute COLLATE Latin1_General_100_BIN2
+                        )
+                            THROW 51275, 'Field option attributes must be losslessly representable in VARCHAR(256).', 1;
 
                         DELETE FROM field_option_attributes
                         WHERE field_option_id = @existingOptionId;
 
                         INSERT INTO field_option_attributes (
+                            id,
                             field_option_id,
                             option_attribute,
+                            active,
                             created_by
                         )
-                        SELECT DISTINCT
+                        SELECT
+                            COALESCE(TRY_CONVERT(UNIQUEIDENTIFIER, JSON_VALUE(attribute_item.[value], '$.id')), NEWID()),
                             @existingOptionId,
-                            [value],
+                            JSON_VALUE(attribute_item.[value], '$.attribute'),
+                            CASE WHEN LOWER(JSON_VALUE(attribute_item.[value], '$.active')) = 'false' THEN CONVERT(BIT, 0)
+                                 ELSE CONVERT(BIT, 1) END,
                             @userId
-                        FROM OPENJSON(@optionAttributesJson);
+                        FROM OPENJSON(@optionAttributesJson) AS attribute_item;
                     END;
 
                     IF NOT EXISTS (

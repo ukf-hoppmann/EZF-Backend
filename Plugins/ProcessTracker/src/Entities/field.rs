@@ -79,13 +79,27 @@ pub(crate) struct FieldOption {
     pub active: Option<bool>,
     #[serde(rename = "attributes")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub attributes: Option<Vec<String>>,
+    pub attributes: Option<Vec<FieldOptionAttribute>>,
 }
 
+/// One row from `field_option_attributes`.
+///
+/// `id` and `active` are optional on input so callers can create attributes
+/// without providing database-generated values. Reads always populate both.
+#[repr(C)]
+#[derive(Debug, Default, Clone, Hash, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub(crate) struct FieldOptionAttribute {
+    #[serde(rename = "id", skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(rename = "active", skip_serializing_if = "Option::is_none")]
+    pub active: Option<bool>,
+    #[serde(rename = "attribute")]
+    pub option_attribute: String,
+}
 
 #[cfg(test)]
 mod tests {
-    use super::FieldOption;
+    use super::{ FieldOption, FieldOptionAttribute };
     use serde_json::json;
 
     #[test]
@@ -113,33 +127,60 @@ mod tests {
     }
 
     #[test]
-    fn field_option_round_trips_attributes_and_accepts_legacy_payloads() {
-        let with_attributes = json!({
+    fn field_option_round_trips_attribute_objects() {
+        let with_attributes =
+            json!({
             "id": "option-id",
             "option": "required_field",
-            "attributes": ["mandatory", "highlighted"]
+            "attributes": [{
+                "id": "attribute-id",
+                "active": true,
+                "attribute": "highlighted"
+            }]
         });
-        let option: FieldOption = serde_json::from_value(with_attributes.clone())
-            .expect("attributes must deserialize");
+        let option: FieldOption = serde_json
+            ::from_value(with_attributes.clone())
+            .expect("attribute objects must deserialize");
         assert_eq!(
             option.attributes,
-            Some(vec!["mandatory".to_owned(), "highlighted".to_owned()])
+            Some(
+                vec![FieldOptionAttribute {
+                    id: Some("attribute-id".to_owned()),
+                    active: Some(true),
+                    option_attribute: "highlighted".to_owned(),
+                }]
+            )
         );
         assert_eq!(serde_json::to_value(option).unwrap(), with_attributes);
 
-        let legacy: FieldOption = serde_json::from_value(json!({
+        let string_attributes = serde_json::from_value::<FieldOption>(
+            json!({
+            "id": "option-id",
+            "option": "required_field",
+            "attributes": ["highlighted"]
+        })
+        );
+        assert!(string_attributes.is_err(), "attribute values must be objects");
+
+        let without_attributes: FieldOption = serde_json
+            ::from_value(
+                json!({
             "id": "option-id",
             "option": "required_field"
-        }))
-        .expect("legacy FieldOption payloads must remain valid");
-        assert_eq!(legacy.attributes, None);
+        })
+            )
+            .expect("FieldOption payloads without attributes must remain valid");
+        assert_eq!(without_attributes.attributes, None);
 
-        let null_attributes: FieldOption = serde_json::from_value(json!({
+        let null_attributes: FieldOption = serde_json
+            ::from_value(
+                json!({
             "id": "option-id",
             "option": "required_field",
             "attributes": null
-        }))
-        .expect("null attributes must deserialize as absent");
+        })
+            )
+            .expect("null attributes must deserialize as absent");
         assert_eq!(null_attributes.attributes, None);
     }
 }

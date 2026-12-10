@@ -18,7 +18,10 @@ use DatabaseContracts::{
     ResultColumn,
     ResultSet,
 };
-use crate::Entities::{ field::{ EnumOption, Field, FieldOption, OptionValues }, form::Form };
+use crate::Entities::{
+    field::{ EnumOption, Field, FieldOption, FieldOptionAttribute, OptionValues },
+    form::Form,
+};
 use rust_embed::RustEmbed;
 use serde_json::Value;
 use uuid::Uuid;
@@ -91,14 +94,16 @@ fn required_i32(row: &DatabaseRow, name: &str) -> Result<i32, String> {
     }
 }
 
-fn parse_option_attributes(raw: Option<String>) -> Result<Option<Vec<String>>, String> {
+fn parse_option_attributes(
+    raw: Option<String>
+) -> Result<Option<Vec<FieldOptionAttribute>>, String> {
     raw.map(|json| {
-        serde_json::from_str::<Vec<String>>(&json).map_err(|error|
-            format!("field-option attributes contain invalid JSON: {error}")
-        )
+        serde_json
+            ::from_str::<Vec<FieldOptionAttribute>>(&json)
+            .map_err(|error| format!("field-option attributes contain invalid JSON: {error}"))
     })
-    .transpose()
-    .map(|attributes| attributes.filter(|values| !values.is_empty()))
+        .transpose()
+        .map(|attributes| attributes.filter(|values| !values.is_empty()))
 }
 
 fn optional_text(row: &DatabaseRow, name: &str) -> Result<Option<String>, String> {
@@ -636,10 +641,22 @@ mod tests {
     }
 
     #[test]
-    fn field_option_attributes_are_parsed_as_an_optional_string_list() {
-        assert_eq!(
-            parse_option_attributes(Some(r#"["required","visible"]"#.to_owned())).unwrap(),
-            Some(vec!["required".to_owned(), "visible".to_owned()])
+    fn field_option_attributes_are_parsed_as_objects_only() {
+        let attributes = parse_option_attributes(
+            Some(
+                r#"[{"id":"11111111-1111-1111-1111-111111111111","active":false,"attribute":"highlighted"}]"#.to_owned()
+            )
+        )
+            .unwrap()
+            .unwrap();
+        assert_eq!(attributes.len(), 1);
+        assert_eq!(attributes[0].id.as_deref(), Some("11111111-1111-1111-1111-111111111111"));
+        assert_eq!(attributes[0].active, Some(false));
+        assert_eq!(attributes[0].option_attribute, "highlighted");
+
+        assert!(
+            parse_option_attributes(Some(r#"["required","visible"]"#.to_owned())).is_err(),
+            "string-array attributes must be rejected"
         );
         assert_eq!(parse_option_attributes(None).unwrap(), None);
         assert_eq!(parse_option_attributes(Some("[]".to_owned())).unwrap(), None);
@@ -650,6 +667,10 @@ mod tests {
         let query = sql_asset(FIELD_OPTIONS_QUERY).unwrap();
         assert!(query.contains("FROM field_option_attributes AS attribute_row"));
         assert!(query.contains("attribute_row.field_option_id = option_row.id"));
+        assert!(query.contains("attribute_row.id AS id"));
+        assert!(query.contains("attribute_row.active AS active"));
+        assert!(query.contains("attribute_row.option_attribute AS attribute"));
+        assert!(query.contains("FOR JSON PATH"));
         assert!(query.contains("AS option_attributes"));
     }
 
