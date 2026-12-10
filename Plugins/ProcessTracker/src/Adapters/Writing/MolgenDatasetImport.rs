@@ -35,7 +35,8 @@ fn build_execute_request(
         return Err("Dataset import payload does not contain a process object".to_owned());
     }
 
-    let dataset_json = serde_json::to_string(&request.dataset)
+    let dataset_json = serde_json
+        ::to_string(&request.dataset)
         .map_err(|error| format!("Dataset import payload could not be serialized: {error}"))?;
 
     Ok(ExecuteRequest {
@@ -117,9 +118,27 @@ mod tests {
         assert!(execute.statement.contains("datetime_values"));
         assert!(execute.statement.contains("enum_values"));
         assert!(execute.statement.contains("INSERT INTO field_option_attributes"));
-        assert!(execute.statement.contains("option_attribute,\n                            created_by"));
-        assert!(execute.statement.contains("@fieldOptionId,\n                            [value],\n                            @userId"));
+        assert!(
+            execute.statement.contains(
+                "id,\n                            field_option_id,\n                            option_attribute,\n                            active,\n                            created_by"
+            )
+        );
+        assert!(
+            execute.statement.contains(
+                "COALESCE(TRY_CONVERT(UNIQUEIDENTIFIER, JSON_VALUE(attribute_item.[value], '$.id')), NEWID())"
+            )
+        );
+        assert!(execute.statement.contains("JSON_VALUE(attribute_item.[value], '$.attribute')"));
+        assert!(execute.statement.contains("JSON_VALUE(attribute_item.[value], '$.active')"));
         assert!(execute.statement.contains("$.attributes"));
+        assert!(
+            execute.statement.contains(
+                "DELETE FROM field_option_attributes\n                        WHERE field_option_id = @fieldOptionId;\n                        SET @affectedRows += @@ROWCOUNT;"
+            )
+        );
+        assert!(
+            execute.statement.contains("SET @affectedRows += @@ROWCOUNT;\n                    END;")
+        );
         assert!(execute.statement.contains("OPENJSON(@fieldOptionAttributesJson)"));
         assert!(execute.statement.contains("active = 0"));
         assert!(execute.statement.contains("@username"));

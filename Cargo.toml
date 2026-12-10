@@ -30,7 +30,7 @@ resolver = "2"
 [workspace.package]
 edition = "2024"
 license = "MIT OR Apache-2.0"
-version = "3.6.7"
+version = "3.6.8"
 
 [profile.dev]
 opt-level = 0

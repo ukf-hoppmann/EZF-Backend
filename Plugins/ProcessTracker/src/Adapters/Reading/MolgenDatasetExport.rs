@@ -253,6 +253,9 @@ mod tests {
         assert!(query.statement.contains("fv.process_value_id = ft.process_value_id"));
         assert!(query.statement.contains("FROM field_option_attributes AS option_attribute"));
         assert!(query.statement.contains("option_attribute.field_option_id = field_option.id"));
+        assert!(query.statement.contains("option_attribute.id AS id"));
+        assert!(query.statement.contains("option_attribute.active AS active"));
+        assert!(query.statement.contains("option_attribute.option_attribute AS attribute"));
         assert!(
             query.statement.contains("WHEN 'ENUM' THEN CONVERT(NVARCHAR(36), enum_value.enum_id)")
         );
@@ -260,13 +263,17 @@ mod tests {
 
     #[test]
     fn null_option_attributes_are_omitted_but_present_attributes_are_preserved() {
-        let mut dataset = serde_json::json!({
+        let mut dataset =
+            serde_json::json!({
             "process": {
                 "forms": [{
                     "form_fields": [{
                         "field_options": [
                             {"option": "without_attributes", "attributes": null},
-                            {"option": "with_attributes", "attributes": ["a", "b"]}
+                            {"option": "with_attributes", "attributes": [
+                                {"id": "attribute-a", "active": true, "option_attribute": "a"},
+                                {"id": "attribute-b", "active": false, "option_attribute": "b"}
+                            ]}
                         ],
                         "child_forms": [{
                             "form_fields": [{
@@ -284,11 +291,15 @@ mod tests {
 
         let options = &dataset["process"]["forms"][0]["form_fields"][0]["field_options"];
         assert!(options[0].get("attributes").is_none());
-        assert_eq!(options[1]["attributes"], serde_json::json!(["a", "b"]));
-        assert!(dataset["process"]["forms"][0]["form_fields"][0]["child_forms"][0]
-            ["form_fields"][0]["field_options"][0]
-            .get("attributes")
-            .is_none());
+        assert_eq!(options[1]["attributes"][0]["id"], "attribute-a");
+        assert_eq!(options[1]["attributes"][0]["active"], true);
+        assert_eq!(options[1]["attributes"][0]["option_attribute"], "a");
+        assert_eq!(options[1]["attributes"][1]["active"], false);
+        assert!(
+            dataset["process"]["forms"][0]["form_fields"][0]["child_forms"][0]["form_fields"][0]["field_options"][0]
+                .get("attributes")
+                .is_none()
+        );
     }
 
     #[test]

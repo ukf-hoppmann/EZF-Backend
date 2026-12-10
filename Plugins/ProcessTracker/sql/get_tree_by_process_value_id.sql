@@ -263,24 +263,23 @@ SELECT
                                                     CONVERT(NVARCHAR(36), field_option.id) AS id,
                                                     field_option.option_name AS [option],
                                                     field_option.active AS active,
-                                                    JSON_QUERY((
-                                                        SELECT
-                                                            CASE
-                                                                WHEN COUNT(option_attribute.option_attribute) = 0 THEN NULL
-                                                                ELSE N'[' + STRING_AGG(
-                                                                    CAST(
-                                                                        N'"' + STRING_ESCAPE(
-                                                                            CONVERT(NVARCHAR(MAX), option_attribute.option_attribute),
-                                                                            'json'
-                                                                        ) + N'"'
-                                                                        AS NVARCHAR(MAX)
-                                                                    ),
-                                                                    N','
-                                                                ) WITHIN GROUP (ORDER BY option_attribute.option_attribute) + N']'
-                                                            END
-                                                        FROM field_option_attributes AS option_attribute
-                                                        WHERE option_attribute.field_option_id = field_option.id
-                                                    )) AS attributes,
+                                                    JSON_QUERY(CASE
+                                                        WHEN EXISTS (
+                                                            SELECT 1
+                                                            FROM field_option_attributes AS option_attribute
+                                                            WHERE option_attribute.field_option_id = field_option.id
+                                                        ) THEN (
+                                                            SELECT
+                                                                option_attribute.id AS id,
+                                                                option_attribute.active AS active,
+                                                                option_attribute.option_attribute AS attribute
+                                                            FROM field_option_attributes AS option_attribute
+                                                            WHERE option_attribute.field_option_id = field_option.id
+                                                            ORDER BY option_attribute.option_attribute, option_attribute.id
+                                                            FOR JSON PATH
+                                                        )
+                                                        ELSE NULL
+                                                    END) AS attributes,
                                                     JSON_QUERY(
                                                         CASE
                                                             WHEN LOWER(field_option.option_name) = 'child_formvalue_label'

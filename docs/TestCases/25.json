@@ -34,7 +34,18 @@
                 "id": "a5786ba8-21e3-45c3-a2b9-b18323854eb4",
                 "option": "required_field",
                 "active": true,
-                "attributes": ["colorized"]
+                "attributes": [
+                  {
+                    "id": "8ad8a93e-890d-408c-9da0-36cbe22ab670",
+                    "active": true,
+                    "attribute": "highlighted"
+                  },
+                  {
+                    "id": "68615f93-cf42-459a-be94-3b957bd4c7f4",
+                    "active": false,
+                    "attribute": "colorized"
+                  }
+                ]
               }
             ]
           },
