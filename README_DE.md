@@ -10,7 +10,7 @@ Das EZF-Backend ist ein Rust-Service mit einer Rocket-basierten REST-API und dyn
 | ------------------------------------------- | --------------------------------------------------------------------------------------- |
 | Root-Cargo-Workspace                        | `EZF-Backend`                                                                           |
 | Rust-Edition                                | 2024                                                                                    |
-| Workspace-/Backend-Paketversion             | `3.6.8`                                                                                 |
+| Workspace-/Backend-Paketversion             | `3.6.9`                                                                                 |
 | Plugin-Platform-Workspace-Version           | `1.0.19`                                                                                |
 | Verschachtelte Plugin-SDK-Workspace-Version | `1.0.8`                                                                                 |
 | Plugin-ABI                                  | ABI V2 (`PLUGIN_ABI_VERSION_V2 = 2`)                                                    |

@@ -3,7 +3,7 @@
 | Eigenschaft        | Aktueller Quellstand                     |
 | ------------------ | ---------------------------------------- |
 | Cargo-Package      | `ProcessTracker`                         |
-| Paketversion       | `2.1.3`                                  |
+| Paketversion       | `2.1.5`                                  |
 | Plugin-Typ         | `Domain`                                 |
 | Bibliothekstyp     | `cdylib`                                 |
 | ABI                | Plugin ABI V2 (`2`)                      |

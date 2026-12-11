@@ -220,19 +220,11 @@ SELECT
                             THEN CONVERT(NVARCHAR(36), ft.parent_field_id)
                         ELSE NULL
                     END AS __parent_field_id,
-                    -- Emit form fields only when this instance has actual child-form instances.
+                    -- Emit FORM-field definitions for every form row in this process-value tree.
+                    -- Actual child-form instances are still loaded exclusively by FormTree;
+                    -- an uninstantiated child is represented only by child_form_id.
                     -- Scalar fields are deliberately excluded from this endpoint's response.
-                    JSON_QUERY(
-                        CASE
-                            WHEN EXISTS (
-                                SELECT 1
-                                FROM FormTreeWithPosition AS child_ft
-                                WHERE
-                                    child_ft.process_value_id = ft.process_value_id
-                                    AND child_ft.patient_id = ft.patient_id
-                                    AND child_ft.parent_form_value_id = ft.current_form_value_id
-                            )
-                            THEN (
+                    JSON_QUERY((
                                 SELECT
                                     CONVERT(NVARCHAR(36), field_definition.id) AS field_id,
                                     field_definition.field_label,
@@ -346,10 +338,7 @@ SELECT
                                     AND UPPER(field_definition.field_type) = 'FORM'
                                 ORDER BY form_field.field_position
                                 FOR JSON PATH
-                            )
-                            ELSE NULL
-                        END
-                    ) AS form_fields
+                    )) AS form_fields
                 FROM FormTreeWithPosition AS ft
                 INNER JOIN CurrentForms AS form_definition
                     ON form_definition.id = ft.form_id

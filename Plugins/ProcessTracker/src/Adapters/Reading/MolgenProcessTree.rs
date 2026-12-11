@@ -269,10 +269,24 @@ mod tests {
         assert!(instance_query.statement.contains("WHEN ft.depth = 0 THEN ft.form_position"));
         assert!(instance_query.statement.contains("ft.current_form_value_id) AS form_value_id"));
         assert!(instance_query.statement.contains("ft.parent_form_value_id)"));
+        // Child-form instances must still be expanded only through persisted
+        // form_form_values relationships. The FORM-field projection itself is
+        // unconditional so uninstantiated children remain visible via child_form_id.
+        assert!(instance_query.statement.contains("FROM FormTree AS parent_tree"));
         assert!(
             instance_query.statement.contains(
-                "child_ft.parent_form_value_id = ft.current_form_value_id"
+                "ON ffv.form_value_id = parent_tree.current_form_value_id"
             )
+        );
+        assert!(
+            instance_query.statement.contains("child_value.id = ffv.child_form_value_id")
+        );
+        assert!(instance_query.statement.contains("AS child_form_id"));
+        assert!(
+            !instance_query.statement.contains(
+                "FROM FormTreeWithPosition AS child_ft"
+            ),
+            "FORM fields must not be gated on the presence of instantiated child forms"
         );
         assert!(
             instance_query.statement.contains("AND UPPER(field_definition.field_type) = 'FORM'")

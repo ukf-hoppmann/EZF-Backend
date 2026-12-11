@@ -3,7 +3,7 @@
 | Property           | Current source value                     |
 | ------------------ | ---------------------------------------- |
 | Cargo package      | `ProcessTracker`                         |
-| Package version    | `2.1.3`                                  |
+| Package version    | `2.1.5`                                  |
 | Plugin kind        | `Domain`                                 |
 | Library type       | `cdylib`                                 |
 | ABI                | Plugin ABI V2 (`2`)                      |
