@@ -247,7 +247,7 @@ dependencies = [
 
 [[package]]
 name = "VariantFilter"
-version = "0.13.7"
+version = "0.13.8"
 dependencies = [
  "PluginContracts",
  "base64 0.22.1",
