@@ -189,6 +189,23 @@ DEPLOYMENT_DIR=$BASE_DIR/deployment
 # TODO: adapt ending of shared library files
 SHARED_LIB=${EZFBACKEND_SHAREDLIBS}
 
+# Deploy plugin-owned configuration into the reserved per-plugin configuration area.
+# The plugin repository owns the source file; the backend only copies it as a deployment artefact.
+deploy_variant_filter_configuration() {
+    local profile="$1"
+    local source="$BASE_DIR/Plugins/VariantFilter/config/config.json"
+    local destination="$DEPLOYMENT_DIR/$profile/plugins/_configuration/VariantFilter/config.json"
+
+    if [[ ! -f "$source" ]]; then
+        echo "Error: VariantFilter configuration source is missing: $source" >&2
+        return 1
+    fi
+
+    mkdir -p "$(dirname "$destination")" || return 1
+    cp "$source" "$destination" || return 1
+    echo "Deployed VariantFilter configuration to: $destination"
+}
+
 # cargo clean
 if cargo "$@"; then
     mkdir -p "$DEPLOYMENT_DIR"
@@ -208,6 +225,7 @@ if cargo "$@"; then
         mv "$PWD/target/debug/libProcessTracker.$SHARED_LIB" "$DEPLOYMENT_DIR/debug/plugins/."
         mv "$PWD/target/debug/libVariantFilter.$SHARED_LIB" "$DEPLOYMENT_DIR/debug/plugins/."
         mv "$PWD/target/debug/libPatientMaster.$SHARED_LIB" "$DEPLOYMENT_DIR/debug/plugins/."
+        deploy_variant_filter_configuration debug || exit 1
     elif [[ "$#" -ne 3 ]]; then
         echo "+++++++++++++++++++++++++++++++++++++++++++++++++++++++++"
         echo "++     Running some post build steps for release...    ++"
@@ -222,5 +240,6 @@ if cargo "$@"; then
         mv "$PWD/target/release/libProcessTracker.$SHARED_LIB" "$DEPLOYMENT_DIR/release/plugins/."
         mv "$PWD/target/release/libVariantFilter.$SHARED_LIB" "$DEPLOYMENT_DIR/release/plugins/."
         mv "$PWD/target/release/libPatientMaster.$SHARED_LIB" "$DEPLOYMENT_DIR/release/plugins/."
+        deploy_variant_filter_configuration release || exit 1
     fi
 fi

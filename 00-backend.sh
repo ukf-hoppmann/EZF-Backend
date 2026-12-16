@@ -27,15 +27,12 @@ load_local() {
 }
 
 build() {
-  local profile="$1" target
-  local src="../EZF-Backend_Plugins/EZF-VariantFilter/docs/techdocs/VariantFilter.config.example.json"
+  local profile="$1"
   if [[ "$profile" == "release" ]]; then
     ./run_make.sh || return 1
   else
     ./run_make_dev.sh || return 1
   fi
-  target="deployment/$profile/plugins"
-  mkdir -p "$target" && cp "$src" "$target/VariantFilter.config.json"
 }
 
 usage() {
@@ -46,7 +43,7 @@ usage() {
   echo "  load -d  Daten über Docker laden"
   echo "  load -l  Daten lokal laden (inkl. genetische Daten)"
   echo "  run      Server lokal starten (component-test-auth)"
-  echo "  make -dev|-prod  Backend bauen (run_make_dev.sh / run_make.sh) und VariantFilter.config.json nach deployment/<profil>/plugins/ kopieren"
+  echo "  make -dev|-prod  Backend bauen; VariantFilter-Konfiguration wird aus dem Plugin-Repository nach deployment/<profil>/plugins/_configuration/VariantFilter/ deployt"
   echo "  reloaddb DB leeren (dbinit) und danach lokal befüllen"
   echo "  (EZF_DOCKER_DIR überschreibt den Pfad zu EZF-Docker, Default: ../EZF-Docker)"
   exit 1
