@@ -8,9 +8,22 @@ init_db() {
     -f docker/db/docker-compose.yml -f docker/db/docker-compose-db-init.yml up --no-deps dbinit)
 }
 
+SEED_MOLGEN="${EZF_SEED_MOLGEN:-../EZF-Backend_Plugins/EZF-VariantFilter/tests/fixtures/molgen/seed_molgen.py}"
+
+seed_genetic() {
+  local seed=(python3 "$SEED_MOLGEN" add)
+  # Familie 1: Sham Phoo (Index), Santa Claus (Vater), Laura Loop (Mutter) - nur fixe Varianten
+  "${seed[@]}" --piz 05687261 --fixed moi:child_f &&
+    "${seed[@]}" --piz 24122412 --fixed moi:father &&
+    "${seed[@]}" --piz 00110011 --fixed moi:mother &&
+  # Familie 2: James Bond (Index), Andrea Mustermensch (Mutter), Peter Parker (Vater) - fixe + 5k zufällige Varianten
+    "${seed[@]}" --piz 00700700 --fixed moi:child_m --random 5000 &&
+    "${seed[@]}" --piz 15312505 --fixed moi:mother --random 5000 &&
+    "${seed[@]}" --piz 15653329 --fixed moi:father --random 5000
+}
+
 load_local() {
-  ./02-ezf-backend.sh raw -u -d -i docs/TestCases &&
-    python docs/TestCases/molgen/upload_test_fixtures.py --directory docs/TestCases/molgen
+  ./02-ezf-backend.sh raw -u -d -i docs/TestCases && seed_genetic
 }
 
 build() {
