@@ -28,11 +28,18 @@ impl Fairing for CORS {
 
     async fn on_response<'r>(&self, request: &'r Request<'_>, response: &mut Response<'r>) {
         response.set_header(Header::new("Access-Control-Allow-Credentials", "true"));
-        response.set_header(Header::new("Access-Control-Allow-Headers", "content-type, x-api-key"));
+        response.set_header(Header::new("Access-Control-Allow-Headers", "content-type, x-api-key, last-event-id"));
         response.set_header(Header::new("Access-Control-Expose-Headers", "X-Request-ID"));
         response.set_header(
             Header::new("Access-Control-Allow-Methods", "POST, GET, PATCH, OPTIONS")
         );
+        if request.method() == rocket::http::Method::Get &&
+            request.uri().path().as_str().trim_end_matches('/').ends_with("/events")
+        {
+            // Avoid intermediary buffering/caching of an open Server-Sent Events response.
+            response.set_header(Header::new("Cache-Control", "no-cache, no-transform"));
+            response.set_header(Header::new("X-Accel-Buffering", "no"));
+        }
 
         let allowed_origins = request
             .rocket()

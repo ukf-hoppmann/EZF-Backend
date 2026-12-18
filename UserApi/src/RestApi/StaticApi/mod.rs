@@ -29,8 +29,16 @@
 use std::env;
 use crate::ApiHelper::RequestGuards::NetworkResponse::NetworkResponse;
 use crate::ApiHelper::AppState::AppState;
+use crate::ApiHelper::BackendEventHub::{
+    BackendEvent,
+    BackendEventHub,
+    EventReceive,
+    EventSubscription,
+};
 use PluginHost::PluginHostInstance::{ PluginHostInstance, PluginHealthState };
 use rocket::State;
+use rocket::response::stream::{ Event, EventStream };
+use std::time::Duration;
 use rocket::serde::json::Json;
 use crate::RestApi::LogFromUx;
 use crate::ApiHelper::RequestGuards::AuthorizeToken::AuthorizeToken;
@@ -401,6 +409,223 @@ pub(crate) fn build_readiness_report(
         (Status::Ok, Json(response))
     } else {
         (Status::ServiceUnavailable, Json(response))
+    }
+}
+
+/// Authenticated, session-scoped Server-Sent Events stream. The event hub remains transport
+/// neutral; this route only adapts its replay/live subscription to the browser SSE protocol.
+#[derive(Debug)]
+pub struct EventStreamRequest {
+    last_event_id: Option<String>,
+}
+
+#[rocket::async_trait]
+impl<'r> rocket::request::FromRequest<'r> for EventStreamRequest {
+    type Error = std::convert::Infallible;
+
+    async fn from_request(
+        request: &'r rocket::Request<'_>
+    ) -> rocket::request::Outcome<Self, Self::Error> {
+        rocket::request::Outcome::Success(Self {
+            last_event_id: request.headers().get_one("Last-Event-ID").map(str::to_owned),
+        })
+    }
+}
+
+#[openapi(skip = true)]
+#[get("/events")]
+pub fn events(
+    authenticated_user: &AuthenticateToken,
+    request: EventStreamRequest,
+    state: &State<AppState>
+) -> EventStream![] {
+    let last_event_id = request.last_event_id.as_deref();
+    let subscription = state
+        .event_hub()
+        .subscribe(&authenticated_user.user_id, &authenticated_user.session_key, last_event_id);
+    let stream_state = EventStreamState::new(subscription, state.event_hub().clone());
+    let stream = rocket::futures::stream::unfold(stream_state, |mut state| async move {
+        let event = next_sse_event(&mut state).await?;
+        Some((event, state))
+    });
+
+    EventStream::from(stream).heartbeat(Duration::from_secs(20))
+}
+
+struct EventStreamState {
+    event_hub: BackendEventHub,
+    replay: std::collections::VecDeque<BackendEvent>,
+    history_gap_pending: bool,
+    checkpoint_id: String,
+    checkpoint_pending: bool,
+    receiver: rocket::tokio::sync::broadcast::Receiver<std::sync::Arc<crate::ApiHelper::BackendEventHub::PublishedEvent>>,
+    shutdown: rocket::tokio::sync::watch::Receiver<bool>,
+    session_closed: rocket::tokio::sync::watch::Receiver<bool>,
+    connection_deadline: rocket::tokio::time::Instant,
+    user_id: String,
+    session_id: String,
+    watermark: u64,
+    connected_comment_pending: bool,
+    finished: bool,
+}
+
+impl EventStreamState {
+    fn new(subscription: EventSubscription, event_hub: BackendEventHub) -> Self {
+        let history_gap = subscription.history_gap;
+        Self {
+            event_hub,
+            replay: subscription.replay.into(),
+            history_gap_pending: history_gap,
+            checkpoint_id: subscription.checkpoint_id,
+            checkpoint_pending: !history_gap,
+            receiver: subscription.receiver,
+            shutdown: subscription.shutdown,
+            session_closed: subscription.session_closed,
+            connection_deadline: rocket::tokio::time::Instant::now() + Duration::from_secs(5 * 60),
+            user_id: subscription.user_id,
+            session_id: subscription.session_id,
+            watermark: subscription.watermark,
+            connected_comment_pending: true,
+            finished: false,
+        }
+    }
+}
+
+async fn next_sse_event(state: &mut EventStreamState) -> Option<Event> {
+    if state.finished {
+        return None;
+    }
+    if *state.shutdown.borrow() {
+        state.finished = true;
+        return Some(Event::data(r#"{"reason":"server_shutdown"}"#).event("server_shutdown"));
+    }
+    if *state.session_closed.borrow() {
+        state.finished = true;
+        return Some(Event::data(r#"{"reason":"session_closed"}"#).event("session_closed"));
+    }
+    if state.connected_comment_pending {
+        state.connected_comment_pending = false;
+        return Some(Event::comment("EZF event stream connected"));
+    }
+    if state.history_gap_pending {
+        state.history_gap_pending = false;
+        state.checkpoint_pending = false;
+        return Some(
+            resync_required_event(
+                "event_history_unavailable",
+                None,
+                Some(state.checkpoint_id.clone())
+            )
+        );
+    }
+    if let Some(event) = state.replay.pop_front() {
+        return Some(backend_event_to_sse(event));
+    }
+    if state.checkpoint_pending {
+        state.checkpoint_pending = false;
+        let payload = serde_json::json!({"cursor": &state.checkpoint_id});
+        return Some(Event::json(&payload).event("stream.ready").id(state.checkpoint_id.clone()));
+    }
+
+    match
+        next_event_stream_action(
+            &mut state.receiver,
+            &mut state.shutdown,
+            &mut state.session_closed,
+            state.connection_deadline,
+            &state.user_id,
+            &state.session_id,
+            &mut state.watermark
+        ).await
+    {
+        EventStreamAction::Event(event) => Some(backend_event_to_sse(event)),
+        EventStreamAction::Lagged(count) => {
+            let (cursor, sequence) = state.event_hub.current_cursor();
+            state.watermark = state.watermark.max(sequence);
+            Some(resync_required_event("receiver_lagged", Some(count), Some(cursor)))
+        }
+        EventStreamAction::Shutdown => {
+            state.finished = true;
+            Some(Event::data(r#"{"reason":"server_shutdown"}"#).event("server_shutdown"))
+        }
+        EventStreamAction::SessionClosed => {
+            state.finished = true;
+            Some(Event::data(r#"{"reason":"session_closed"}"#).event("session_closed"))
+        }
+        EventStreamAction::Rotate => {
+            // Closing the stream makes EventSource reconnect; the request guard then revalidates
+            // the cookie and refreshes/rejects the session before another long-lived stream opens.
+            state.finished = true;
+            Some(Event::comment("reconnect to revalidate session"))
+        }
+        EventStreamAction::Closed => {
+            state.finished = true;
+            None
+        }
+    }
+}
+
+fn backend_event_to_sse(event: BackendEvent) -> Event {
+    let event_type = event.event_type.clone();
+    let event_id = event.id.clone();
+    Event::json(&event).event(event_type).id(event_id)
+}
+
+fn resync_required_event(reason: &str, dropped: Option<u64>, cursor: Option<String>) -> Event {
+    let payload =
+        serde_json::json!({
+        "reason": reason,
+        "dropped": dropped,
+        "cursor": cursor.as_deref(),
+    });
+    let event = Event::json(&payload).event("resync_required");
+    match cursor {
+        Some(cursor) => event.id(cursor),
+        None => event,
+    }
+}
+
+enum EventStreamAction {
+    Event(BackendEvent),
+    Lagged(u64),
+    Shutdown,
+    SessionClosed,
+    Rotate,
+    Closed,
+}
+
+async fn next_event_stream_action(
+    receiver: &mut rocket::tokio::sync::broadcast::Receiver<std::sync::Arc<crate::ApiHelper::BackendEventHub::PublishedEvent>>,
+    shutdown: &mut rocket::tokio::sync::watch::Receiver<bool>,
+    session_closed: &mut rocket::tokio::sync::watch::Receiver<bool>,
+    connection_deadline: rocket::tokio::time::Instant,
+    user_id: &str,
+    session_id: &str,
+    watermark: &mut u64
+) -> EventStreamAction {
+    loop {
+        rocket::tokio::select! {
+            received = BackendEventHub::receive_for_identity(receiver, user_id, session_id, watermark) => {
+                return match received {
+                    EventReceive::Event(event) => EventStreamAction::Event(event),
+                    EventReceive::Lagged(count) => EventStreamAction::Lagged(count),
+                    EventReceive::Closed => EventStreamAction::Closed,
+                };
+            }
+            changed = shutdown.changed() => {
+                if changed.is_err() || *shutdown.borrow() {
+                    return EventStreamAction::Shutdown;
+                }
+            }
+            changed = session_closed.changed() => {
+                if changed.is_err() || *session_closed.borrow() {
+                    return EventStreamAction::SessionClosed;
+                }
+            }
+            _ = rocket::tokio::time::sleep_until(connection_deadline) => {
+                return EventStreamAction::Rotate;
+            }
+        }
     }
 }
 

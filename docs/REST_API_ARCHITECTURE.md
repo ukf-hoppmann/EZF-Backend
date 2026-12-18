@@ -48,8 +48,19 @@ The following are mounted under the configured `MainConfig.baseUrlExtension` (no
 | `GET /pluginCatalog` | Authenticated catalog of Domain plugins with endpoints |
 | `GET /getLoginUrl` | OpenAPI-described static login URL endpoint |
 | `POST /persistLogFromUi` | OpenAPI-described UI log endpoint |
+| `GET /events` | Authenticated, session-scoped Server-Sent Events stream; uses `Last-Event-ID` for bounded replay |
 
 Dynamic plugin endpoints are mounted under the same base path. The plugin manifest path itself is relative; a plugin must not bake the environment's base prefix into the route descriptor.
+
+### Event stream and event distribution
+
+`GET <base>/events` is an SSE transport adapter over `AppState`'s process-local `BackendEventHub`. The hub is transport-neutral and currently supports private session audiences (the default) and explicit user audiences. The route requires a valid `AuthenticateToken`; the resulting opaque session identifier is used to filter delivery. It deliberately does not run a separate Keycloak UMA permission check because a client can receive only events addressed to its own authenticated session.
+
+The hub uses a bounded Tokio broadcast channel (128 live messages) and a bounded in-memory replay history (256 events, maximum JSON payload 32 KiB). SSE event IDs contain a process epoch and monotonically increasing sequence. On reconnect, Rocket's `Last-Event-ID` is checked against that epoch and the retained history. The server first emits a `stream.ready` checkpoint containing the latest process-local cursor. This checkpoint also closes the subscription/snapshot race on first connection. If a supplied cursor is invalid, belongs to a previous process, or is older than the retained history, it emits `resync_required` with a new checkpoint; the frontend must then reload authoritative state through REST. Slow consumers that overrun the broadcast channel receive the same signal with an advanced cursor, after which only newer live events are delivered. Heartbeats are emitted every 20 seconds. Logout closes all SSE streams for that opaque session immediately. Expired or revoked sessions close as soon as the session store detects and removes them; connections are also rotated after five minutes so the normal request guard revalidates the session on reconnect. The API lifecycle closes all remaining streams during shutdown.
+
+Successful non-GET plugin operations publish a generic `plugin.operation.completed` event to the calling session. The event contains only the endpoint ID, route, HTTP method and status; it does not copy request bodies or plugin response payloads. Domain-specific events and long-running job progress remain future extensions of the transport-neutral publisher contract. `GET /events` is reserved and cannot be registered as a plugin GET route.
+
+For a same-origin browser, use `new EventSource("<base>/events")`. For a cross-origin frontend, use `new EventSource(url, { withCredentials: true })` and ensure the frontend origin is included in the backend's `allowedOrigins`. The browser reconnects automatically and sends `Last-Event-ID`; on `resync_required`, refetch the current state via REST. Close the `EventSource` in response to `session_closed` or `server_shutdown`; re-run the normal login flow after `session_closed`. The server also rotates connections every five minutes to revalidate the session. Connect before an initial state fetch when the frontend needs to avoid a snapshot/subscription race.
 
 Swagger UI (when enabled) is mounted under `<baseUrlExtension>/docs`; the OpenAPI JSON is available at `<baseUrlExtension>/openapi.json` according to the API route configuration.
 

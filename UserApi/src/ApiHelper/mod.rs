@@ -1,4 +1,5 @@
 pub mod AppState;
+pub(crate) mod BackendEventHub;
 pub mod ApiError;
 pub mod ApiStartUp;
 pub(crate) mod PerformanceTiming;

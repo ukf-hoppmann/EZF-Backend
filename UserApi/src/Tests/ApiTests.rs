@@ -385,6 +385,14 @@ mod tests {
     }
 
     #[test]
+    fn event_stream_route_is_registered_and_requires_authentication() {
+        let client = client();
+        let response = client.get("/events").dispatch();
+
+        assert_eq!(response.status(), Status::Unauthorized);
+    }
+
+    #[test]
     fn public_login_url_endpoint_returns_backend_login_route() {
         let client = client();
         let response = client.get("/getLoginUrl").dispatch();

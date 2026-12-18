@@ -5,6 +5,7 @@
 //! of being read from a process-wide configuration singleton during request handling.
 use std::sync::{ atomic::{ AtomicBool, AtomicU64, AtomicUsize, Ordering }, Arc };
 use ApplicationConfig::MainConfig;
+use crate::ApiHelper::BackendEventHub::BackendEventHub;
 use UseCases::{ UserIdentity::Application::service::UserService };
 use crate::ApiHelper::RequestGuards::AuthenticateManager::AuthService;
 use crate::ApiHelper::RequestGuards::CookiePolicy::CookiePolicy;
@@ -239,6 +240,7 @@ pub struct AppState {
     cookie_policy: CookiePolicy,
     shutting_down: Arc<AtomicBool>,
     plugin_dispatch: PluginDispatchGate,
+    event_hub: BackendEventHub,
     plugin_host: Arc<PluginHostInstance>,
 }
 
@@ -251,11 +253,13 @@ impl AppState {
         backend_version: String
     ) -> Self {
         let cookie_policy = CookiePolicy::from_config(config.as_ref());
+        let event_hub = BackendEventHub::default();
         let auth = Arc::new(
             AuthService::new_with_plugin_host(
                 Arc::clone(&config),
                 cookie_policy.clone(),
-                Arc::clone(&plugin_host)
+                Arc::clone(&plugin_host),
+                event_hub.clone()
             )
         );
 
@@ -267,12 +271,18 @@ impl AppState {
             cookie_policy,
             shutting_down: Arc::new(AtomicBool::new(false)),
             plugin_dispatch: PluginDispatchGate::from_environment(),
+            event_hub,
             plugin_host,
         }
     }
 
     pub(crate) fn plugin_host(&self) -> &Arc<PluginHostInstance> {
         &self.plugin_host
+    }
+
+    /// Transport-neutral event distribution shared by static API routes and plugin adapters.
+    pub(crate) fn event_hub(&self) -> &BackendEventHub {
+        &self.event_hub
     }
 
     pub(crate) fn config(&self) -> &MainConfig {
@@ -330,6 +340,7 @@ impl AppState {
 
     pub(crate) fn mark_shutting_down(&self) {
         self.shutting_down.store(true, Ordering::Release);
+        self.event_hub.shutdown();
         let snapshot = self.plugin_dispatch.snapshot();
         log::info!(
             target: crate::LOGGER_TARGET,

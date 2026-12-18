@@ -18,6 +18,7 @@ use reqwest::header::{ HeaderValue, AUTHORIZATION, CONTENT_TYPE };
 use ApplicationConfig::MainConfig;
 use UseCases::{ UserIdentity::{ Application::service::UserService, Domain::UserCore::UserCore } };
 use crate::ApiHelper::{
+    BackendEventHub::BackendEventHub,
     Http::SecureHttpFactory::ReusableHttpClientPool,
     PerformanceTiming,
     RequestGuards::{
@@ -128,16 +129,28 @@ struct VerifierStore {
 #[derive(Clone, Default)]
 pub(crate) struct SessionStore {
     plugin_host: Option<Arc<PluginHostInstance>>,
+    event_hub: Option<BackendEventHub>,
     tokens: Arc<Mutex<HashMap<String, StoredToken>>>,
     refresh_locks: Arc<Mutex<HashMap<String, Arc<AsyncMutex<()>>>>>,
 }
 
 impl SessionStore {
-    fn with_plugin_host(plugin_host: Arc<PluginHostInstance>) -> Self {
-        Self { plugin_host: Some(plugin_host), ..Self::default() }
+    fn with_plugin_host(
+        plugin_host: Arc<PluginHostInstance>,
+        event_hub: BackendEventHub
+    ) -> Self {
+        Self {
+            plugin_host: Some(plugin_host),
+            event_hub: Some(event_hub),
+            ..Self::default()
+        }
     }
 
     fn notify_session_closed(&self, session_token: &str) {
+        if let Some(event_hub) = &self.event_hub {
+            let opaque_session_id = crate::ApiHelper::SessionContext::opaque_session_id(session_token);
+            event_hub.revoke_session(&opaque_session_id);
+        }
         if let Some(plugin_host) = self.plugin_host.as_deref() {
             notify_plugins_session_closed_with_host(plugin_host, session_token);
         }
@@ -363,12 +376,13 @@ impl AuthService {
     pub(crate) fn new_with_plugin_host(
         config: Arc<MainConfig>,
         cookie_policy: CookiePolicy,
-        plugin_host: Arc<PluginHostInstance>
+        plugin_host: Arc<PluginHostInstance>,
+        event_hub: BackendEventHub
     ) -> Self {
         Self::new_with_session_store(
             config,
             cookie_policy,
-            SessionStore::with_plugin_host(plugin_host)
+            SessionStore::with_plugin_host(plugin_host, event_hub)
         )
     }
 

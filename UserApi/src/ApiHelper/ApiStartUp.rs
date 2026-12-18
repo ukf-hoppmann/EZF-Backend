@@ -31,7 +31,7 @@
 use super::ApiFairings::{ ApiCors, RequestCorrelation::RequestCorrelation };
 use crate::RestApi::query::mark_query_parameters_as_multiline;
 use crate::RestApi::{ StaticApi, DynamicApi::PluginRouteFactory };
-use PluginContracts::ApiContract::PluginCatalog;
+use PluginContracts::ApiContract::{PluginCatalog, PluginHttpMethod};
 use PluginHost::PluginHostInstance::PluginManagerError;
 use rocket::{ routes, Build, Config, Orbit, Rocket, Route, fairing::{ Fairing, Info, Kind } };
 use rocket_okapi::okapi::openapi3::{ OpenApi, Server };
@@ -104,6 +104,16 @@ pub fn prepareRocketRoutes(
     catalog: &PluginCatalog,
     base_url_extension: &str
 ) -> Result<HashMap<String, Vec<Route>>, String> {
+    if let Some(binding) = catalog.endpoints.iter().find(|binding| {
+        binding.endpoint.method == PluginHttpMethod::Get && binding.endpoint.path.trim_end_matches('/') == "/events"
+    }) {
+        return Err(format!(
+            "GET /events is reserved by the backend event stream and cannot be registered by plugin '{}' (endpoint '{}')",
+            binding.plugin_name,
+            binding.endpoint.id
+        ));
+    }
+
     let settings = OpenApiSettings::new();
 
     let (mut endpoints, mut openapi_spec) =
@@ -263,6 +273,8 @@ pub fn preapreRocketRestApi(
             StaticApi::getPluginCatalog
         ]
     );
+    // SSE is deliberately mounted separately from OpenAPI-generated REST routes.
+    api = api.mount(&base_url_extension, routes![StaticApi::events]);
 
     for routes in routes_map.into_values() {
         api = api.mount(&base_url_extension, routes);

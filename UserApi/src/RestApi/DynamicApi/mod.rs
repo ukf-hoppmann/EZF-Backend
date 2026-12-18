@@ -649,6 +649,11 @@ impl Handler for PluginEndpointHandler {
             }
         };
 
+        let event_session_id = principal.session_id.clone();
+        let event_endpoint_id = self.endpoint.id.clone();
+        let event_endpoint_path = self.endpoint.path.clone();
+        let event_method = self.endpoint.method;
+        let is_mutating_request = !matches!(event_method, PluginHttpMethod::Get);
         let plugin_request = PluginEndpointRequest {
             request_id: Some(request_id),
             endpoint_id: self.endpoint.id.clone(),
@@ -722,6 +727,33 @@ impl Handler for PluginEndpointHandler {
                         match validated {
                             Ok(response) => {
                                 timing.outcome = "success";
+                                if is_mutating_request && (200..300).contains(&response.status) {
+                                    let method = match event_method {
+                                        PluginHttpMethod::Get => "GET",
+                                        PluginHttpMethod::Post => "POST",
+                                        PluginHttpMethod::Put => "PUT",
+                                        PluginHttpMethod::Patch => "PATCH",
+                                        PluginHttpMethod::Delete => "DELETE",
+                                    };
+                                    if let Err(error) = state.event_hub().publish_to_session(
+                                        &event_session_id,
+                                        "plugin.operation.completed",
+                                        None,
+                                        serde_json::json!({
+                                            "endpoint_id": event_endpoint_id,
+                                            "path": event_endpoint_path,
+                                            "method": method,
+                                            "status": response.status,
+                                        }),
+                                    ) {
+                                        log::debug!(
+                                            target: crate::LOGGER_TARGET,
+                                            "Unable to publish plugin operation event request_id={} error={}",
+                                            request_id,
+                                            error
+                                        );
+                                    }
+                                }
                                 plugin_response_outcome(response)
                             }
                             Err(error) => {
